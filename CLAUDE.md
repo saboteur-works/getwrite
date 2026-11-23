@@ -193,12 +193,15 @@ Unit, integration, component and a11y tests live in `frontend/tests/`; E2E (`fro
 
 The environments a user-facing change must work in. The saboteur-ship pipeline reads this list: done conditions name the surfaces a task can behave differently on, command smokes run after the last wave, run books are followed before handover, and only `hardware` surfaces are handed to the owner.
 
+Command smokes that build (`smoke:sharing`, the packaged desktop app) run in the main checkout: `next build` fails in a git worktree here (Turbopack: "Symlink … points out of the filesystem root"), with the sandbox on or off.
+
 - Desktop browser, 1280×800 — `pnpm dev`, a real browser — agent
 - Phone width, 412×915 (layout switches at `max-width: 767px`) — `pnpm dev`, a real browser at that size; jsdom has no layout — agent
 - Dark colour scheme — `pnpm dev` with the browser's `prefers-color-scheme: dark` — agent
-- Home-network sharing over plain HTTP — desktop app with sharing on, opened at `http://<LAN address>:7340`, an insecure origin; pair with the code shown in the desktop window — agent
+- Home-network sharing, server gate — the built standalone server with sharing on, checked over loopback; no desktop window needed — agent
   Smoke: `pnpm smoke:sharing`
+- Home-network sharing, a second device — desktop app with sharing on, opened from another device at `http://<LAN address>:7340`, an insecure origin; pair with the code shown in the desktop window — hardware
 - Hosted auth (Postgres, SMTP, production build) — Docker Compose — agent
   Smoke: run book `scripts/hosted-smoke/README.md`
-- Packaged desktop app — `pnpm electron:package`, then run the unpacked build — agent
+- Packaged desktop app — `pnpm electron:build && pnpm --filter getwrite-electron exec electron-builder --config electron-builder.yml --dir -c.mac.forceCodeSigning=false` (unpacked, no DMG or notarization; needs the sandbox off to download Electron into `~/Library/Caches/electron`), then run `dist-electron/mac-arm64/GetWrite.app` — agent
 - Android app on a device — `pnpm --filter getwrite-frontend build:native`, installed on the owner's phone — hardware
