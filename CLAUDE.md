@@ -12,7 +12,7 @@ This repository follows the [Saboteur document structure](https://github.com/sab
 
 - `specs/product.md`: the product spec, fixed as it stands. Its decisions are in `specs/product.decisions.md`.
 - `planning/questions.md`: open product questions.
-- `planning/index.md`: every feature with its status. **Not written yet**; until it is, status is in `specs/product/getwrite.features.md`, not in these files.
+- `planning/index.md`: every feature with its status, milestone and requirements. The older numbered list, `specs/product/getwrite.features.md`, is history: use it only to look up a feature number.
 - `docs/glossary.md`: what each product term means. Look a term up there before you use it or name a new one.
 - `docs/features/`: how each part works now. `docs/architecture/code-map/`: where things are in `frontend/`.
 

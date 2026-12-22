@@ -3331,3 +3331,17 @@ Resolved questions moved out of the product spec, and four out of the concept, o
   - Owner: Product owner.
   - Provenance: (Raised 2026-11-16 for FR-232 to FR-260. Added while speccing, from the code and docs.)
 - Answers: OQ-265
+
+### The interim locked-write guard is not built
+
+- Decision: the owner picked the fail-closed gate (`locked-access-fail-closed`) over a narrower interim guard on the destructive-write sites. The two were sized as alternatives; the gate covers the guard's sites, and no code from the guard was built.
+- Tag: (Owner, 2026-09-22)
+- Evidence: Feature 55 in `specs/product/getwrite.features.md` ("Superseded, closed"); the gate shipped 2026-09-22 as merge commit `8bf48d3d`.
+- Closes: locked-write-interim-guard
+
+### The spell checker engine spike is folded into the spell checker
+
+- Decision: the engine spike is the first task of `spell-checker` (its Part 0), with a halt for the owner's engine choice. It is not built as a separate feature.
+- Tag: (Gate 2, 2026-10-25)
+- Evidence: Feature 94 in `specs/product/getwrite.features.md` (owner decision overriding the F94-1 default); `specs/features/spell-checker.md`, Part 0.
+- Closes: spell-checker-engine-spike
