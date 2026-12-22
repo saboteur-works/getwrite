@@ -79,7 +79,7 @@ Module id `citations`, label "Citations", `defaultEnabled: false`, no `view`, no
 - Switchable and off by default, independent of the Sources module (`tests/component/citations-sources-off.test.tsx`). Off hides only the **Citation fields** sidebar section and the compile switch; it reads, rewrites and deletes nothing (`tests/unit/citations-module-off.test.ts`).
 - The module's data is one top-level key, `citationFields`, on a Source's sidecar (`citations-fields-core.ts`); it is not in the metadata schema or `userMetadata`. Citations themselves stay ordinary annotations with a `target`.
 - Because the entry has no `view`, `registry.views()` and `enabledViews` omit it, and the Modules screen reads the manifest `label`.
-- Other pieces and files are in the `frontend/CLAUDE.md` Code Map and in [sources.md](sources.md) (citation fields) and [compile-export-defaults.md](compile-export-defaults.md) (the compile switch).
+- Other pieces and files are in the [code map](../architecture/code-map/README.md) and in [sources.md](sources.md) (citation fields) and [compile-export-defaults.md](compile-export-defaults.md) (the compile switch).
 
 ## Arrangements hook (Feature 109)
 
