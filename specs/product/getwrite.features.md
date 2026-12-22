@@ -1,6 +1,6 @@
 # Feature Breakdown: GetWrite
 
-**Source:** `specs/product/getwrite.md` (`sab.product-spec/1`)
+**Source:** `specs/product.md` (`sab.product-spec/2`)
 **Status key used throughout:** every feature title and Notes field states one
 of **Shipped**, **Partial** (started, real work remains), or **Not started**.
 GetWrite is at release 2.3.0; most of this list already exists in the

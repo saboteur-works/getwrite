@@ -116,32 +116,32 @@ release line is already at **2.1.0** (`getwrite-v2.1.0`, released 2026-08-18, pe
 `.release-please-manifest.json` and the git tags). Do not read "Foundation" or
 "Working product" below as pre-1.0 — both are complete and released.
 
-**Foundation — complete.** The smallest thing that delivers the core value.
+**Foundation** — complete. The smallest thing that delivers the core value.
 - Local-first project store with resource tree and project-type scaffolding — *shipped*. Without file-backed structure there is no product.
 - Rich-text editor with debounced autosave into a canonical revision — *shipped*. The writing surface is the reason to open the app at all.
 - Revision snapshots with the single-canonical invariant — *shipped*. Sequenced first because retrofitting this invariant later would invalidate every stored resource.
 
-**Working product — complete except distribution.** Genuinely useful day-to-day, not merely demonstrable.
+**Working product** — complete except distribution. Genuinely useful day-to-day, not merely demonstrable.
 - Typed metadata layer with sidecars and a per-project schema — *shipped*. This is the differentiator; without it GetWrite is a folder of files.
 - Metadata queries and smart folders — *shipped*. Metadata that cannot be interrogated does not repay the cost of entering it.
 - Full-text search with folder/status/tag filters, plus backlinks — *shipped*. Required once a project exceeds what a writer can hold in memory. Note the richer predicates — word count, character count, dates, tags, links, and any user-defined field including folder references — live in the saved-query builder, which has no full-text search; joining the two is planned, not shipped.
 - Compile and export to PDF/DOCX/Markdown/text — *shipped*. The point at which the work leaves the tool; a writing app without it is a draft holder.
 - Signed, installable desktop builds — *in progress, and the main thing standing between the current release and the stated success bar*. An unsigned build the OS warns against is an adoption wall, not a polish item.
 
-**Working product, continued — also complete.**
+**Working product, continued** — also complete.
 - End-to-end encryption — *shipped* on desktop and native Android: per-project opt-in, a workspace keyring with a lock/unlock session, sealed file bodies, crash-safe resumable conversion in both directions, and a plaintext export escape hatch. Hosted is deliberately excluded by a fail-closed server-side gate, because encryption whose key the server holds is worse than none.
 - Native Android app (in-process) — *shipped as code, not as a product*: the whole data layer collapses in-process on native with no HTTP round-trip, over a real Capacitor filesystem bridge and a real Gradle project. What is missing is packaging and distribution, not the app.
 
-**Current — in flight.** Refinements and the parallel platform track.
+**Current** — in flight. Refinements and the parallel platform track.
 - Trash recovery UI — model shipped, UI not started. Lower urgency because deletion already warns and the data is recoverable on disk.
 - Organizer view card filtering (status, word count, reference fields) — *not started*. Verified against code: no Organizer card filtering of any kind ships; its only in-view control is a show/hide-bodies toggle, though what a card body renders is already a per-project setting. Earlier documents described status and folder filtering as shipped; that was inaccurate.
 - Hosted access and multi-device sync for a single writer — foundations shipped (per-user tenancy, better-auth identity, object-store backend, route-level enforcement, a live-infra smoke harness). Owner-confirmed as genuine roadmap and **timeboxed to a fixed calendar horizon in parallel with desktop work**, rather than gated on desktop adoption metrics. Note E2EE is *not* among these foundations — it is a shipped desktop/Android feature that hosted deliberately excludes (see below).
 - A conflict model for offline multi-device edits — *not yet designed*. Newly named: sync for one writer across devices still needs merge resolution even though collaboration is out of scope.
 - Durable search backend for large projects — under evaluation. Deferred until the JSON index demonstrably bottlenecks.
 
-**Later.**
+**Later**
 - Import from Scrivener (`.scriv`) and Word/DOCX — *owner-confirmed as a real planned feature, not near-term*. Placed here rather than dropped because the adoption argument for it is strong (see Caveats), but it is not committed to current work.
-  > **Amended 2026-09-11 (owner decision, owner-supplied):** reversed for Scrivener specifically — Scrivener import is now committed, in-progress work: FR-42 (CLI importer) is In Progress, FR-43 (UI flow) is Next, FR-44 (repeatable import) is Later. Word/DOCX import stays Later, unchanged (FR-33). Nothing is built yet. See `specs/product/getwrite.md`.
+  > **Amended 2026-09-11 (owner decision, owner-supplied):** reversed for Scrivener specifically — Scrivener import is now committed, in-progress work: FR-42 (CLI importer) is In Progress, FR-43 (UI flow) is Next, FR-44 (repeatable import) is Later. Word/DOCX import stays Later, unchanged (FR-33). Nothing is built yet. See `specs/product.md`.
 
 ## What This Is Not
 
@@ -170,7 +170,7 @@ release line is already at **2.1.0** (`getwrite-v2.1.0`, released 2026-08-18, pe
 ## Caveats & Pitfalls
 
 - **Adoption: the switching cost is the whole battle.** Scrivener users have years of work in `.scriv` containers and no import path exists. Ownership arguments do not move people who would have to retype a novel. The absence of an importer may matter more than any feature on the roadmap. As of 2026-08-24 an importer is planned but deliberately not near-term, so this risk is carried knowingly.
-  > **Amended 2026-09-11 (owner decision, owner-supplied):** Scrivener import is no longer near-term — it is committed, in-progress work (FR-42 In Progress, FR-43 Next, FR-44 Later in `specs/product/getwrite.md`). Word/DOCX import remains not-near-term (FR-33).
+  > **Amended 2026-09-11 (owner decision, owner-supplied):** Scrivener import is no longer near-term — it is committed, in-progress work (FR-42 In Progress, FR-43 Next, FR-44 Later in `specs/product.md`). Word/DOCX import remains not-near-term (FR-33).
 - **Execution: compile is deceptively hard.** Output a writer will actually send to an agent or publisher is a long tail of formatting edge cases. Compile currently exists and is export-only; treating it as "done" is the most likely way to lose users at the last step.
 - **Assumption: writers may not enter metadata.** The metadata layer is the differentiator, but it demands sustained manual annotation. If writers skip it, GetWrite degrades to a folder of files with a nice editor. Nothing in the design earns the annotation back automatically, and as of 2026-08-24 the owner has settled on manual-only deliberately — so this is an *accepted* risk, not an unexamined one. It is still the assumption most likely to be wrong, and nothing currently measures whether writers sustain the annotation.
 - **Effort/pain mismatch (observed, not owner-stated).** Revision handling is the most heavily engineered subsystem in the codebase — invariants, guards, pruning, diff view, a dedicated slice — yet the owner did not list it among the driving problems. This is a measurement about where effort went, not a diagnosis of why; it is worth checking whether the roadmap is being set by what is interesting to build.
@@ -180,38 +180,9 @@ release line is already at **2.1.0** (`getwrite-v2.1.0`, released 2026-08-18, pe
 ## Technical Considerations
 
 - **An import path from Scrivener and DOCX** is worth exploring early, because it is plausibly the single largest determinant of adoption and it constrains the data model.
-  > **Amended 2026-09-11 (owner decision, owner-supplied):** for Scrivener this is no longer exploratory — it is committed, in-progress work (FR-42/FR-43/FR-44 in `specs/product/getwrite.md`). DOCX import remains exploratory/Later (FR-33).
+  > **Amended 2026-09-11 (owner decision, owner-supplied):** for Scrivener this is no longer exploratory — it is committed, in-progress work (FR-42/FR-43/FR-44 in `specs/product.md`). DOCX import remains exploratory/Later (FR-33).
 - **A conflict model for the multi-device roadmap.** The current data model is single-writer with no merge story; hosted plus desktop plus Android implies concurrent edits to the same project. Worth resolving before the hosted path is committed, not after.
 - **Making file ownership legible.** The on-disk layout uses UUID-named directories, which is defensible technically but undercuts the "open your folder and it's just files" promise. Worth exploring whether human-readable paths can coexist with path-independent identity.
-
-## Open Questions
-
-**Resolved 2026-08-24** (owner decisions, taken during the onboarding triage;
-recorded here because every future run inherits them):
-
-- **Migration from Scrivener/Word** — an importer is wanted, but as a *future*
-  feature, not near-term. Placed in the Later milestone above.
-  > **Amended 2026-09-11 (owner decision, owner-supplied):** reversed for
-  > Scrivener — now committed, in-progress work (FR-42 In Progress, FR-43
-  > Next, FR-44 Later; `specs/product/getwrite.md`). Word/DOCX stays Later,
-  > unchanged (FR-33).
-- **Hosted/Android sequencing** — timeboxed to a fixed calendar horizon in
-  parallel with desktop work, *not* gated on desktop adoption metrics.
-- **Hosted multi-user model** — sync yes, collaboration no. One writer may reach
-  their projects from multiple devices; two people never edit one project. This
-  closes the multi-user question and opens a new design gap: an offline
-  conflict/merge model for a single writer across devices.
-- **Metadata annotation** — manual annotation is the settled design. Automatic
-  inference/extraction stays out of scope. This is no longer treated as an open
-  assumption, though it remains a risk the owner has knowingly accepted (see
-  Caveats).
-
-**Still open:**
-
-- What is the licensing and distribution posture — open source, paid, freemium?
-  Verified: no `LICENSE` file exists anywhere in the repository, and the root
-  `package.json`'s `"license": "ISC"` is `npm init` scaffolding rather than a
-  decision (the other three workspace packages declare no license at all).
 
 ## Next Steps
 
