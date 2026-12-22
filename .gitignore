@@ -30,6 +30,8 @@ dist-electron/
 .reference/
 .claude/.pipeline-active
 .claude/.plan-approved
+# Raw evidence logs; cited lines are quoted in the feature's research
+specs/features/*/evidence/logs/
 # Scratch git worktrees created by background agents
 .claude/worktrees/
 
