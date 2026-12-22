@@ -50,7 +50,7 @@ Feature 98. Spec: [specs/features/writing-goal-filter.md](../../specs/features/w
 
 ## Merged documents (Feature 121)
 
-Spec: [specs/features/merge-documents.md](../../specs/features/merge-documents.md) (FR-19, FR-20). Records: `specs/features/merge-documents/experiments/task-3.md`, `task-30.md`, `task-31.md`, `task-37.md`. A document that took part in a merge as an absorbed document carries the sidecar key `mergedMark` (see the `CLAUDE.md` glossary: Merged mark); every reader below reads the one predicate `isMergedDocument` (`split-eligibility.ts`).
+Spec: [specs/features/merge-documents.md](../../specs/features/merge-documents.md) (FR-19, FR-20). Records: `specs/features/merge-documents/experiments/task-3.md`, `task-30.md`, `task-31.md`, `task-37.md`. A document that took part in a merge as an absorbed document carries the sidecar key `mergedMark` (see [revisions.md](./revisions.md#lineage-record-latest-operation-and-merged-mark)); every reader below reads the one predicate `isMergedDocument` (`split-eligibility.ts`).
 
 - Project total goal and Goal filter: a marked document does not count. `sumOutsideInbox` in `goal-filtered-total-core.ts` skips it, and `evaluateGoalMembership` (`goal-filter-membership-core.ts`) does not return it as a member even when the filter's query matches it, by default; an optional third argument `{ includeMerged }` exists for the daily figure only (task-30). The filtered total and the unfiltered total both leave its words out whatever the mark holds (task-30).
 - Daily goal: only the writing-log entries of a marked document dated after the mark's date are skipped; see [writing-log.md](./writing-log.md). Today's figure is the same before and after a merge (task-30).
