@@ -113,8 +113,8 @@ export const PAIRED_DEVICES_EMPTY = "No devices are paired.";
 export const PAIRED_DEVICES_UNREADABLE =
   "The list of paired devices cannot be read, so every other device is refused until it is repaired.";
 /**
- * Working copy, for the owner to confirm: the unreadable text shown while
- * sharing is off, when nothing is being refused (OQ-17, FR-22).
+ * The unreadable text shown while sharing is not running, when nothing is
+ * being refused: off, or on and waiting for a restart (OQ-17, OQ-18, FR-22).
  */
 export const PAIRED_DEVICES_UNREADABLE_SHARING_OFF =
   "The list of paired devices cannot be read. When sharing is turned on, every other device will be refused until it is repaired.";

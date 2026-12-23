@@ -318,7 +318,10 @@ export default function SharingSettings(): JSX.Element | null {
 
       {status ? (
         <>
-          <PairedDevices isSharingActive={isEnabled || isEffective} />
+          <PairedDevices
+            isSharingActive={isEnabled || isEffective}
+            isSharingEffective={isEffective}
+          />
           <LimitSwitches
             isSharingActive={isEnabled || isEffective}
             onLimitsRead={setLimitsRead}

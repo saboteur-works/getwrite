@@ -419,6 +419,34 @@ describe("SharingSettings", () => {
       ).toBeInTheDocument();
     });
 
+    it.each<[string, SharingStatus, string, string]>([
+      [
+        "on but waiting for a restart",
+        { ...OFF, enabled: true, credentialStore: "corrupt" },
+        PAIRED_DEVICES_UNREADABLE_SHARING_OFF,
+        PAIRED_DEVICES_UNREADABLE,
+      ],
+      [
+        "off but still running until a restart",
+        { ...ON, enabled: false, credentialStore: "corrupt" },
+        PAIRED_DEVICES_UNREADABLE,
+        PAIRED_DEVICES_UNREADABLE_SHARING_OFF,
+      ],
+    ])(
+      "with sharing %s, says devices are refused only if sharing is running (D-43)",
+      async (_label, status, shown, hidden) => {
+        installBridge(status, {
+          listPairedDevices: vi.fn(async () => ({
+            kind: "corrupt",
+            storeDirectory: "/userdata",
+          })),
+        });
+        render(<SharingSettings />);
+        expect(await screen.findByText(shown)).toBeInTheDocument();
+        expect(screen.queryByText(hidden)).toBeNull();
+      },
+    );
+
     it("shows the unreadable text in both sharing states with the state-appropriate wording (FR-18, OQ-17)", async () => {
       installBridge(ON, { listPairedDevices: vi.fn(async () => corrupt()) });
       render(<SharingSettings />);
