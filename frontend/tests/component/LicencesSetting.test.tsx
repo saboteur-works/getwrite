@@ -3,6 +3,7 @@
  * Settings and the bundled licence texts it points at.
  */
 import React from "react";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -48,7 +49,7 @@ describe("LicencesSetting", () => {
       screen.getByRole("heading", { name: "Licences", level: 3 }),
     ).toBeInTheDocument();
     const items = screen.getAllByRole("listitem");
-    expect(items).toHaveLength(4);
+    expect(items).toHaveLength(5);
     expect(items[0]).toHaveTextContent(/Hayagriva/);
     expect(items[0]).toHaveTextContent(/Apache-2\.0/);
     expect(items[0]).toHaveTextContent(/NOTICE/);
@@ -58,6 +59,7 @@ describe("LicencesSetting", () => {
     expect(items[2]).toHaveTextContent(/Andrew Dunning/);
     expect(items[3]).toHaveTextContent(/en-US/);
     expect(items[3]).toHaveTextContent(/Brenton M\. Wiernik/);
+    expect(items[4]).toHaveTextContent("licences/npm-packages.txt");
   });
 
   it("credits the CSL project with its address as text, not a link", () => {
@@ -148,5 +150,26 @@ describe("bundled citations-engine-packages.txt", () => {
     expect(bundled).toMatch(/Copyright © [\d-]+ Unicode, Inc\./);
     expect(bundled).toContain("The Rust Project Developers");
     expect(bundled).not.toContain("<year>");
+  });
+});
+
+describe("bundled npm-packages.txt", () => {
+  it("matches the installed packages", () => {
+    // On failure, run `pnpm licences:npm` and commit the file.
+    expect(() =>
+      execFileSync(
+        process.execPath,
+        [path.join(FRONTEND, "scripts", "npm-licences.mjs"), "--check"],
+        { stdio: "pipe" },
+      ),
+    ).not.toThrow();
+  });
+
+  it("names a package from each way of shipping, with a notice", () => {
+    const bundled = read("public", "licences", "npm-packages.txt");
+    for (const name of ["react", "@tiptap/core", "pg", "@capacitor/core"]) {
+      expect(bundled).toMatch(new RegExp(`^${name} \\d\\S*: MIT$`, "m"));
+    }
+    expect(bundled).toContain("Permission is hereby granted, free of charge");
   });
 });

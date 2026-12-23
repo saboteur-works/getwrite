@@ -165,4 +165,8 @@ If peer compatibility cannot be verified:
 
 ---
 
+After adding, removing or updating a package the frontend ships, run `pnpm --filter getwrite-frontend licences:npm` and commit `public/licences/npm-packages.txt`. A test fails while it is out of date.
+
+---
+
 End of Package Selection Standard.
