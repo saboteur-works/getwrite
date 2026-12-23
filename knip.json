@@ -18,6 +18,9 @@
     // native-writing-log-backend.web-stub.ts: same Turbopack-only alias
     // substitute as the trash stub above (Feature 59).
     "frontend/src/store/transport/native-writing-log-backend.web-stub.ts",
+    // tools/hayagriva-wasm/licences.mjs: run by build.sh there, which knip
+    // does not read.
+    "tools/hayagriva-wasm/licences.mjs",
     // specs/**: per-feature measurement and verification scripts (Features
     // 78, 81 and earlier), run by hand from the specs that record them —
     // not app code.

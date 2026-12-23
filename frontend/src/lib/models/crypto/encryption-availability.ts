@@ -5,7 +5,7 @@
  *
  * Whether this deployment may use end-to-end encryption at all.
  *
- * Encryption is a desktop and native-Android feature (FR23). The hosted
+ * Encryption is a desktop feature, planned for Android (AMD-1). The hosted
  * deployment is excluded deliberately: making it meaningful there requires the
  * whole model layer to run in the browser over a remote blob backend, which is
  * a separate feature. Offering it on hosted before that exists would produce
@@ -21,7 +21,7 @@ import { isHostedAuthActive } from "../../auth/auth-config";
 export class EncryptionUnavailableError extends Error {
   constructor() {
     super(
-      "Encryption is not available on the hosted deployment. It is supported on the desktop and Android apps.",
+      "Encryption is not available on the hosted deployment. It is supported on the desktop app.",
     );
     this.name = "EncryptionUnavailableError";
   }

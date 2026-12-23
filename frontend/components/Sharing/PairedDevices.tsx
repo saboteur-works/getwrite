@@ -95,6 +95,12 @@ interface RevokeTarget {
 export interface PairedDevicesProps {
   /** Sharing is enabled or in effect; otherwise shown only if devices exist. */
   isSharingActive: boolean;
+  /**
+   * The server is running with sharing on, so unpaired devices are being
+   * refused now. Differs from `isSharingActive` while sharing is switched on
+   * but waiting for a restart. Defaults to `isSharingActive`.
+   */
+  isSharingEffective?: boolean;
 }
 
 /**
@@ -117,8 +123,8 @@ export interface PairedDevicesProps {
  * one device, or when the store is unreadable in any sharing state (FR-20,
  * OQ-17). With sharing off and a missing or empty store nothing is rendered.
  * The one unreadable-store message and the file's folder are in the polite
- * live region, with wording that depends on `isSharingActive` (nothing is
- * refused while sharing is off). Once shown it stays shown for this mount, so
+ * live region, with wording that depends on `isSharingEffective` (nothing is
+ * refused until sharing is running). Once shown it stays shown for this mount, so
  * revoking the last device does not remove its own confirmation message and a
  * list that becomes unreadable is replaced by the message, not by nothing. The list is
  * re-read on mount, after each action and every
@@ -127,6 +133,7 @@ export interface PairedDevicesProps {
  */
 export default function PairedDevices({
   isSharingActive,
+  isSharingEffective = isSharingActive,
 }: PairedDevicesProps): JSX.Element | null {
   const [bridge, setBridge] = React.useState<DesktopBridge | null>(null);
   const [list, setList] = React.useState<ListPairedDevicesResult | null>(null);
@@ -501,7 +508,7 @@ export default function PairedDevices({
         {list?.kind === "corrupt" ? (
           <>
             <p className="text-sm text-gw-secondary">
-              {isSharingActive
+              {isSharingEffective
                 ? PAIRED_DEVICES_UNREADABLE
                 : PAIRED_DEVICES_UNREADABLE_SHARING_OFF}
             </p>

@@ -10,10 +10,23 @@ files:
 # (see the header of scripts/after-pack.cjs).
 afterPack: scripts/after-pack.cjs
 extraResources:
+  # Only what the server reads at run time. Next copies nearly the whole
+  # repository into the standalone folder, a developer's own projects/ included,
+  # so list what is needed and never "**/*". scripts/after-pack.cjs holds the
+  # same list and fails the build on anything else, or on a missing file.
   - from: ../frontend/.next/standalone
     to: frontend/.next/standalone
     filter:
-      - "**/*"
+      - frontend/server.js
+      - frontend/package.json
+      - frontend/.next/**/*
+      # Build traces: not read by the server, and they list every file above
+      # that is left out, by name.
+      - "!frontend/.next/**/*.nft.json"
+      - frontend/node_modules/**/*
+      - frontend/public/**/*
+      # Read from disk by frontend/src/lib/citations/style-loader.ts.
+      - frontend/src/lib/citations/assets/**/*
   # The standalone server's own node_modules, copied as its own source.
   # electron-builder 26's copy filter drops a directory named node_modules at
   # the root of any copy source, so the entry above leaves it out; without it

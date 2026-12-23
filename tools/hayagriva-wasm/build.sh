@@ -27,4 +27,6 @@ cp "$PKG_DIR/hayagriva_wasm_bg.wasm" "$DEST_DIR/hayagriva_wasm_bg.wasm"
 cp "$PKG_DIR/hayagriva_wasm.js" "$DEST_DIR/hayagriva_wasm.js"
 cp "$PKG_DIR/hayagriva_wasm.d.ts" "$DEST_DIR/hayagriva_wasm.d.ts"
 
+node "$SCRIPT_DIR/licences.mjs"
+
 echo "Vendored hayagriva_wasm_bg.wasm, hayagriva_wasm.js and hayagriva_wasm.d.ts into $DEST_DIR"
