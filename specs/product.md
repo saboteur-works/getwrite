@@ -398,7 +398,7 @@ with the app without hand-rewriting it (see OQ-90).
   what changed between tellings and which elements recur across stories without
   switching between documents or copying them into a spreadsheet. [Next]
   (Added 2026-11-12; FR-190 to FR-209. Owner decisions, 2026-11-12, ideation,
-  `specs/concepts/folklore-variants-motifs.md`: a narrative is a folder with the
+  `specs/features/folklore-variants/folklore-variants.pitch.md`: a narrative is a folder with the
   subtype Narrative (the ideation answer said "Tale"; the owner renamed it at
   Gate 1, 2026-11-12) and its variants are Sources inside it; motifs and tale
   types attach to the whole variant; the lists are the writer's own, a code and a
@@ -416,7 +416,7 @@ with the app without hand-rewriting it (see OQ-90).
   accounts side by side, each with who gave it, when and where, so that I can see
   where the accounts agree and differ without switching between documents.
   [Next] (Added 2026-11-12. Secondary audience of
-  `specs/concepts/folklore-variants-motifs.md`: the same shape of problem
+  `specs/features/folklore-variants/folklore-variants.pitch.md`: the same shape of problem
   without motifs. It reuses the comparison of US-51 and adds no requirement of
   its own beyond FR-198; whether it needs its own naming is OQ-235.)
 - US-53: As a nonfiction, true-crime or local-history writer who cites books,
@@ -426,7 +426,7 @@ with the app without hand-rewriting it (see OQ-90).
   the Sources I cited, so that a manuscript leaves GetWrite in the style my
   editor or publisher expects without my rebuilding every note by hand in a word
   processor. [Next] (Added 2026-11-14; FR-210 to FR-231. Concept
-  `specs/concepts/citations-at-compile.md`; runway 11 and build-order item 12,
+  `specs/features/citations-at-compile/citations-at-compile.pitch.md`; runway 11 and build-order item 12,
   note_31c82491 and note_a6991b90, Run G. Owner answers, 2026-11-14,
   ideation: citations only, the podcast and script formats are a separate run; a
   small bundled set of CSL styles; fixed citation fields defined by the module on
@@ -443,7 +443,7 @@ with the app without hand-rewriting it (see OQ-90).
   rendered, and to keep a project's preferred style that compile starts from, so
   that I do not discover gaps in the output or re-pick the style on every draft.
   [Next] (Added 2026-11-14. Secondary audience of
-  `specs/concepts/citations-at-compile.md`. FR-218, FR-219 and FR-224. v1 for
+  `specs/features/citations-at-compile/citations-at-compile.pitch.md`. FR-218, FR-219 and FR-224. v1 for
   the project default style, MVP for the warnings.)
 
 **Maintainer of a repository that publishes GetWrite's online documentation**
@@ -471,7 +471,7 @@ with the app without hand-rewriting it (see OQ-90).
   document and revision it came from, so that I can reshape my manuscript
   without copying and pasting and without losing the link between the text and
   its past. [Next] (Added 2026-11-16; FR-232 to FR-236, FR-241 to FR-265. Concept
-  `specs/concepts/split-merge.md`. Owner answers, 2026-11-16, ideation: split and merge matter equally;
+  `specs/features/split-at-cursor/split-at-cursor.pitch.md`. Owner answers, 2026-11-16, ideation: split and merge matter equally;
   split gives shared lineage, so nothing is copied and the new document records
   its source document and revision; the carry-over dialog asks each time.
   Read 2026-11-16, not run: no split or merge exists today; the only way to
@@ -485,7 +485,7 @@ with the app without hand-rewriting it (see OQ-90).
   others in the tree marked as merged until I remove them, and choose what
   carries over, so that I can fold text together without anything silently
   disappearing and without my notes, citations and claims coming loose. [Next]
-  (Added 2026-11-16; FR-237 to FR-265. Concept `specs/concepts/split-merge.md`. Owner answers, 2026-11-16,
+  (Added 2026-11-16; FR-237 to FR-265. Concept `specs/features/split-at-cursor/split-at-cursor.pitch.md`. Owner answers, 2026-11-16,
   ideation: a merged-away document is kept in the tree, marked as merged, until
   the writer removes it; the carry-over dialog asks each time. Secondary
   audiences of the concept: nonfiction and research writers whose passages carry
@@ -2952,7 +2952,7 @@ with the app without hand-rewriting it (see OQ-90).
   have accessible names, to the project's WCAG 2.1 AA target. [US-53] (Added
   2026-11-14. `docs/standards/accessibility.md`. Milestone: MVP.)
 
-- FR-232: A writer MUST be able to split an open text document at the cursor into two documents: the text before the cursor stays in the original and the text after it becomes a new document placed directly after the original, in the same folder, in tree order. Which documents can be split is stated in FR-261. [US-55] (Added 2026-11-16. Concept `specs/concepts/split-merge.md`, Core Concept and MVP. Milestone: MVP.)
+- FR-232: A writer MUST be able to split an open text document at the cursor into two documents: the text before the cursor stays in the original and the text after it becomes a new document placed directly after the original, in the same folder, in tree order. Which documents can be split is stated in FR-261. [US-55] (Added 2026-11-16. Concept `specs/features/split-at-cursor/split-at-cursor.pitch.md`, Core Concept and MVP. Milestone: MVP.)
 - FR-233: A split with the cursor at the very start or the very end of the document, where one half would be empty, MUST be refused with a message and MUST change nothing. [US-55] (Added 2026-11-16. Derived: a split that makes an empty document is not a split. Milestone: MVP.)
 - FR-234: The split action MUST be reachable from the editor's context menu, the command palette and a keyboard shortcut, and not from the tree's context menu, because the tree has no cursor. The merge action's entry points are left for Feature 121. [US-55][US-56] (Added 2026-11-16. Concept Adoption caveat: writers used to copy and paste will not find the actions otherwise. Which shortcut is a feature-spec question. Amended 2026-11-16: Owner decision, Gate 3, 2026-11-16. Milestone: MVP.)
 - FR-235: The new document made by a split MUST record its lineage: the source document, the source revision, the operation and the date. No revision of the original MUST be copied; the new document MUST start with its own single initial revision as any new text document does. The revision the record names is the pre-operation snapshot revision of FR-263 (OQ-258). [US-55] (Added 2026-11-16. Owner answer, 2026-11-16: shared lineage, nothing copied. Concept Technical Considerations: a small record in the sidecar is worth exploring; where it is stored is a feature-spec question. Milestone: MVP.)
@@ -3986,7 +3986,7 @@ with the app without hand-rewriting it (see OQ-90).
   `docs/standards/security.md` and the no-usable-key constraint above; the
   mention index (`indexer-queue.ts`, `reindex` CLI) is the precedent.
 
-- Split and merge (FR-232 to FR-265; concept `specs/concepts/split-merge.md`) change documents
+- Split and merge (FR-232 to FR-265; concept `specs/features/split-at-cursor/split-at-cursor.pitch.md`) change documents
   but never revision rules: each document keeps exactly one canonical revision,
   a revision is never copied between documents, and a merged-away document is
   kept until the writer removes it. Each split or merge is one operation that
@@ -4202,7 +4202,7 @@ with the app without hand-rewriting it (see OQ-90).
   FR-209 (US-51, added 2026-11-12); spread over place and time (runway 16) is still
   later.
 - Spread over place and time, variants on a map or timeline (FR-201; runway 16,
-  concept `specs/concepts/folklore-variants-motifs.md`): later, its own feature.
+  concept `specs/features/folklore-variants/folklore-variants.pitch.md`): later, its own feature.
   It reads the teller, date and place fields of FR-192.
 - A bundled or preloaded motif or tale-type index such as ATU or Thompson
   (FR-196, FR-201; Owner decision, 2026-11-12, ideation): not in the first
@@ -4210,7 +4210,7 @@ with the app without hand-rewriting it (see OQ-90).
   status of Thompson's Motif-Index has not been checked. A writer may import a
   list they are licensed to use: FR-207.
 - A text diff of variants, aligning them or highlighting word changes (FR-201;
-  concept `specs/concepts/folklore-variants-motifs.md`): not planned.
+  concept `specs/features/folklore-variants/folklore-variants.pitch.md`): not planned.
 - Sharing the comparison view with the writer's own drafts, Alternates (FR-201;
   runway 3): later, not part of this feature.
 - Web clipper and PDF excerpt import (FR-175; runway 13): later.
@@ -4249,12 +4249,12 @@ with the app without hand-rewriting it (see OQ-90).
 - Importing a writer's own `.csl` style file, importing references (BibTeX,
   CSL-JSON, DOI lookup) into a Source's citation fields, and citations in the
   Compile Entity Resources dialog and in export (FR-229; concept
-  `specs/concepts/citations-at-compile.md`, v2): later. The podcast and script
+  `specs/features/citations-at-compile/citations-at-compile.pitch.md`, v2): later. The podcast and script
   compile formats (Run G's other half) are a separate run (Owner answer,
   2026-11-14). Citations and bibliography at compile are specified in FR-210 to
   FR-231 (US-53, US-54, added 2026-11-14).
 - Unmerge, restoring the merged-away documents and removing their text from the
-  target (FR-259; concept `specs/concepts/split-merge.md`, v2): later.
+  target (FR-259; concept `specs/features/split-at-cursor/split-at-cursor.pitch.md`, v2): later.
 - Split at a selection, so the selected range becomes its own document
   (FR-260; concept v2): later.
 - Splitting and merging Sources, with rules for their attachments and excerpts

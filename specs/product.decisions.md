@@ -2850,7 +2850,7 @@ Resolved questions moved out of the product spec, and four out of the concept, o
   - Options: (a) Sources only; consequence: one clear rule and the attachments, subtype and fields a Source already has, but a writer who typed a transcription as a text resource must make a Source. (b) A Source or a text resource in a narrative folder; consequence: no conversion, with two kinds in one comparison and fields to scope to both. (c) Any document in a narrative folder; consequence: simplest to explain, and an image or audio resource has no text to compare.
   - Impact: FR-191, FR-193, FR-194; US-51. The concept assumes one telling is one Source and lists this as open.
   - Owner: Product owner.
-  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/concepts/folklore-variants-motifs.md`.)
+  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/features/folklore-variants/folklore-variants.pitch.md`.)
 - Answers: OQ-218
 
 ### How many variants can be compared at once, and do the columns scroll in step?
@@ -2861,7 +2861,7 @@ Resolved questions moved out of the product spec, and four out of the concept, o
   - Options: (a) Two only; consequence: easiest layout, but a narrative with many tellings needs repeated pairs. (b) Up to a fixed number, with the figure set from a recorded run on long texts; consequence: matches the concept's two to four guess once measured, a cap to explain. (c) No fixed number, with horizontal scrolling; consequence: nothing refused, a layout that may become unusable. Separately: scroll in step (by position or by paragraph), independent scroll, or a writer's switch; consequence for each is a harder test on long texts.
   - Impact: FR-194; US-51, US-52. No measurement exists; the figure MUST come from an experiment.
   - Owner: Product owner / engineering.
-  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/concepts/folklore-variants-motifs.md`.)
+  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/features/folklore-variants/folklore-variants.pitch.md`.)
 - Answers: OQ-219
 
 ### Is one tale type per variant enough, or can a variant have several?
@@ -2872,7 +2872,7 @@ Resolved questions moved out of the product spec, and four out of the concept, o
   - Options: (a) One; consequence: simple to show and group, but a telling that mixes two tale types cannot be tagged fully. (b) Several; consequence: matches a combined narrative, and in the grid the variant appears in each matching cell (FR-179). (c) One, with a second list for other types; consequence: the first answer for grouping with room for more, another list to define.
   - Impact: FR-197, FR-203; US-51.
   - Owner: Product owner.
-  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/concepts/folklore-variants-motifs.md`.)
+  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/features/folklore-variants/folklore-variants.pitch.md`.)
 - Answers: OQ-220
 
 ### Are the motif and tale-type lists per project, or shared across projects on a device?
@@ -2883,7 +2883,7 @@ Resolved questions moved out of the product spec, and four out of the concept, o
   - Options: (a) Per project, in the project's config; consequence: travels with the project and every device that opens it (as saved arrangements do), and a writer with several folklore projects re-enters or copies entries. (b) Per device, like the User word list; consequence: entered once, but not on a paired device or hosted tenant without extra work, and not carried in a project export or backup. (c) Per project, with a copy from another project; consequence: both, more to build. A project type's seed (FR-205) only makes sense under (a) or (c).
   - Impact: FR-196, FR-205; US-51. Also what a hosted tenant and a paired device see.
   - Owner: Product owner.
-  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/concepts/folklore-variants-motifs.md`.)
+  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/features/folklore-variants/folklore-variants.pitch.md`.)
 - Answers: OQ-221
 
 ### Can a variant belong to more than one narrative, given that a folder holds a document once?
@@ -2894,7 +2894,7 @@ Resolved questions moved out of the product spec, and four out of the concept, o
   - Options: (a) No: one narrative per variant, and a writer who wants it in two narratives copies the Source; consequence: matches how folders work, with duplicates to keep in step. (b) A variant may carry a link to other narratives through a reference field; consequence: one telling in several narratives, a new relation to keep and show. (c) A narrative is a smart folder as well as a folder; consequence: membership by query, which departs from the owner decision that a narrative is a folder.
   - Impact: FR-191, FR-194; US-51. Also what a narrative does when a variant is moved out or trashed.
   - Owner: Product owner.
-  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/concepts/folklore-variants-motifs.md`.)
+  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/features/folklore-variants/folklore-variants.pitch.md`.)
 - Answers: OQ-222
 
 ### What does comparison show for a Source whose telling is only an audio attachment, with no text?
@@ -2905,7 +2905,7 @@ Resolved questions moved out of the product spec, and four out of the concept, o
   - Options: (a) The variant's fields and tags, with a line saying it has no text and a player for the audio; consequence: nothing is hidden, and a field recording can sit beside written tellings. (b) The variant is left out of the comparison; consequence: simplest, but a variant silently missing is the kind of absence the failure-visibility standard warns about. (c) The comparison is refused while any chosen variant has no text; consequence: clear, and unhelpful for mixed material. Playing audio on Android has size limits recorded in Feature 104.
   - Impact: FR-195, FR-194; US-51. Depends on the audio read path of FR-115 and FR-146 to FR-148.
   - Owner: Product owner.
-  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/concepts/folklore-variants-motifs.md`.)
+  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/features/folklore-variants/folklore-variants.pitch.md`.)
 - Answers: OQ-223
 
 ### How are a folder marked as a narrative and a Source marked as a variant, which names are used, and does the owner review them?
@@ -2916,7 +2916,7 @@ Resolved questions moved out of the product spec, and four out of the concept, o
   - Options: (a) The module seeds the subtypes Narrative and Variant into the project's subtype list when it is first on; consequence: ready to use, but FR-98 holds that no built-in folder subtype ships until the owner has reviewed the names, and the subtype list is shared by folders and documents. (b) The writer adds the subtypes by hand, and the module recognises them by label; consequence: no seed to review, and a first narrative costs more set-up. (c) A narrative is recognised by a field or a switch on the folder, not a subtype; consequence: leaves the subtype slot free, and departs from the owner decision that a narrative has the subtype Narrative. Also open: a Source's subtype slot is the writer's (Interview, Archive, Oral account); whether a variant uses that slot or only sits in a narrative folder.
   - Impact: FR-191, FR-192, FR-205; US-51. Precedent: FR-98, FR-103, FR-134.
   - Owner: Product owner.
-  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/concepts/folklore-variants-motifs.md`.)
+  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/features/folklore-variants/folklore-variants.pitch.md`.)
 - Answers: OQ-224
 
 ### Is the module on or off by default, and does it need the Sources module on?
@@ -2927,7 +2927,7 @@ Resolved questions moved out of the product spec, and four out of the concept, o
   - Options: (a) Off by default, like claims; consequence: a project that does not do folklore never sees it, and the writer finds it in Project Settings > Modules. (b) On by default, like Sources; consequence: easier to find, and every project gets folklore fields and controls. (c) Off by default, but on from a folklore project type; consequence: set-up from a type only, as in FR-205. Also: with Sources off, the variants' own view is hidden, so the module either needs Sources on or states what it does without it.
   - Impact: FR-190, FR-205; US-51. Precedent: OQ-193 and OQ-201.
   - Owner: Product owner.
-  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/concepts/folklore-variants-motifs.md`.)
+  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/features/folklore-variants/folklore-variants.pitch.md`.)
 - Answers: OQ-225
 
 ### How are the lists stored, and what happens when an entry is renamed, re-coded or removed after variants are tagged, and what are the limits on entries and on length?
@@ -2938,7 +2938,7 @@ Resolved questions moved out of the product spec, and four out of the concept, o
   - Options: (a) As the existing multiselect field with code-and-name options; consequence: smart folders, the grid and search may work without new query code, and a rename or removal follows the existing field rules, which are not checked here for code-and-name options. (b) A separate stored list that variants point at by id; consequence: a rename shows everywhere, with a new store to keep in step with Trash, revisions, encryption and backup. (c) The lists as a field option list with a stable id per entry; consequence: both, with a schema change. For all: a stored tag not in the list is shown, marked and never rewritten (FR-197); a code that repeats; and how many entries a list may hold, with a figure set from a run, as OQ-213 did.
   - Impact: FR-196, FR-197, FR-202; US-51. Concept technical consideration 1.
   - Owner: Engineering lead.
-  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/concepts/folklore-variants-motifs.md`.)
+  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/features/folklore-variants/folklore-variants.pitch.md`.)
 - Answers: OQ-226
 
 ### What are the types of the teller, date and place fields, and how is a rough date held?
@@ -2949,7 +2949,7 @@ Resolved questions moved out of the product spec, and four out of the concept, o
   - Options: (a) All three as text; consequence: holds "the 1930s" and "c. 1850", and cannot be sorted by date or grouped by place without care. (b) Teller and place as text, date as the existing date field; consequence: sortable, and a rough date is refused or approximated. (c) Teller and place as references to entities; consequence: a place or a person is one thing across variants, with entity set-up before the first variant, and an informant entity is not a Source link (FR-104, FR-136). (d) Text now and a typed date later; consequence: smallest first cut. Spread over place and time (runway 16) will read these fields, so the choice affects it.
   - Impact: FR-192, FR-193, FR-194; US-51. Also whether sorting by date is expected in the narrative list.
   - Owner: Product owner.
-  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/concepts/folklore-variants-motifs.md`.)
+  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/features/folklore-variants/folklore-variants.pitch.md`.)
 - Answers: OQ-227
 
 ### Where does the comparison and the list of a narrative's variants live: a Work Area tab, a view reached from the narrative folder, or the Organizer?
@@ -2960,7 +2960,7 @@ Resolved questions moved out of the product spec, and four out of the concept, o
   - Options: (a) A project-scope Work Area tab, registered as a module view slot like Sources and Claims; consequence: one place, absent while the module is off, and the writer picks the narrative inside it. (b) An action on the narrative folder that opens the comparison; consequence: close to where the writer is, with a new entry point on the folder. (c) A layout of the Organizer; consequence: reuses the grid, and mixes a reading view into a view meant for moving cards. Also: whether the chosen variants are remembered when the writer leaves and returns, and per device or per project.
   - Impact: FR-193, FR-194; US-51, US-52. Precedent: FR-112, FR-168, OQ-202.
   - Owner: Product owner.
-  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/concepts/folklore-variants-motifs.md`.)
+  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/features/folklore-variants/folklore-variants.pitch.md`.)
 - Answers: OQ-228
 
 ### What is the phone form of the comparison: stacked, swiped, or something else?
@@ -2971,7 +2971,7 @@ Resolved questions moved out of the product spec, and four out of the concept, o
   - Options: (a) Stacked: each variant under the last, with headers; consequence: no hidden variant, long to scroll between two tellings. (b) Swiped or tabbed, one at a time with a variant switcher; consequence: reads one text at a time, and the writer has to remember the other. (c) Pick two and switch a split between them; consequence: closest to side by side, small columns. The Android app is a supported target, and the app is already crowded on phones.
   - Impact: FR-206; US-51, US-52. Precedent: FR-186.
   - Owner: Product owner / accessibility reviewer.
-  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/concepts/folklore-variants-motifs.md`.)
+  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/features/folklore-variants/folklore-variants.pitch.md`.)
 - Answers: OQ-229
 
 ### Is a narrative, its variants or a comparison compiled or exported, and how?
@@ -2982,7 +2982,7 @@ Resolved questions moved out of the product spec, and four out of the concept, o
   - Options: (a) No: variants stay out of compile by default as every new Source does, and nothing renders a comparison; consequence: smallest, and a writer cannot print the comparison. (b) The writer can export a comparison as a document; consequence: useful for sharing research, a new output to design. (c) A narrative folder can be compiled with its variants in order; consequence: uses the existing compile and the saved defaults (FR-81, FR-82), and variants are research, not prose for readers.
   - Impact: FR-209; US-51. Related: FR-109, FR-81 and FR-82.
   - Owner: Product owner.
-  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/concepts/folklore-variants-motifs.md`.)
+  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/features/folklore-variants/folklore-variants.pitch.md`.)
 - Answers: OQ-230
 
 ### How does a writer find variants by motif or tale type: through the existing field queries, or through a module-added match by code, and does search match field values?
@@ -2993,7 +2993,7 @@ Resolved questions moved out of the product spec, and four out of the concept, o
   - Options: (a) The existing queries, smart folders and search only, with fields offered as they are; consequence: nothing new to build if they handle the stored shape, and a writer cannot find all "ATU 5xx" by a prefix. (b) A match by code, or by code prefix, added by the module; consequence: fits how folklorists look things up, with new query code. (c) (a) first and (b) later; consequence: smaller first cut. Not checked: whether query and search read multiselect field values today.
   - Impact: FR-202, FR-204, FR-203; US-51. Concept technical consideration 1.
   - Owner: Engineering lead / product owner.
-  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/concepts/folklore-variants-motifs.md`.)
+  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/features/folklore-variants/folklore-variants.pitch.md`.)
 - Answers: OQ-231
 
 ### How does importing a motif or tale-type list work: which files, add or replace, and whose responsibility is the licence?
@@ -3004,7 +3004,7 @@ Resolved questions moved out of the product spec, and four out of the concept, o
   - Options: (a) CSV with a code column and a name column, adding new codes and leaving the rest; consequence: the common case, with a decision on duplicates and errors. (b) CSV or JSON, replacing the list; consequence: a clean list, and loses tags' targets (OQ-226). (c) A preview showing what will be added or changed before anything is written; consequence: safer for large lists, another step. In all, the product states that the writer is responsible for the licence of an index they bring, and a file that cannot be read in full writes nothing.
   - Impact: FR-207; US-51. Also the size of a list the import must accept.
   - Owner: Product owner.
-  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/concepts/folklore-variants-motifs.md`.)
+  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/features/folklore-variants/folklore-variants.pitch.md`.)
 - Answers: OQ-232
 
 ### How does a passage-level motif mark relate to annotations and claims?
@@ -3015,7 +3015,7 @@ Resolved questions moved out of the product spec, and four out of the concept, o
   - Options: (a) A motif mark is an annotation with a motif, as a claim is an annotation with a claim marker; consequence: reuses the anchor, detached state, panel and revision survival, and grows the annotation shape again. (b) A separate mark type in the editor; consequence: its own colour and behaviour, a new mark in the compile and copy paths. (c) A motif on an excerpt of the Source; consequence: ties to a Source passage the writer already marks, and tags only Sources, not the writer's prose. Whether a passage mark also sets the variant-level tag is open too.
   - Impact: FR-208; US-51. Precedent: OQ-188.
   - Owner: Product owner.
-  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/concepts/folklore-variants-motifs.md`.)
+  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/features/folklore-variants/folklore-variants.pitch.md`.)
 - Answers: OQ-233
 
 ### Does a built-in folklore project type ship, what is it called, and what does it seed?
@@ -3026,7 +3026,7 @@ Resolved questions moved out of the product spec, and four out of the concept, o
   - Options: (a) A built-in "Folklore collection" type that switches the module on, seeds Narrative and Variant subtypes and the fields, and seeds the list structure empty; consequence: a first narrative costs little, and the owner reviews the names (FR-98). (b) No built-in type: the writer makes one in the Project Type Manager; consequence: nothing to review, and the adoption risk the concept names. (c) The built-in type also seeds an arrangement grouped by motif (FR-184); consequence: a useful first view, a seed to keep right. Note: seeding the module on from a type needs the project-type `modules` key of FR-163, which the earlier FR-135 left until the owner decided whether an older build may refuse a newer saved type.
   - Impact: FR-205; US-51. Precedent: OQ-201.
   - Owner: Product owner.
-  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/concepts/folklore-variants-motifs.md`.)
+  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/features/folklore-variants/folklore-variants.pitch.md`.)
 - Answers: OQ-234
 
 ### Do the true-crime and nonfiction accounts use this module as it is, or does it need its own names (witness, report) or its own module?
@@ -3037,7 +3037,7 @@ Resolved questions moved out of the product spec, and four out of the concept, o
   - Options: (a) The same module, with the teller, date and place fields renamed by the writer; consequence: no new work, and the folklore wording (narrative, variant, motif) stays in the interface. (b) The same module with wording that changes when the motif lists are empty or hidden; consequence: nicer for true crime, two sets of words to maintain. (c) A separate module for comparing accounts, sharing the comparison view; consequence: clean wording, a second switch and seed. Writers who gather a body of evidence also use the claim ledger, which stays separate.
   - Impact: FR-198; US-52. The concept calls this audience secondary.
   - Owner: Product owner.
-  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/concepts/folklore-variants-motifs.md`.)
+  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/features/folklore-variants/folklore-variants.pitch.md`.)
 - Answers: OQ-235
 
 ### Does a narrative carry its own tale type and motifs, or only its variants?
@@ -3048,7 +3048,7 @@ Resolved questions moved out of the product spec, and four out of the concept, o
   - Options: (a) Only variants carry tags; consequence: matches the owner decision that tags attach to the variant, and a narrative's type is read from its variants. (b) A narrative folder also carries a tale type as a folder field; consequence: a narrative can be filtered and grouped, and two places can disagree. (c) A narrative carries the type and its variants inherit it as a default; consequence: less typing, and inheritance conflicts with FR-99. The concept says "a variant or a narrative can be filtered", which does not settle it.
   - Impact: FR-196, FR-197, FR-203; US-51. Precedent: FR-99.
   - Owner: Product owner.
-  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/concepts/folklore-variants-motifs.md`.)
+  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/features/folklore-variants/folklore-variants.pitch.md`.)
 - Answers: OQ-236
 
 ### Are subfolders of a narrative part of the narrative, and can variants of different narratives be compared?
@@ -3059,7 +3059,7 @@ Resolved questions moved out of the product spec, and four out of the concept, o
   - Options: (a) Only the Sources directly in the narrative folder; consequence: simple, and a writer who groups variants by region in subfolders loses the rest. (b) The narrative folder and its subfolders, flattened in tree order, as the grid's descendant scope does (FR-177); consequence: regional grouping works, and the subfolder's own subtype is ignored. (c) Also a pick across narratives for one comparison, for example two regional versions; consequence: more useful for research, and a variant of one narrative shown beside another's under no shared narrative. The concept does not address either.
   - Impact: FR-191, FR-194; US-51.
   - Owner: Product owner.
-  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/concepts/folklore-variants-motifs.md`.)
+  - Provenance: (Raised 2026-11-12 for FR-190 to FR-209. From `specs/features/folklore-variants/folklore-variants.pitch.md`.)
 - Answers: OQ-237
 
 ### Which reference types, and which fields per type, ship (book, chapter, article, newspaper, web page, interview, archival item, recording)?
@@ -3069,7 +3069,7 @@ Resolved questions moved out of the product spec, and four out of the concept, o
 - Evidence: none recorded separately from the decision.
   - Impact: FR-211; US-53. Also which types the first MVP style must support.
   - Owner: Product owner.
-  - Provenance: (Raised 2026-11-14 for FR-210 to FR-231. From `specs/concepts/citations-at-compile.md`.)
+  - Provenance: (Raised 2026-11-14 for FR-210 to FR-231. From `specs/features/citations-at-compile/citations-at-compile.pitch.md`.)
 - Answers: OQ-238
 
 ### Is the style chosen per compile, per project, or both, and where is the project default stored?
@@ -3079,7 +3079,7 @@ Resolved questions moved out of the product spec, and four out of the concept, o
 - Evidence: none recorded separately from the decision.
   - Impact: FR-223; US-54. Precedent: FR-81, FR-82, OQ-132.
   - Owner: Product owner.
-  - Provenance: (Raised 2026-11-14 for FR-210 to FR-231. From `specs/concepts/citations-at-compile.md`.)
+  - Provenance: (Raised 2026-11-14 for FR-210 to FR-231. From `specs/features/citations-at-compile/citations-at-compile.pitch.md`.)
 - Answers: OQ-239
 
 ### What does compile do with a citation whose Source is removed or whose required details are missing: skip it, render what it has with a marker, or refuse the compile?
@@ -3089,7 +3089,7 @@ Resolved questions moved out of the product spec, and four out of the concept, o
 - Evidence: none recorded separately from the decision.
   - Impact: FR-218, FR-219; US-53, US-54.
   - Owner: Product owner.
-  - Provenance: (Raised 2026-11-14 for FR-210 to FR-231. From `specs/concepts/citations-at-compile.md`.)
+  - Provenance: (Raised 2026-11-14 for FR-210 to FR-231. From `specs/features/citations-at-compile/citations-at-compile.pitch.md`.)
 - Answers: OQ-240
 
 ### How does a locator type (page, timestamp, paragraph, line) map into each style's locator terms?
@@ -3099,7 +3099,7 @@ Resolved questions moved out of the product spec, and four out of the concept, o
 - Evidence: none recorded separately from the decision.
   - Impact: FR-220; US-53.
   - Owner: Product owner.
-  - Provenance: (Raised 2026-11-14 for FR-210 to FR-231. From `specs/concepts/citations-at-compile.md`.)
+  - Provenance: (Raised 2026-11-14 for FR-210 to FR-231. From `specs/features/citations-at-compile/citations-at-compile.pitch.md`.)
 - Answers: OQ-241
 
 ### Does a citation to an excerpt cite the excerpt's locator, the citation's own, or both?
@@ -3109,7 +3109,7 @@ Resolved questions moved out of the product spec, and four out of the concept, o
 - Evidence: none recorded separately from the decision.
   - Impact: FR-220; US-53.
   - Owner: Product owner.
-  - Provenance: (Raised 2026-11-14 for FR-210 to FR-231. From `specs/concepts/citations-at-compile.md`.)
+  - Provenance: (Raised 2026-11-14 for FR-210 to FR-231. From `specs/features/citations-at-compile/citations-at-compile.pitch.md`.)
 - Answers: OQ-242
 
 ### Does the bibliography list cited Sources only, and are Sources excluded from compile still cited?
@@ -3119,7 +3119,7 @@ Resolved questions moved out of the product spec, and four out of the concept, o
 - Evidence: none recorded separately from the decision.
   - Impact: FR-217, FR-222; US-53. Related: FR-109.
   - Owner: Product owner.
-  - Provenance: (Raised 2026-11-14 for FR-210 to FR-231. From `specs/concepts/citations-at-compile.md`.)
+  - Provenance: (Raised 2026-11-14 for FR-210 to FR-231. From `specs/features/citations-at-compile/citations-at-compile.pitch.md`.)
 - Answers: OQ-243
 
 ### How are subsequent notes to the same Source handled in note styles (short form, "ibid.")?
@@ -3129,7 +3129,7 @@ Resolved questions moved out of the product spec, and four out of the concept, o
 - Evidence: none recorded separately from the decision.
   - Impact: FR-221; US-53.
   - Owner: Product owner.
-  - Provenance: (Raised 2026-11-14 for FR-210 to FR-231. From `specs/concepts/citations-at-compile.md`.)
+  - Provenance: (Raised 2026-11-14 for FR-210 to FR-231. From `specs/features/citations-at-compile/citations-at-compile.pitch.md`.)
 - Answers: OQ-244
 
 ### Does turning the module off hide only the compile option and the fields, leaving stored field values in place, as Claims and Narratives do?
@@ -3139,7 +3139,7 @@ Resolved questions moved out of the product spec, and four out of the concept, o
 - Evidence: none recorded separately from the decision.
   - Impact: FR-210; US-53. Precedent: FR-163, FR-190.
   - Owner: Product owner.
-  - Provenance: (Raised 2026-11-14 for FR-210 to FR-231. From `specs/concepts/citations-at-compile.md`.)
+  - Provenance: (Raised 2026-11-14 for FR-210 to FR-231. From `specs/features/citations-at-compile/citations-at-compile.pitch.md`.)
 - Answers: OQ-245
 
 ### How should the first compile of an existing project be handled, when every citation made since Feature 103 points at a Source with no citation fields filled?
@@ -3189,7 +3189,7 @@ Resolved questions moved out of the product spec, and four out of the concept, o
 - Evidence: none recorded separately from the decision.
   - Impact: FR-240; FR-238; US-56.
   - Owner: Product owner.
-  - Provenance: (Raised 2026-11-16 for FR-232 to FR-260. From `specs/concepts/split-merge.md`, Open Questions.)
+  - Provenance: (Raised 2026-11-16 for FR-232 to FR-260. From `specs/features/split-at-cursor/split-at-cursor.pitch.md`, Open Questions.)
 - Answers: OQ-251
 
 ### Where does a note whose passage spans the split point go: the first half, the second half, or both?
@@ -3199,7 +3199,7 @@ Resolved questions moved out of the product spec, and four out of the concept, o
 - Evidence: none recorded separately from the decision.
   - Impact: FR-242; US-55.
   - Owner: Product owner.
-  - Provenance: (Raised 2026-11-16 for FR-232 to FR-260. From `specs/concepts/split-merge.md`, Open Questions.)
+  - Provenance: (Raised 2026-11-16 for FR-232 to FR-260. From `specs/features/split-at-cursor/split-at-cursor.pitch.md`, Open Questions.)
 - Answers: OQ-252
 
 ### Is undo an editor-level undo right after the operation, a restore from the lineage record, or both?
@@ -3209,7 +3209,7 @@ Resolved questions moved out of the product spec, and four out of the concept, o
 - Evidence: none recorded separately from the decision.
   - Impact: FR-246; FR-259; US-55, US-56.
   - Owner: Product owner.
-  - Provenance: (Raised 2026-11-16 for FR-232 to FR-260. From `specs/concepts/split-merge.md`, Open Questions.)
+  - Provenance: (Raised 2026-11-16 for FR-232 to FR-260. From `specs/features/split-at-cursor/split-at-cursor.pitch.md`, Open Questions.)
 - Answers: OQ-253
 
 ### Is MVP desktop and hosted web only, with Android and paired devices later? Is a split or merge refused on a locked project, as other writes are?
@@ -3219,7 +3219,7 @@ Resolved questions moved out of the product spec, and four out of the concept, o
 - Evidence: none recorded separately from the decision.
   - Impact: FR-249, FR-258; FR-247 states what a locked project does for every other write today and is not an answer; US-55, US-56.
   - Owner: Product owner.
-  - Provenance: (Raised 2026-11-16 for FR-232 to FR-260. From `specs/concepts/split-merge.md`, Open Questions.)
+  - Provenance: (Raised 2026-11-16 for FR-232 to FR-260. From `specs/features/split-at-cursor/split-at-cursor.pitch.md`, Open Questions.)
 - Answers: OQ-254
 
 ### Should the carry-over dialog remember the writer's last choices as the default?
@@ -3229,7 +3229,7 @@ Resolved questions moved out of the product spec, and four out of the concept, o
 - Evidence: none recorded separately from the decision.
   - Impact: FR-241; US-55, US-56. The owner's answer that the dialog asks each time stands; this asks only about its starting choices.
   - Owner: Product owner.
-  - Provenance: (Raised 2026-11-16 for FR-232 to FR-260. From `specs/concepts/split-merge.md`, Open Questions.)
+  - Provenance: (Raised 2026-11-16 for FR-232 to FR-260. From `specs/features/split-at-cursor/split-at-cursor.pitch.md`, Open Questions.)
 - Answers: OQ-255
 
 ### What does the merge join with between documents: nothing, a blank line, a scene separator, or the absorbed document's title as a heading?
@@ -3239,7 +3239,7 @@ Resolved questions moved out of the product spec, and four out of the concept, o
 - Evidence: none recorded separately from the decision.
   - Impact: FR-237; US-56.
   - Owner: Product owner.
-  - Provenance: (Raised 2026-11-16 for FR-232 to FR-260. From `specs/concepts/split-merge.md`, Open Questions.)
+  - Provenance: (Raised 2026-11-16 for FR-232 to FR-260. From `specs/features/split-at-cursor/split-at-cursor.pitch.md`, Open Questions.)
 - Answers: OQ-256
 
 ### Is "the first" document of a merge the first the writer selected or the first in tree order, given the concept says the text is joined in tree order to "the first" and the owner request says the first selected?

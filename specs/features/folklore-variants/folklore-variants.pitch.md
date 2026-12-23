@@ -1,19 +1,22 @@
-## Concept: Folklore variants and motifs
+# Folklore variants and motifs: pitch
+
+**Index entry:** [folklore-variants](../../../planning/index.md#folklore-variants)\
+**Form:** moved from `specs/concepts/folklore-variants-motifs.md` on 2026-12-22. Only the headings changed.
 
 > Gate 1 rename, 2026-11-12: the owner renamed the folder subtype from "Tale" to "Narrative" (a writer comparing oral versions of a historical event would think "Tale" means this is not the place); "Variant" is approved. Below, "narrative" replaces the ideation word "tale" wherever it names the folder; "tale type" and "folktale" keep their folklore meaning.
 
 > Feature-level concept for GetWrite (runway items 14 and 15, build-order item 11 in sab note `note_31c82491`). The repo-wide concept is `specs/concept.md`. Written 2026-11-12 from an ideation interview with the owner; the four owner answers are marked **(owner)**. Everything else is drafted from the runway notes and the shipped Features 102, 103, 108 and 109, and is open to correction.
 
-### Problem & Value
+## Problem and value
 
 A writer researching a legend or folktale collects many tellings of the same story: a grandmother's account, a 1930s field recording, a newspaper item, a forum post. The value is in the differences between them, who told it, when, where, and what changed. Today a writer keeps these as separate documents and compares them by switching back and forth, or pastes them into a spreadsheet and loses the text. Folklorists also label narratives and their parts with tale types and motifs so that tellings can be found across collections; a writer without a way to tag and look up those labels cannot see which elements recur. GetWrite already holds Sources (Features 102, 103) and lays cards out by field (Feature 109); what is missing is reading tellings side by side and tagging them with a shared vocabulary.
 
-### Target Audience
+## Who it is for
 
 - **Primary:** writers of folklore, urban legends and local history who gather several tellings of one story from different sources and write about how it changed (the owner's priority audience, note_31c82491).
 - **Secondary:** true-crime and nonfiction writers comparing accounts of one event from different witnesses or reports, the same shape of problem without motifs.
 
-### Core Concept
+## Core idea
 
 A **narrative** is a folder whose subtype is Narrative **(owner)**; its **variants** are the Sources inside it, each with the teller, date and place it was recorded. Nothing new is stored for this: folders already carry a subtype and fields (Feature 102), Sources already carry a body, attachments, a subtype and fields (Features 102 and 103). The module supplies the vocabulary and the views that make this shape useful, and switches on per project like Sources and Claims.
 
@@ -21,7 +24,7 @@ A **narrative** is a folder whose subtype is Narrative **(owner)**; its **varian
 
 **Side-by-side comparison** is the first thing a writer gets **(owner)**: open two or more variants of a narrative next to each other, each with its teller, date, place and motifs above the text, and read across them. It is a reading view; editing stays in the editor.
 
-### Key Capabilities
+## Key capabilities
 
 - A writer can make a folder a narrative and see its variants with teller, date, place, motifs and tale type.
 - A writer can open two or more variants of a narrative side by side and read them in parallel.
@@ -30,7 +33,7 @@ A **narrative** is a folder whose subtype is Narrative **(owner)**; its **varian
 - A writer can find every variant with a given motif or tale type, across narratives, through smart folders and the Organizer grid.
 - A writer can start a folklore project from a project type that sets up the narrative and variant subtypes, fields and module.
 
-### Feature Milestones
+## Feature Milestones
 
 **MVP**
 - Module switch (off by default); the Narrative and Variant subtypes and the teller, date and place fields are seeded through the project type ("Folklore collection", product spec OQ-224, OQ-234), not by the module, which seeds nothing: the shape the rest needs.
@@ -47,7 +50,7 @@ A **narrative** is a folder whose subtype is Narrative **(owner)**; its **varian
 - Passage-level motif marks, so a writer can point at where in a telling a motif appears.
 - Spread over place and time (runway 16): variants on a map or timeline. Its own feature, listed here only because it reads the same fields.
 
-### What This Is Not
+## What it is not
 
 - Not a bundled ATU, Thompson or other published index in the first version.
 - Not a text diff: comparison shows tellings next to each other; it does not align or highlight word changes.
@@ -55,7 +58,7 @@ A **narrative** is a folder whose subtype is Narrative **(owner)**; its **varian
 - Not the writer's own drafts compared (runway 3, Alternates), though the comparison view may later be shared with it.
 - Not a shared or public folklore database; everything stays in the writer's project.
 
-### Competitive Landscape
+## Competitive Landscape
 
 **Scrivener**
 - Writing app with a split editor and per-document metadata. Writers can open two documents side by side and add keywords. It has no notion of variants of one narrative or of a coded vocabulary; keywords are free labels. Worth learning from: its split view is simple and familiar.
@@ -71,7 +74,7 @@ A **narrative** is a folder whose subtype is Narrative **(owner)**; its **varian
 
 The clearest differentiator is having the tellings, their sources, the tags and the writer's own prose in one project, with comparison one step away, instead of a spreadsheet beside a folder of files.
 
-### Caveats & Pitfalls
+## Caveats & Pitfalls
 
 - **Adoption:** writers already keep variants in a spreadsheet and documents; if setting up a narrative costs more than a new spreadsheet row, they will not switch. The project type seeding exists to make the first narrative cheap.
 - **Execution:** side-by-side reading of several long texts is a layout problem (width, scroll sync, phone) that is easy to make unusable, as the phone layout pass found for Project Settings. Two to four columns on desktop is a guess, not a measurement.
@@ -79,13 +82,13 @@ The clearest differentiator is having the tellings, their sources, the tags and 
 - **Licensing:** a writer may expect the ATU or Thompson index to be present; without it, entering codes by hand is slow.
 - **Overlap:** motif and tale type could be ordinary multiselect fields today. The module must add enough (codes, lists, comparison) to be worth a switch.
 
-### Technical Considerations
+## Technical Considerations
 
 - Worth exploring whether motifs and tale types are stored as the existing multiselect field type with code-and-name options, so smart folders, the grid and search work without new query code.
 - Worth exploring the project-type seeding path Feature 109 added (`modules` and `arrangements` on a project type) as the model for seeding subtypes, fields and lists (product spec OQ-224: the module itself seeds nothing).
 - Worth exploring whether the comparison view reads the canonical revision of each Source directly, as the Sources view does.
 
-### Open Questions
+## Open Questions
 
 - Is a variant always a Source, or can a text resource (the writer's own transcription) also be a variant? (resolved: product spec OQ-218)
 - How many variants can be compared at once, and does comparison keep the columns' scroll positions in step? (resolved: product spec OQ-219)
@@ -94,6 +97,6 @@ The clearest differentiator is having the tellings, their sources, the tags and 
 - Can a variant belong to more than one narrative (a folder holds it once)? (resolved: product spec OQ-222)
 - What does comparison show for a Source whose telling is only an audio attachment with no text? (resolved: product spec OQ-223)
 
-### Next Steps
+## Next Steps
 
 Ready to be specced against GetWrite's existing product spec: add a user story and requirements to `specs/product/getwrite.md` with write-product-spec, add the feature to `specs/product/getwrite.features.md`, then write the feature spec with write-feature-spec.
