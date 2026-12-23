@@ -3385,7 +3385,7 @@ Resolved questions moved out of the product spec, and four out of the concept, o
 
 - Decision: The engine is Hayagriva 0.10.1 compiled to WebAssembly, under Apache-2.0. The Chicago 18th edition style and the en-US locale are bundled unmodified under CC BY-SA 3.0. This is the owner's acceptance of the licences, given 2026-11-15, not a legal opinion, and it says nothing about Android, where the engine has not been run on a device.
 - Tag: (Owner, 2026-12-22)
-- Evidence: `specs/features/citations-at-compile/experiments/task-9.md` (licences) and `task-5.md` (where it ran). The licences of the Rust packages compiled in are FU-11. Earlier notes: [OQ-246](research/open-product-questions.md#oq-246).
+- Evidence: `specs/features/citations-at-compile/experiments/task-9.md` (licences) and `task-5.md` (where it ran). The packages compiled in were checked separately on 2026-12-22 (FU-11): [engine-package-licences.md](features/citations-at-compile/engine-package-licences.md). Earlier notes: [OQ-246](research/open-product-questions.md#oq-246).
 - Answers: OQ-246
 
 ### Milestones in the feature index follow the concept and the product spec's groups

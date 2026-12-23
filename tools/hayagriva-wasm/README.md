@@ -23,3 +23,7 @@ tools/hayagriva-wasm/build.sh
 ```
 
 The owner runs this when updating the engine (a new Hayagriva rev or a wrapper change). It runs `wasm-pack build --release --target web`, then `wasm-opt -Oz`, and copies `hayagriva_wasm_bg.wasm`, `hayagriva_wasm.js` and `hayagriva_wasm.d.ts` into `frontend/src/lib/citations/engine/`. The `pkg/` and `target/` directories it creates under this folder are build output and are not checked in.
+
+## Licences
+
+`build.sh` ends by running `licences.mjs`, which writes the notices of every package compiled into the engine, and of the Rust standard library, to `frontend/public/licences/citations-engine-packages.txt`. It works offline from the packages Cargo has already downloaded, and stops if a package ships no licence file or if the installed `stable` toolchain is not the one that built the engine. Commit the file with the new engine: a frontend test fails when it does not match `Cargo.lock`.
