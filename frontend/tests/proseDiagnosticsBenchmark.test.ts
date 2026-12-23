@@ -6,7 +6,7 @@
  * prose-diagnostic metrics — dialogue ratio, average sentence length, top
  * repeated words — at 1k/10k/100k words, independently and combined. This
  * test produces the raw numbers Task 3 records onto FR-49/Feature 62 in
- * `specs/product/getwrite.md` and `specs/product/getwrite.features.md` — it
+ * `specs/product.md` and `specs/product/getwrite.features.md` — it
  * does not assert a millisecond threshold itself (per FR-6, no threshold is
  * appropriate here: no existing indexer timing budget exists to compare
  * against, and inventing one would present a judgment as a measurement); it

@@ -1,6 +1,8 @@
 # Feature Breakdown: GetWrite
 
-**Source:** `specs/product/getwrite.md` (`sab.product-spec/1`)
+> **Replaced on 2026-12-22 by [planning/index.md](../../planning/index.md)**, the one home of each feature's status, milestone and requirements. Kept for its history; do not update it.
+
+**Source:** `specs/product.md` (`sab.product-spec/2`)
 **Status key used throughout:** every feature title and Notes field states one
 of **Shipped**, **Partial** (started, real work remains), or **Not started**.
 GetWrite is at release 2.3.0; most of this list already exists in the

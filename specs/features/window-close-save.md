@@ -31,4 +31,4 @@ The editor saves about 2.5 seconds after typing stops. In the desktop app, closi
 
 ## Open questions
 
-- OQ-1: Why did the dev run save 5 of 5 on a quit event, when the packaged build lost 6 of 6? Not established. The dev run starts the server through `pnpm dev` in a shell. It no longer affects the fix, because the packaged build is what ships.
+- OQ-1: Why did the dev run save 5 of 5 on a quit event, when the packaged build lost 6 of 6? Not established. The dev run starts the server through `pnpm dev` in a shell. It no longer affects the fix, because the packaged build is what ships. **Resolved (Owner, 2026-12-22):** not pursued. The cause is not established, so a dev run is not evidence of how the packaged app behaves on close.

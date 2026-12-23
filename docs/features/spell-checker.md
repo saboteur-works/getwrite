@@ -112,4 +112,4 @@ The editor body carries `spellcheck="false"`, and the shared Input and Textarea 
 
 ## Code
 
-See the "Spell checker" entry in `frontend/CLAUDE.md` for the modules, and `electron/CLAUDE.md` for the user-list IPC channels.
+See the "Spell checker" entry in the [code map](../architecture/code-map/spelling-and-imports.md) for the modules, and `electron/CLAUDE.md` for the user-list IPC channels.

@@ -30,7 +30,7 @@ Horizons reflect priority and readiness, not committed dates. This document cove
 
 ### Collaboration
 
-- **Multi-device sync for a single writer** — The same writer reaching the same projects from more than one device. _Status: hosted foundations shipped (tenancy, auth, object store, E2EE); the offline conflict/merge model is undesigned._ → [../specs/product/getwrite.md](../specs/product/getwrite.md)
+- **Multi-device sync for a single writer** — The same writer reaching the same projects from more than one device. _Status: hosted foundations shipped (tenancy, auth, object store, E2EE); the offline conflict/merge model is undesigned._ → [../specs/product.md](../specs/product.md)
 
   _Multi-user collaboration (two people editing one project) was a former entry here. As of 2026-08-24 it is a **permanent non-goal**, not a future maybe — see the product spec's Non-goals._
 

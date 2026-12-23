@@ -79,7 +79,7 @@ Module id `citations`, label "Citations", `defaultEnabled: false`, no `view`, no
 - Switchable and off by default, independent of the Sources module (`tests/component/citations-sources-off.test.tsx`). Off hides only the **Citation fields** sidebar section and the compile switch; it reads, rewrites and deletes nothing (`tests/unit/citations-module-off.test.ts`).
 - The module's data is one top-level key, `citationFields`, on a Source's sidecar (`citations-fields-core.ts`); it is not in the metadata schema or `userMetadata`. Citations themselves stay ordinary annotations with a `target`.
 - Because the entry has no `view`, `registry.views()` and `enabledViews` omit it, and the Modules screen reads the manifest `label`.
-- Other pieces and files are in the `frontend/CLAUDE.md` Code Map and in [sources.md](sources.md) (citation fields) and [compile-export-defaults.md](compile-export-defaults.md) (the compile switch).
+- Other pieces and files are in the [code map](../architecture/code-map/README.md) and in [sources.md](sources.md) (citation fields) and [compile-export-defaults.md](compile-export-defaults.md) (the compile switch).
 
 ## Arrangements hook (Feature 109)
 
@@ -97,4 +97,4 @@ A manifest entry may carry `arrangements?: readonly ModuleArrangementSeed[]` (`r
 
 By spec (FR-11, FR-12, FR-14): load code at runtime; let a module add a resource type; add a Trash kind or purge step beyond a hook; move the existing views other than Trash, the seven flags or the four compile formats into the registry; let a project type switch modules on (as built in the first cut; Feature 108 later added the optional `modules` record to `ProjectTypeSchema`); extract the `@gw/core` package; add an importer contribution kind; add a permission model for modules; add a resource-type scope for custom fields (`appliesToTypes`); build a generic module storage channel.
 
-Open: OQ-170, whether the first cut must switch editor schema extensions per project, is not decided. Nothing here depends on it: `AnnotationMark` stays registered unconditionally in `baseSchemaExtensions`.
+Editor schema extensions are not switched per project: `AnnotationMark` stays registered unconditionally in `baseSchemaExtensions`. Whether a document loads when a mark it carries is missing from the schema is untested, so test that before letting a module remove an extension.
