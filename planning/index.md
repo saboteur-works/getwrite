@@ -470,10 +470,20 @@ Every feature, by area. The entries up to 2026-12-22 were converted from the num
 - Status: shipped
 - Milestone: Working product, continued
 - Areas: encryption
-- Summary: A writer on desktop or native Android keeps their project private at rest — if the device is lost or accessed by someone else, the files are unreadable without unlocking the workspace.
+- Summary: A writer on desktop keeps their project private at rest — if the device is lost or accessed by someone else, the files are unreadable without unlocking the workspace.
 - Depends on: local-first-persistence
-- Owns: US-16, FR-25
-- Documents: [spec](../specs/features/end-to-end-encryption.md)
+- Owns: US-16, FR-266
+- Documents: [spec](../specs/features/end-to-end-encryption.md), [AMD-1](../specs/amendments/1-android-encryption-is-not-built.md)
+
+### android-encryption
+
+- Status: planned
+- Milestone: Working product, continued
+- Areas: encryption, android
+- Summary: A writer on Android gets the same protection as on desktop: if the phone is lost or used by someone else, their project's files are unreadable without the passphrase. Android stores files unencrypted today.
+- Depends on: end-to-end-encryption
+- Owns: FR-267
+- Documents: [AMD-1](../specs/amendments/1-android-encryption-is-not-built.md)
 
 ### locked-access-fail-closed
 
