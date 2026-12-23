@@ -180,36 +180,6 @@ Every feature, by area. The entries up to 2026-12-22 were converted from the num
 - Owns: US-35, FR-80
 - Documents: [spec](../specs/features/explicit-document-status.md)
 
-## metadata-queries
-
-### smart-folders
-
-- Status: shipped
-- Milestone: Working product
-- Areas: metadata-queries, resource-tree
-- Summary: A plain-file writer can save a metadata query once and reuse it as a live, always-current folder in the tree.
-- Depends on: typed-resource-metadata
-- Owns: FR-10
-
-### reference-hover-preview
-
-- Status: shipped
-- Milestone: Working product
-- Areas: metadata-queries
-- Summary: A plain-file writer selecting a resource reference in a saved query sees enough to confirm it's the right one, without navigating away.
-- Depends on: smart-folders
-- Owns: FR-24
-
-### query-correctness
-
-- Status: shipped
-- Milestone: chore
-- Areas: metadata-queries
-- Summary: A writer who builds a metadata query in the query builder gets the results the chip says it asks for: "includes all of" returns only resources holding every chosen value, date conditions ("in the last", "is on") return the resources they describe and reopen as the condition the writer chose, the Tags value box offers tags, and the Status list is the same list in the sidebar, the query builder and the Organizer filter, instead of an empty or wrong one.
-- Depends on: none
-- Owns: none
-- Documents: [spec](../specs/features/query-correctness.md)
-
 ## search
 
 ### full-text-search
@@ -252,10 +222,38 @@ Every feature, by area. The entries up to 2026-12-22 were converted from the num
 
 - Status: planned
 - Milestone: Later
-- Areas: search, metadata-queries
+- Areas: search
 - Summary: A plain-file writer filters by full-text content and by the query builder's fields in the same search, instead of using two disconnected surfaces.
 - Depends on: smart-folders, full-text-search
 - Owns: FR-34
+
+### smart-folders
+
+- Status: shipped
+- Milestone: Working product
+- Areas: search, resource-tree
+- Summary: A plain-file writer can save a metadata query once and reuse it as a live, always-current folder in the tree.
+- Depends on: typed-resource-metadata
+- Owns: FR-10
+
+### reference-hover-preview
+
+- Status: shipped
+- Milestone: Working product
+- Areas: search
+- Summary: A plain-file writer selecting a resource reference in a saved query sees enough to confirm it's the right one, without navigating away.
+- Depends on: smart-folders
+- Owns: FR-24
+
+### query-correctness
+
+- Status: shipped
+- Milestone: chore
+- Areas: search
+- Summary: A writer who builds a metadata query in the query builder gets the results the chip says it asks for: "includes all of" returns only resources holding every chosen value, date conditions ("in the last", "is on") return the resources they describe and reopen as the condition the writer chose, the Tags value box offers tags, and the Status list is the same list in the sidebar, the query builder and the Organizer filter, instead of an empty or wrong one.
+- Depends on: none
+- Owns: none
+- Documents: [spec](../specs/features/query-correctness.md)
 
 ## work-area
 
@@ -990,10 +988,10 @@ Every feature, by area. The entries up to 2026-12-22 were converted from the num
 
 ### user-handbook-feature-coverage
 
-- Status: planned
+- Status: in progress
 - Milestone: Later
 - Areas: user-handbook
-- Summary: A writer learns the released features that GetWrite's current user pages do not cover, and meets each feature's warnings, limits and gotchas (work that can be lost or overwritten, actions that cannot be undone, settings that need a restart or reload) in the handbook before meeting them by surprise in the app.
+- Summary: A writer learns the released features that GetWrite's current user pages do not cover, home-network sharing included, and meets each feature's warnings, limits and gotchas (work that can be lost or overwritten, actions that cannot be undone, settings that need a restart or reload) in the handbook before meeting them by surprise in the app.
 - Depends on: user-handbook
 - Owns: none
 
@@ -1008,7 +1006,7 @@ Every feature, by area. The entries up to 2026-12-22 were converted from the num
 
 ### user-handbook-upcoming
 
-- Status: planned
+- Status: dropped ([decision](../specs/product.decisions.md#the-handbook-has-no-separate-section-for-unreleased-sharing))
 - Milestone: Later
 - Areas: user-handbook
 - Summary: A writer who reads the handbook can see that home-network sharing exists in the code but is not yet in a release, and what it does, without it being mistaken for something they can use today; and a consuming repository can leave it out.
@@ -1127,7 +1125,7 @@ Every feature, by area. The entries up to 2026-12-22 were converted from the num
 
 - Status: planned
 - Milestone: Later
-- Areas: narratives, metadata-queries, organizer
+- Areas: narratives, search, organizer
 - Summary: A writer with several narratives can find every variant with a given motif or tale type across them, lay variants out in the Organizer grid by motif or tale type, and find a variant by the code or name of a tag through search, on desktop, hosted web, a paired device and Android.
 - Depends on: folklore-variants, smart-folders, organizer-grid, sources-module-seam
 - Owns: FR-202, FR-203, FR-204

@@ -1,6 +1,6 @@
 # Notes on the open product questions
 
-What the product spec recorded about each question still open when it was onboarded on 2026-12-22, in its own words. The questions are in [planning/questions.md](../../planning/questions.md).
+What the product spec recorded about each question still open when it was onboarded on 2026-12-22, in its own words. The questions still open are in [planning/questions.md](../../planning/questions.md); the answered ones are in [product.decisions.md](../product.decisions.md), and some notes here predate those answers.
 
 ## OQ-1
 

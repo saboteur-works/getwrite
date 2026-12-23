@@ -11,7 +11,7 @@ Repo-wide rules only. Each package has its own `CLAUDE.md`, which Claude Code lo
 This repository follows the [Saboteur document structure](https://github.com/saboteur-labs/standards/blob/main/project-structure/documents/README.md) and is moving into it feature by feature. Start from:
 
 - `specs/product.md`: the product spec, fixed as it stands. Its decisions are in `specs/product.decisions.md`.
-- `planning/questions.md`: open product questions.
+- `planning/questions.md`: open questions. `planning/defects.md` and `planning/follow-ups.md`: open defects and deferred work.
 - `planning/index.md`: every feature with its status, milestone and requirements. The older numbered list, `specs/product/getwrite.features.md`, is history: use it only to look up a feature number.
 - `docs/glossary.md`: what each product term means. Look a term up there before you use it or name a new one.
 - `docs/features/`: how each part works now. `docs/architecture/code-map/`: where things are in `frontend/`.

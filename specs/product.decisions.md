@@ -3345,3 +3345,64 @@ Resolved questions moved out of the product spec, and four out of the concept, o
 - Tag: (Gate 2, 2026-10-25)
 - Evidence: Feature 94 in `specs/product/getwrite.features.md` (owner decision overriding the F94-1 default); `specs/features/spell-checker.md`, Part 0.
 - Closes: spell-checker-engine-spike
+
+### The licence is FSL-1.1-ALv2; pricing is left undecided
+
+- Decision: GetWrite is source-available under FSL-1.1-ALv2, each release becoming Apache-2.0 after two years. Whether anything is ever paid is not decided and holds nothing up; it is raised again when there is a pricing plan.
+- Tag: (Owner, 2026-12-22)
+- Evidence: `LICENSE.md` and `README.md` (commit `5e9e47bb`, 2026-11-07); no requirement depends on pricing or feature gating. Earlier notes: [OQ-1](research/open-product-questions.md#oq-1).
+- Answers: OQ-1
+
+### The entity graph is three features, and links outlive an entity until it is purged
+
+- Decision: FR-39 was delivered as `entity-cooccurrence`, `entity-relationships` and `entity-relationship-graph`. Moving an entity to Trash keeps its authored links, purging it removes them, and Remove Entity asks the writer, with keep as the default.
+- Tag: (Owner, 2026-12-22)
+- Evidence: `specs/features/entity-relationships.md` (FR-11, FR-16), `specs/features/remove-entity.md` (FR-7 to FR-12), and the purge step in `frontend/src/lib/models/trash.ts`. Earlier notes: [OQ-3](research/open-product-questions.md#oq-3).
+- Answers: OQ-3
+
+### Large attachments work with encryption and Trash on desktop; Android is limited to 30 MiB
+
+- Decision: The 100 MiB limit stands for desktop and hosted, encrypted projects included. Android's earlier 100 MB baseline does not hold: its limit is 30 MiB, marked temporary. Hosted servers and paired devices were not measured at this size.
+- Tag: (Owner, 2026-12-22)
+- Evidence: [Measurement of 2026-12-22](research/large-encrypted-attachments.md) on the built desktop server; `specs/features/android-large-media-writes/experiments.md` for Android (one phone). Earlier notes: [OQ-149](research/open-product-questions.md#oq-149).
+- Answers: OQ-149
+
+### The places that depend on resource type were surveyed
+
+- Decision: The survey in `folder-metadata-sources-core` is the answer: 54 places, each with a decision on whether it needs a `source` case.
+- Tag: (Owner, 2026-12-22)
+- Evidence: `specs/features/folder-metadata-sources-core/experiments.md`, "Part 2 FR-18 survey". Earlier notes: [OQ-150](research/open-product-questions.md#oq-150).
+- Answers: OQ-150
+
+### Modules do not switch editor extensions per project
+
+- Decision: The first cut shipped without it and it is not pursued. This replaces the condition, set on 2026-11-07, that the question stay open until its experiment is run. A later module that needs to remove an editor extension must first test whether a document carrying a mark missing from the schema still loads; that is unknown today.
+- Tag: (Owner, 2026-12-22)
+- Evidence: `specs/features/sources-module-seam.md` (FR-11); `AnnotationMark` is registered unconditionally. Earlier notes: [OQ-170](research/open-product-questions.md#oq-170).
+- Answers: OQ-170
+
+### Citations use Hayagriva with the Chicago style and the en-US locale
+
+- Decision: The engine is Hayagriva 0.10.1 compiled to WebAssembly, under Apache-2.0. The Chicago 18th edition style and the en-US locale are bundled unmodified under CC BY-SA 3.0. This is the owner's acceptance of the licences, given 2026-11-15, not a legal opinion, and it says nothing about Android, where the engine has not been run on a device.
+- Tag: (Owner, 2026-12-22)
+- Evidence: `specs/features/citations-at-compile/experiments/task-9.md` (licences) and `task-5.md` (where it ran). The licences of the Rust packages compiled in are FU-11. Earlier notes: [OQ-246](research/open-product-questions.md#oq-246).
+- Answers: OQ-246
+
+### Milestones in the feature index follow the concept and the product spec's groups
+
+- Decision: A feature the concept names takes the concept's milestone. Any other takes its product-spec group's: `In Progress` and `Next` are `Current`, `Later` is `Later`, and requirements added to `Shipped` after the concept are `Current`. A fix or measurement that owns no requirement is `chore`. A milestone does not change because the work shipped, so home-network sharing, the handbook, writer project types and the font picker stay in `Later`.
+- Tag: (Owner, 2026-12-22)
+- Evidence: The owner accepted this rule when reviewing the first `planning/index.md`; the numbered list had no milestones.
+
+### The research area is called narratives, not folklore
+
+- Decision: The area keeps the name `narratives`. Narratives may be accounts of true events, and a name that implies they are fictional would alienate nonfiction authors.
+- Tag: (Owner, 2026-12-22)
+- Evidence: The owner's reason, given when a rename to `folklore` was proposed.
+
+### The handbook has no separate section for unreleased sharing
+
+- Decision: `user-handbook-upcoming` is dropped, because home-network sharing is released (2.3.0). Its sharing pages move into `user-handbook-feature-coverage`.
+- Tag: (Owner, 2026-12-22)
+- Evidence: The 2.3.0 tag contains the sharing merge `1160bf6e`.
+- Closes: user-handbook-upcoming

@@ -1,0 +1,1 @@
+const fs=require('fs');let peak=0;setInterval(()=>{const r=process.memoryUsage.rss();if(r>peak)peak=r;try{fs.writeFileSync(process.env.MEM_FILE,JSON.stringify([r,peak].map(x=>Math.round(x/1048576))))}catch{}},50).unref();

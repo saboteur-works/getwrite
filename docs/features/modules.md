@@ -97,4 +97,4 @@ A manifest entry may carry `arrangements?: readonly ModuleArrangementSeed[]` (`r
 
 By spec (FR-11, FR-12, FR-14): load code at runtime; let a module add a resource type; add a Trash kind or purge step beyond a hook; move the existing views other than Trash, the seven flags or the four compile formats into the registry; let a project type switch modules on (as built in the first cut; Feature 108 later added the optional `modules` record to `ProjectTypeSchema`); extract the `@gw/core` package; add an importer contribution kind; add a permission model for modules; add a resource-type scope for custom fields (`appliesToTypes`); build a generic module storage channel.
 
-Open: OQ-170, whether the first cut must switch editor schema extensions per project, is not decided. Nothing here depends on it: `AnnotationMark` stays registered unconditionally in `baseSchemaExtensions`.
+Editor schema extensions are not switched per project: `AnnotationMark` stays registered unconditionally in `baseSchemaExtensions`. Whether a document loads when a mark it carries is missing from the schema is untested, so test that before letting a module remove an extension.
