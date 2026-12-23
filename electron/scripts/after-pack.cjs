@@ -7,6 +7,11 @@
 // @electron/osx-sign stats every file it walks and fails the signed build
 // with ENOENT on it. This removes such links from the packaged copy only;
 // frontend/.next/standalone is left as built.
+//
+// It also removes sharp's platform binaries, libvips among them. Next copies
+// them into every standalone server, but image optimization is off
+// (`images.unoptimized` in frontend/next.config.mjs), so nothing loads them,
+// and libvips is LGPL-3.0 (specs/research/npm-package-licences.md).
 const fs = require("fs/promises");
 const path = require("path");
 
@@ -71,9 +76,45 @@ async function pruneDanglingSymlinks(root) {
   return removed;
 }
 
+/**
+ * Remove sharp's platform packages (`@img/sharp-*`) from a pnpm-layout
+ * node_modules. Links to them are left dangling for `pruneDanglingSymlinks`.
+ * Throws if a compiled libvips file remains, so a change in Next's layout stops the
+ * build instead of shipping it. A missing `root` yields no removals.
+ * @param {string} root
+ * @returns {Promise<string[]>} the removed directories
+ */
+async function removeImageLibrary(root) {
+  const store = path.join(root, ".pnpm");
+  let names;
+  try {
+    names = await fs.readdir(store);
+  } catch (error) {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  }
+  const removed = names
+    .filter((name) => name.startsWith("@img+sharp-"))
+    .map((name) => path.join(store, name));
+  for (const dir of removed) await fs.rm(dir, { recursive: true });
+  // Its compiled files only: sharp's own lib/libvips.js is Apache-2.0.
+  const left = (await fs.readdir(root, { recursive: true })).filter((entry) =>
+    /^libvips.*\.(dylib|dll|so)(\.|$)/.test(path.basename(entry)),
+  );
+  if (left.length > 0) {
+    throw new Error(`libvips is still in the packaged app: ${left.join(", ")}`);
+  }
+  return removed;
+}
+
 /** @param {Parameters<typeof standaloneNodeModulesDir>[0]} context */
 async function afterPack(context) {
   const root = standaloneNodeModulesDir(context);
+  for (const dir of await removeImageLibrary(root)) {
+    console.log(
+      `  • removed unused image library  ${path.relative(root, dir)}`,
+    );
+  }
   const removed = await pruneDanglingSymlinks(root);
   for (const link of removed) {
     console.log(`  • removed dangling symlink  ${path.relative(root, link)}`);
@@ -81,5 +122,6 @@ async function afterPack(context) {
 }
 
 module.exports = afterPack;
+module.exports.removeImageLibrary = removeImageLibrary;
 module.exports.pruneDanglingSymlinks = pruneDanglingSymlinks;
 module.exports.standaloneNodeModulesDir = standaloneNodeModulesDir;

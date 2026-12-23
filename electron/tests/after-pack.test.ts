@@ -8,6 +8,7 @@ import os from "os";
 import path from "path";
 import {
   pruneDanglingSymlinks,
+  removeImageLibrary,
   standaloneNodeModulesDir,
 } from "../scripts/after-pack.cjs";
 
@@ -59,6 +60,52 @@ describe("pruneDanglingSymlinks", () => {
 
   it("returns nothing when the directory does not exist", async () => {
     expect(await pruneDanglingSymlinks(path.join(dir, "absent"))).toEqual([]);
+  });
+});
+
+describe("removeImageLibrary", () => {
+  function addPackage(store: string, name: string, file: string): void {
+    const lib = path.join(dir, ".pnpm", store, "node_modules", name, "lib");
+    fs.mkdirSync(lib, { recursive: true });
+    fs.writeFileSync(path.join(lib, file), "");
+  }
+
+  it("removes sharp's platform binaries and keeps every other package", async () => {
+    addPackage(
+      "@img+sharp-libvips-darwin-arm64@1.2.4",
+      "@img/sharp-libvips-darwin-arm64",
+      "libvips-cpp.8.17.3.dylib",
+    );
+    addPackage(
+      "@img+sharp-darwin-arm64@0.34.5",
+      "@img/sharp-darwin-arm64",
+      "sharp-darwin-arm64.node",
+    );
+    addPackage("@img+colour@1.1.0", "@img/colour", "index.cjs");
+    addPackage("sharp@0.34.5", "sharp", "libvips.js");
+
+    const removed = await removeImageLibrary(dir);
+
+    expect(removed.sort()).toEqual([
+      path.join(dir, ".pnpm", "@img+sharp-darwin-arm64@0.34.5"),
+      path.join(dir, ".pnpm", "@img+sharp-libvips-darwin-arm64@1.2.4"),
+    ]);
+    expect(fs.readdirSync(path.join(dir, ".pnpm")).sort()).toEqual([
+      "@img+colour@1.1.0",
+      "sharp@0.34.5",
+    ]);
+  });
+
+  it.each(["libvips-42.dll", "libvips-cpp.8.dylib", "libvips-cpp.so.8.17.3"])(
+    "fails when %s is left somewhere it does not know",
+    async (file) => {
+      addPackage("other@1.0.0", "other", file);
+      await expect(removeImageLibrary(dir)).rejects.toThrow(file);
+    },
+  );
+
+  it("removes nothing when the directory does not exist", async () => {
+    expect(await removeImageLibrary(path.join(dir, "absent"))).toEqual([]);
   });
 });
 
