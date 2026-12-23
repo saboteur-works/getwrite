@@ -7,6 +7,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import {
+  checkServerFiles,
   pruneDanglingSymlinks,
   removeImageLibrary,
   standaloneNodeModulesDir,
@@ -106,6 +107,50 @@ describe("removeImageLibrary", () => {
 
   it("removes nothing when the directory does not exist", async () => {
     expect(await removeImageLibrary(path.join(dir, "absent"))).toEqual([]);
+  });
+});
+
+describe("checkServerFiles", () => {
+  const ASSETS = "frontend/src/lib/citations/assets";
+
+  function write(file: string): void {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(dir, file), "");
+  }
+
+  beforeEach(() => {
+    [
+      "node_modules/next.js",
+      "frontend/server.js",
+      "frontend/package.json",
+      "frontend/.next/BUILD_ID",
+      "frontend/node_modules/next",
+      "frontend/public/icon.txt",
+      `${ASSETS}/chicago-notes-bibliography.csl`,
+      `${ASSETS}/locales-en-US.xml`,
+    ].forEach(write);
+  });
+
+  it("accepts a server holding exactly what it needs", async () => {
+    await expect(checkServerFiles(dir)).resolves.toBeUndefined();
+  });
+
+  it.each([
+    ["projects/02497a2d/project.json", "projects"],
+    ["frontend/.env", "frontend/.env"],
+    ["frontend/.next/server/route.js.nft.json", "frontend/.next/server/route"],
+    ["frontend/tests/a.test.ts", "frontend/tests"],
+    ["frontend/src/store/store.ts", "frontend/src/store"],
+  ])("fails when %s was packaged (D-44)", async (file, named) => {
+    write(file);
+    await expect(checkServerFiles(dir)).rejects.toThrow(`not needed: ${named}`);
+  });
+
+  it("fails when a citation style file is missing", async () => {
+    fs.rmSync(path.join(dir, ASSETS, "locales-en-US.xml"));
+    await expect(checkServerFiles(dir)).rejects.toThrow(
+      `missing: ${ASSETS}/locales-en-US.xml`,
+    );
   });
 });
 
