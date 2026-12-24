@@ -180,6 +180,15 @@ Every feature, by area. The entries up to 2026-12-22 were converted from the num
 - Owns: US-35, FR-80
 - Documents: [spec](../specs/features/explicit-document-status.md)
 
+### flexible-dates
+
+- Status: planned
+- Milestone: Current
+- Areas: metadata, search, writing-goals
+- Summary: A writer whose material has partial or uncertain dates can enter what they know (a year, a month, a day or a time, approximate or not, before the common era or not), in the Timeline fields and in fields of their own. The Timeline, queries, smart folders and the goal filter then order them by one stated rule, and dates already stored keep working unchanged. From `specs/concepts/chronology.md` (its MVP).
+- Depends on: typed-resource-metadata, smart-folders
+- Owns: none
+
 ## search
 
 ### full-text-search
@@ -265,6 +274,15 @@ Every feature, by area. The entries up to 2026-12-22 were converted from the num
 - Summary: A writer sees the resource or folder they've selected rendered the way that's useful for the task at hand, not one fixed layout.
 - Depends on: canonical-autosave, revision-diff-view, full-text-search
 - Owns: FR-13
+
+### telling-and-date-order
+
+- Status: planned
+- Milestone: Current
+- Areas: work-area, organizer
+- Summary: A writer whose telling does not follow the calendar can compare the order of the documents with the order of their dates in the Timeline, as crossing lines or as an accessible table, and can order the Organizer grid by either. Documents with no date appear in a visible "No date" group instead of being left out. From `specs/concepts/chronology.md` (its v1).
+- Depends on: flexible-dates, work-area-views, organizer-grid
+- Owns: none
 
 ## compile-and-export
 
@@ -1129,7 +1147,7 @@ Every feature, by area. The entries up to 2026-12-22 were converted from the num
 - Summary: A writer researching a legend, a folktale or an event with several accounts can keep each telling as a variant inside a narrative folder with its teller, date and place, tag each variant with motifs and tale types from lists the writer keeps, and read two or more variants side by side in one Work Area tab, on desktop, hosted web, a paired device and Android (a wide screen; the phone layout is `folklore-phone-comparison`).
 - Depends on: folder-metadata-sources-core, sources-module-seam, claim-ledger, android-large-media-writes, paired-device-limits
 - Owns: US-51, US-52, FR-190, FR-191, FR-192, FR-193, FR-194, FR-195, FR-196, FR-197, FR-198, FR-199, FR-200, FR-201, FR-209
-- Documents: [spec](../specs/features/folklore-variants.md)
+- Documents: [pitch](../specs/features/folklore-variants/folklore-variants.pitch.md), [spec](../specs/features/folklore-variants.md)
 
 ### folklore-find
 
@@ -1186,7 +1204,7 @@ Every feature, by area. The entries up to 2026-12-22 were converted from the num
 - Summary: A nonfiction, true-crime or local-history writer who cites books, articles, web pages and interviews can enter a Source's bibliographic details in fixed fields, turn on citations when compiling, pick a bundled citation style, be told before the run which citations cannot be rendered in full, and get the manuscript as PDF or DOCX with each citation as a footnote or in-text reference and a bibliography of the cited Sources at the end, on desktop and hosted web.
 - Depends on: sources-module-seam, compile-defaults-annotations-native-pdf, folder-metadata-sources-core, claim-ledger
 - Owns: US-53, US-54, FR-210, FR-211, FR-212, FR-213, FR-214, FR-215, FR-216, FR-217, FR-218, FR-219, FR-220, FR-225, FR-226, FR-227, FR-228, FR-229, FR-230, FR-231
-- Documents: [spec](../specs/features/citations-at-compile.md)
+- Documents: [pitch](../specs/features/citations-at-compile/citations-at-compile.pitch.md), [spec](../specs/features/citations-at-compile.md)
 
 ### citations-style-set
 
@@ -1225,7 +1243,7 @@ Every feature, by area. The entries up to 2026-12-22 were converted from the num
 - Summary: A novelist or long-form writer whose chapter has grown can split an open text document at the cursor into two documents, choose what carries over, and undo the split later without losing text, on desktop and hosted web.
 - Depends on: none
 - Owns: US-55, FR-232, FR-233, FR-234, FR-235, FR-236, FR-241, FR-242, FR-243, FR-244, FR-245, FR-246, FR-247, FR-248, FR-249, FR-250, FR-251, FR-252, FR-253, FR-254, FR-255, FR-261, FR-262, FR-263
-- Documents: [spec](../specs/features/split-at-cursor.md)
+- Documents: [pitch](../specs/features/split-at-cursor/split-at-cursor.pitch.md), [spec](../specs/features/split-at-cursor.md)
 
 ### merge-documents
 
@@ -1235,7 +1253,7 @@ Every feature, by area. The entries up to 2026-12-22 were converted from the num
 - Summary: A writer who has drafted several captures or fragments that turned out to be one piece can select them, merge them into the first selected document, choose what carries over, and undo the merge, with the absorbed documents kept in the tree and marked until the writer removes them, on desktop and hosted web.
 - Depends on: split-at-cursor
 - Owns: US-56, FR-237, FR-238, FR-239, FR-240
-- Documents: [spec](../specs/features/merge-documents.md)
+- Documents: [pitch](../specs/features/split-at-cursor/split-at-cursor.pitch.md), [spec](../specs/features/merge-documents.md)
 
 ### split-merge-lineage-view
 

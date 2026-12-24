@@ -1,16 +1,19 @@
-## Concept: Split and merge documents, with lineage
+# Split and merge documents, with lineage: pitch
 
-### Problem & Value
+**Index entry:** [split-at-cursor](../../../planning/index.md#split-at-cursor)\
+**Form:** moved from `specs/concepts/split-merge.md` on 2026-12-22. Only the headings changed.
+
+## Problem and value
 
 A writer's documents rarely stay the shape they started in. A chapter grows until it holds four scenes. An imported file arrives as one long block. Three Inbox captures turn out to be one idea. Today the only way to reshape them is to copy and paste between documents. That loses the link between the text and its past: the moved passage's revisions stay behind in the old document, its notes and citations are left detached, and nothing records where the new document came from. Writers either live with documents in the wrong shape or restructure by hand and lose context. GetWrite now anchors a lot to passages (annotations, citations, claims, mentions), so the cost of a hand-made restructure grows with every feature that ships.
 
-### Target Audience
+## Who it is for
 
 - **Primary:** novelists and long-form writers who draft in large chunks, then break them into scenes or chapters, or fold fragments back together. Both directions come up equally.
 - **Secondary:** nonfiction and research writers whose passages carry citations, claims and notes. Moving text by hand breaks those links.
 - **Secondary:** writers bringing in work through import or the Inbox, where the shape of a document is decided by how it arrived, not by the story.
 
-### Core Concept
+## Core idea
 
 Split takes a document and a cursor position and makes two documents: the text before the cursor stays in the original, and the text after it becomes a new document placed right after it in the tree. Merge takes two or more documents and appends their text, in tree order, to the first.
 
@@ -18,7 +21,7 @@ Neither operation rewrites history. The original document keeps every revision i
 
 Text in GetWrite is not just characters. Passages carry notes, citations, claims and detected mentions, and documents carry status, POV and custom fields. A split or merge asks the writer each time what should travel with the text, rather than guessing, because the right answer differs: a scene split from a chapter usually keeps the chapter's POV, while two captures merged into a draft usually don't share a status.
 
-### Key Capabilities
+## Key capabilities
 
 - Writers can split a document at the cursor into two documents, with the new one placed directly after the original.
 - Writers can merge two or more selected documents into the first, with the text joined in tree order.
@@ -28,7 +31,7 @@ Text in GetWrite is not just characters. Passages carry notes, citations, claims
 - Derived data stays correct after the change: backlinks, mentions, search and word counts reflect the new shape.
 - Every split or merge can be undone by the writer without losing text.
 
-### Feature Milestones
+## Feature Milestones
 
 **MVP**
 - Split at the cursor, with lineage recorded. It is the smaller, more common half, and it proves the lineage model.
@@ -45,14 +48,14 @@ Text in GetWrite is not just characters. Passages carry notes, citations, claims
 - Unmerge: restore the merged-away documents and remove their text from the target, using the recorded lineage.
 - Split at a selection: the selected range becomes its own document, leaving the text before and after in place.
 
-### What This Is Not
+## What it is not
 
 - Not Alternates (runway item 3). This does not keep several live versions of one scene.
 - Not collaboration or merge-conflict resolution between devices. "Merge" here means joining documents, not reconciling edits.
 - Not a general move-text-between-documents tool beyond split and merge.
 - Not a change to how canonical revisions work. Each document still has exactly one canonical revision.
 
-### Competitive Landscape
+## Competitive Landscape
 
 **Scrivener**
 - A long-form writing app with a binder of documents.
@@ -78,7 +81,7 @@ Text in GetWrite is not just characters. Passages carry notes, citations, claims
 
 **The difference:** GetWrite's text carries things the others don't keep: revisions, notes, citations, claims and mentions. The value is that restructuring keeps all of them true and traceable. The structure changes; what the writer knows about the text does not get lost.
 
-### Caveats & Pitfalls
+## Caveats & Pitfalls
 
 - **Adoption:** writers used to copy and paste may not find split and merge unless they sit where the hand is: the editor's context menu, the tree's context menu, the command palette and a shortcut.
 - **Execution:** carrying passage-anchored data through a split is harder than it looks. A note whose passage straddles the cursor belongs to neither half cleanly. A citation's anchor must move with its exact text. Mentions and backlinks must be recomputed, not copied.
@@ -86,13 +89,13 @@ Text in GetWrite is not just characters. Passages carry notes, citations, claims
 - **Assumption:** "ask each time" assumes writers want to decide what carries over on every operation. Frequent splitters may find a dialog tiresome and want a remembered default.
 - **Assumption:** shared lineage is only useful if it is shown somewhere. A record nobody can see is cost without value until the v1 lineage view.
 
-### Technical Considerations
+## Technical Considerations
 
 - Worth exploring: lineage as a small record in the sidecar (source document, source revision, operation, date) rather than copied revisions. It's cheap, survives Trash and restore, and needs no change to canonical-revision rules.
 - Worth exploring: doing each split or merge as one locked operation across all affected files, so a failure leaves neither document half-changed.
 - Worth exploring: reusing the shared derived-index rebuild for the affected documents only, rather than a whole-project reindex.
 
-### Open Questions
+## Open Questions
 
 - Does a merged-away document stay in compile, export, goals and search, or is it excluded automatically while marked merged?
 - Where does a note whose passage spans the split point go: the first half, the second half, or both?
@@ -101,6 +104,6 @@ Text in GetWrite is not just characters. Passages carry notes, citations, claims
 - Should the carry-over dialog remember the writer's last choices as the default?
 - What does the merge join with between documents: nothing, a blank line, a scene separator, or the absorbed document's title as a heading?
 
-### Next Steps
+## Next Steps
 
 The concept is ready to spec. It carries into the product spec as a new user story with its requirements (write-product-spec, amending GetWrite's product spec), then into a feature spec (write-feature-spec) once the open questions above are triaged.
