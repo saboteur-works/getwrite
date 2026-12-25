@@ -178,3 +178,25 @@ export const AcrossTheEra: Story = {
     </div>
   ),
 };
+
+function SelectionPanelDemo(): JSX.Element {
+  const [selected, setSelected] = React.useState("");
+  const select = (id: string): void => setSelected(id);
+  return (
+    <div className="p-4 bg-gw-chrome">
+      <Timeline
+        items={[
+          scene("decade", "A Decade", "480s BCE", { onClick: select }),
+          scene("year", "A Year", "c. 200 BCE", { onClick: select }),
+          scene("month", "A Month", "March 44 BCE", { onClick: select }),
+          scene("day", "A Day", "4 March 850 CE", { onClick: select }),
+          scene("time", "A Night", "c. 1850-06-01T21:30", { onClick: select }),
+        ]}
+      />
+      <output data-testid="selected-resource-id">{selected}</output>
+    </div>
+  );
+}
+
+/** Activating an item selects it and opens the "why is it here" panel. */
+export const WhyIsItHere: Story = { render: () => <SelectionPanelDemo /> };

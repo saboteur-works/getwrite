@@ -81,6 +81,8 @@ export default function TimelineChip({
       >
         <button
           type="button"
+          data-item-id={item.id}
+          aria-haspopup="dialog"
           className="timeline-chip"
           aria-label={item.label}
           onClick={() => item.onClick?.(item.id)}
@@ -156,6 +158,8 @@ export default function TimelineChip({
       >
         <button
           type="button"
+          data-item-id={item.id}
+          aria-haspopup="dialog"
           className="timeline-chip timeline-chip-vague"
           aria-label={text}
           onClick={() => item.onClick?.(item.id)}
@@ -185,6 +189,8 @@ export default function TimelineChip({
       <ChipSlot style={slotStyle}>
         <button
           type="button"
+          data-item-id={item.id}
+          aria-haspopup="dialog"
           className="timeline-chip"
           aria-label={item.label}
           onClick={() => item.onClick?.(item.id)}
@@ -209,6 +215,8 @@ export default function TimelineChip({
     <ChipSlot style={slotStyle}>
       <button
         type="button"
+        data-item-id={item.id}
+        aria-haspopup="dialog"
         className="timeline-chip"
         aria-label={item.label}
         onClick={() => item.onClick?.(item.id)}

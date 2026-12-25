@@ -11,6 +11,7 @@ import { formatLeftOutCount, getDrawnEnd, placeTimelineItems } from "./utils";
 import TimelineAxis from "./TimelineAxis";
 import TimelineRow from "./TimelineRow";
 import TimelineTooltip from "./TimelineTooltip";
+import TimelinePanel from "./TimelinePanel";
 
 const ZOOM_STEPS = [1, 1.5, 2, 3, 4, 6, 8, 10];
 const DEFAULT_ZOOM = 2;
@@ -47,6 +48,14 @@ export default function Timeline({
     null,
   );
   const [tooltipPos, setTooltipPos] = React.useState({ x: 0, y: 0 });
+
+  // The item last asked about. The count tells a repeat activation apart.
+  const [opened, setOpened] = React.useState<{
+    id: string;
+    count: number;
+  } | null>(null);
+  const openedIdRef = React.useRef<string | null>(null);
+  const isPanelOpenRef = React.useRef(false);
 
   const scrollRef = React.useRef<HTMLDivElement>(null);
   const rootRef = React.useRef<HTMLDivElement>(null);
@@ -133,6 +142,39 @@ export default function Timeline({
     [items],
   );
 
+  // Activating a chip also opens the panel (SR-21).
+  const activatable = React.useMemo(
+    (): PlacedTimelineItem[] =>
+      placed.map((item) => ({
+        ...item,
+        onClick: (id: string) => {
+          item.onClick?.(id);
+          openedIdRef.current = id;
+          setHoveredItem(null);
+          setOpened((last) => ({ id, count: (last?.count ?? 0) + 1 }));
+        },
+      })),
+    [placed],
+  );
+
+  const openedItem = placed.find((item) => item.id === opened?.id) ?? null;
+  isPanelOpenRef.current = openedItem !== null;
+
+  // An item that can no longer be placed takes its panel with it, for good.
+  React.useEffect(() => {
+    if (opened && !openedItem) setOpened(null);
+  }, [opened, openedItem]);
+
+  const focusOpenedItem = React.useCallback(() => {
+    // Development's double-run of effects reports a close that did not happen.
+    if (isPanelOpenRef.current) return;
+    const chips =
+      rootRef.current?.querySelectorAll<HTMLElement>("[data-item-id]");
+    Array.from(chips ?? [])
+      .find((chip) => chip.dataset.itemId === openedIdRef.current)
+      ?.focus();
+  }, []);
+
   const axisBounds = React.useMemo(
     () =>
       computeTimeAxisBounds(
@@ -152,9 +194,9 @@ export default function Timeline({
 
   // Filter items by active POV
   const filteredItems = React.useMemo((): PlacedTimelineItem[] => {
-    if (!activePoV) return placed;
-    return placed.filter((i) => i.metadata?.pov === activePoV);
-  }, [placed, activePoV]);
+    if (!activePoV) return activatable;
+    return activatable.filter((i) => i.metadata?.pov === activePoV);
+  }, [activatable, activePoV]);
 
   const rows = React.useMemo(() => {
     if (!groups || groups.length === 0) {
@@ -465,6 +507,13 @@ export default function Timeline({
           ))}
         </div>
       </div>
+
+      <TimelinePanel
+        item={openedItem}
+        activation={opened?.count ?? 0}
+        onClose={() => setOpened(null)}
+        onReturnFocus={focusOpenedItem}
+      />
 
       {/* Tooltip — absolutely positioned within .timeline-root */}
       <TimelineTooltip

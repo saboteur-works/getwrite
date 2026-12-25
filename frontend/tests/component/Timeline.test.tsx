@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi } from "vitest";
 import { Timeline } from "../../components/Timeline";
@@ -408,5 +408,135 @@ describe("Timeline", () => {
     expect(placed.extent.endDate).toMatchObject({ month: 3, day: 5 });
     expect(placed.extent.end - placed.extent.start).toBe(1440);
     expect(placed.extent.isVague).toBe(false);
+  });
+});
+
+const ORDERING_RULE =
+  "Dates are ordered by where their period starts. On equal starts the broader date comes first. Approximate marks do not move a date. BCE comes before CE. Equal dates follow the order of the resource tree.";
+
+describe("Timeline: why is it here panel", () => {
+  const chip = (name: string | RegExp): HTMLElement =>
+    screen.getByRole("button", { name });
+
+  const renderScene = (stored = "1847-03-04") => {
+    const onClick = vi.fn();
+    const view = render(
+      <Timeline items={[makeItem("s", "Scene", stored, { onClick })]} />,
+    );
+    return { onClick, ...view };
+  };
+
+  it.each([
+    ["1880s", "1880s", "1 January 1880", "decade"],
+    ["480s BCE", "480s BCE", "1 January 489 BCE", "decade"],
+    ["1847", "1847", "1 January 1847", "year"],
+    ["March 1847", "March 1847", "1 March 1847", "month"],
+    ["c. 1847-03-04", "c. 4 March 1847", "4 March 1847", "day"],
+    [
+      "c. 1847-03-04T21:30",
+      "c. 4 March 1847, 21:30",
+      "4 March 1847, 21:30",
+      "minute",
+    ],
+    ["4 March 850 CE", "4 March 850 CE", "4 March 850 CE", "day"],
+  ])(
+    "says where %s is placed and why",
+    async (stored, display, placedAt, unit) => {
+      const user = userEvent.setup();
+      renderScene(stored);
+      await user.click(chip(/^Scene/));
+      const panel = screen.getByRole("dialog", { name: "Scene" });
+      expect(within(panel).getByText(display)).toBeInTheDocument();
+      expect(
+        within(panel).getByText(
+          `Placed at ${placedAt}, the start of the ${unit}`,
+        ),
+      ).toBeInTheDocument();
+      expect(within(panel).getByText(ORDERING_RULE)).toBeInTheDocument();
+      expect(panel).toHaveAccessibleDescription(
+        expect.stringContaining(`the start of the ${unit}`),
+      );
+    },
+  );
+
+  it.each([
+    ["click", null],
+    ["Enter", "{Enter}"],
+    ["Space", " "],
+  ])("selects and opens the focused panel on %s", async (_name, key) => {
+    const user = userEvent.setup();
+    const { onClick } = renderScene();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    if (key === null) await user.click(chip("Scene"));
+    else {
+      chip("Scene").focus();
+      await user.keyboard(key);
+    }
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(onClick).toHaveBeenCalledWith("s");
+    expect(screen.getByRole("dialog", { name: "Scene" })).toHaveFocus();
+  });
+
+  it("opens for an item with no onClick", async () => {
+    const user = userEvent.setup();
+    render(<Timeline items={[makeItem("s", "Scene", "1847")]} />);
+    await user.click(chip(/^Scene/));
+    expect(screen.getByRole("dialog", { name: "Scene" })).toBeInTheDocument();
+  });
+
+  it("stays when the pointer leaves or goes elsewhere", async () => {
+    const user = userEvent.setup();
+    renderScene();
+    await user.click(chip("Scene"));
+    await user.unhover(chip("Scene"));
+    await user.click(document.body);
+    await user.click(screen.getByRole("button", { name: "Zoom in" }));
+    expect(screen.getByRole("dialog", { name: "Scene" })).toBeInTheDocument();
+  });
+
+  it("closes with its button and returns focus to the item", async () => {
+    const user = userEvent.setup();
+    renderScene();
+    await user.click(chip("Scene"));
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await waitFor(() => expect(chip("Scene")).toHaveFocus());
+  });
+
+  it("closes on Escape, from outside it too, and returns focus", async () => {
+    const user = userEvent.setup();
+    renderScene();
+    await user.click(chip("Scene"));
+    screen.getByRole("button", { name: "Zoom in" }).focus();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await waitFor(() => expect(chip("Scene")).toHaveFocus());
+  });
+
+  it("moves to the next item activated, and returns focus to that one", async () => {
+    const user = userEvent.setup();
+    render(
+      <Timeline
+        items={[
+          makeItem("1", "First", "1847-03-04"),
+          makeItem("2", "Second", "1847-04-04"),
+        ]}
+      />,
+    );
+    await user.click(chip("First"));
+    await user.click(chip("Second"));
+    expect(screen.getByRole("dialog", { name: "Second" })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(chip("Second")).toHaveFocus());
+  });
+
+  it("closes, and stays closed, when its item can no longer be placed", async () => {
+    const user = userEvent.setup();
+    const { rerender } = renderScene();
+    await user.click(chip("Scene"));
+    rerender(<Timeline items={[makeItem("s", "Scene", "someday")]} />);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    rerender(<Timeline items={[makeItem("s", "Scene", "1847-03-04")]} />);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });
