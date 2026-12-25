@@ -151,6 +151,8 @@ export interface ProjectConfig {
   metadataSchema?: MetadataSchema;
   /** Monotonically-increasing counter bumped on every sidecar or schema write. Used as a cache-invalidation key by the query evaluator. */
   metadataRevision?: number;
+  /** Set once the "Story Date" default labels were handled for the stored schema, so a later rename is kept. */
+  eventDateLabelsRenamed?: boolean;
   /** Per-project opt-in flags gating the previously-locked built-in metadata features. Absent flag = disabled. */
   features?: ProjectFeatureFlags;
   /** Per-project module enabled flags keyed by module id. Unknown ids are kept; an absent entry is resolved by the module registry, not here. */

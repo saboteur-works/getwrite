@@ -96,6 +96,16 @@ describe("DEFAULT_METADATA_SCHEMA", () => {
     expect(lockedFields.map((f) => f.key)).toEqual(["status"]);
   });
 
+  it("labels the date fields Event Date and Event End Date", () => {
+    const dates = DEFAULT_METADATA_SCHEMA.groups
+      .flatMap((g) => g.fields)
+      .filter((f) => f.type === "date");
+    expect(dates.map((f) => [f.key, f.label])).toEqual([
+      ["storyDate", "Event Date"],
+      ["storyEndDate", "Event End Date"],
+    ]);
+  });
+
   it("has no duplicate field keys", () => {
     const keys = DEFAULT_METADATA_SCHEMA.groups.flatMap((g) =>
       g.fields.map((f) => f.key),

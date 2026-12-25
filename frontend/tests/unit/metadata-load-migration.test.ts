@@ -2,7 +2,11 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, it, expect } from "vitest";
-import { PROJECT_FILENAME } from "../../src/lib/models/project-config";
+import {
+  PROJECT_FILENAME,
+  loadProject,
+  loadProjectConfig,
+} from "../../src/lib/models/project-config";
 import {
   getSchema,
   migrateProjectOnLoad,
@@ -86,9 +90,9 @@ function migratedSchema(): MetadataSchema {
         id: "builtin-story-timeline",
         label: "Timeline",
         fields: [
-          { key: "storyDate", label: "Story Date", type: "date" },
+          { key: "storyDate", label: "Event Date", type: "date" },
           { key: "storyDuration", label: "Duration (minutes)", type: "number" },
-          { key: "storyEndDate", label: "Story End Date", type: "date" },
+          { key: "storyEndDate", label: "Event End Date", type: "date" },
         ],
       },
     ],
@@ -376,6 +380,7 @@ describe("migrateProjectOnLoad — idempotency", () => {
       metadataSchema: migratedSchema(),
       features: {},
       metadataRevision: 5,
+      eventDateLabelsRenamed: true,
     });
     await migrateProjectOnLoad(dir);
     expect((await readConfig(dir)).metadataRevision).toBe(5);
@@ -624,6 +629,7 @@ describe("migrateProjectOnLoad — project.json file lock", () => {
       editorConfig: {},
       metadataSchema: migratedSchema(),
       features: {},
+      eventDateLabelsRenamed: true,
     });
     const before = await fs.readFile(path.join(dir, PROJECT_FILENAME), "utf8");
     await migrateProjectOnLoad(dir);
@@ -673,11 +679,127 @@ describe("getSchema — migration write under the file lock", () => {
     const dir = await makeProject({
       editorConfig: {},
       metadataSchema: migratedSchema(),
+      eventDateLabelsRenamed: true,
     });
     const before = await fs.readFile(path.join(dir, PROJECT_FILENAME), "utf8");
     await getSchema(dir);
     expect(await fs.readFile(path.join(dir, PROJECT_FILENAME), "utf8")).toBe(
       before,
+    );
+  });
+});
+
+// ─── one-time "Event Date" rename (flexible-dates SR-24) ─────────────────────
+
+/** A current schema still carrying the old default date labels. */
+function oldLabelSchema(
+  dateLabel = "Story Date",
+  endLabel = "Story End Date",
+): MetadataSchema {
+  const schema = migratedSchema();
+  const timeline = schema.groups[1];
+  timeline.fields[0].label = dateLabel;
+  timeline.fields[2].label = endLabel;
+  return schema;
+}
+
+function dateLabels(schema: MetadataSchema): (string | undefined)[] {
+  return ["storyDate", "storyEndDate"].map(
+    (key) => findField(schema, "builtin-story-timeline", key)?.label,
+  );
+}
+
+const loaders: [string, (dir: string) => Promise<unknown>][] = [
+  ["migrateProjectOnLoad", migrateProjectOnLoad],
+  ["getSchema", getSchema],
+];
+
+describe.each(loaders)("%s: Event Date label rename", (_name, load) => {
+  it("renames the exact old labels and records that it ran", async () => {
+    const dir = await makeProject({
+      editorConfig: {},
+      features: {},
+      metadataSchema: oldLabelSchema(),
+    });
+    await load(dir);
+    const config = await readConfig(dir);
+    expect(dateLabels(config.metadataSchema!)).toEqual([
+      "Event Date",
+      "Event End Date",
+    ]);
+    expect(config.eventDateLabelsRenamed).toBe(true);
+  });
+
+  it("changes no key, value or other label", async () => {
+    const schema = oldLabelSchema("story date", "Story End Date ");
+    schema.groups[0].fields[0].label = "Story Date";
+    schema.groups[1].fields[1].label = "Story End Date";
+    const dir = await makeProject({
+      editorConfig: {},
+      features: {},
+      metadataSchema: schema,
+    });
+    const id = generateUUID();
+    await writeSidecarFile(dir, id, {
+      userMetadata: { storyDate: "Story Date" },
+    });
+    await load(dir);
+    const config = await readConfig(dir);
+    expect(config.metadataSchema).toEqual(schema);
+    expect(config.eventDateLabelsRenamed).toBe(true);
+    expect((await readSidecarRaw(dir, id)).userMetadata).toEqual({
+      storyDate: "Story Date",
+    });
+  });
+
+  it("keeps a later rename back to the old labels", async () => {
+    const dir = await makeProject({
+      editorConfig: {},
+      features: {},
+      metadataSchema: oldLabelSchema(),
+    });
+    await load(dir);
+    const config = await readConfig(dir);
+    await patchConfig(dir, { metadataSchema: oldLabelSchema() });
+    await load(dir);
+    const after = await readConfig(dir);
+    expect(dateLabels(after.metadataSchema!)).toEqual([
+      "Story Date",
+      "Story End Date",
+    ]);
+    expect(after.metadataRevision).toBe(config.metadataRevision);
+  });
+
+  it("records nothing for a schema-less project, so a later label is renamed", async () => {
+    const dir = await makeProject({ editorConfig: {}, features: {} });
+    await load(dir);
+    expect((await readConfig(dir)).eventDateLabelsRenamed).toBeUndefined();
+
+    // An older build writes a schema carrying the old labels.
+    await patchConfig(dir, { metadataSchema: oldLabelSchema() });
+    await load(dir);
+    expect(dateLabels((await readConfig(dir)).metadataSchema!)).toEqual([
+      "Event Date",
+      "Event End Date",
+    ]);
+  });
+});
+
+describe("Event Date rename record", () => {
+  it("survives project normalisation", async () => {
+    const dir = await makeProject({
+      editorConfig: {},
+      metadataSchema: oldLabelSchema(),
+    });
+    await migrateProjectOnLoad(dir);
+    expect((await loadProject(dir)).config?.eventDateLabelsRenamed).toBe(true);
+    expect((await loadProjectConfig(dir)).eventDateLabelsRenamed).toBe(true);
+  });
+
+  it("is not added by normalisation when absent", async () => {
+    const dir = await makeProject({ editorConfig: {} });
+    expect(await loadProjectConfig(dir)).not.toHaveProperty(
+      "eventDateLabelsRenamed",
     );
   });
 });

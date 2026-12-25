@@ -53,6 +53,7 @@ import type {
   MetadataField,
   MetadataGroup,
   MetadataSchema,
+  Project,
 } from "../../src/lib/models/types";
 
 const SLUG_RE = /^[a-z0-9-]+$/;
@@ -398,6 +399,36 @@ describe("add-group action", () => {
 // remove-group action
 // ---------------------------------------------------------------------------
 
+describe("Event Date rename record on schema creation (flexible-dates SR-24)", () => {
+  async function readStoredConfig(dir: string) {
+    const raw = await fs.readFile(path.join(dir, PROJECT_FILENAME), "utf8");
+    return (JSON.parse(raw) as Project).config;
+  }
+
+  it("is set when this build first creates a schema", async () => {
+    const { dir } = await makeTmpProject();
+    await addGroup(dir, { id: GROUP_ID, label: "Group", fields: [] });
+    const config = await readStoredConfig(dir);
+    expect(config?.eventDateLabelsRenamed).toBe(true);
+    expect(
+      config?.metadataSchema?.groups
+        .flatMap((g) => g.fields)
+        .filter((f) => f.type === "date")
+        .map((f) => f.label),
+    ).toEqual(["Event Date", "Event End Date"]);
+    await removeDirRetry(dir);
+  });
+
+  it("is not set by a write to a schema that already existed", async () => {
+    const { dir } = await makeTmpProject({ groups: [] });
+    await addGroup(dir, { id: GROUP_ID, label: "Group", fields: [] });
+    expect(
+      (await readStoredConfig(dir))?.eventDateLabelsRenamed,
+    ).toBeUndefined();
+    await removeDirRetry(dir);
+  });
+});
+
 describe("remove-group action", () => {
   it("removes an existing group and returns the updated schema", async () => {
     const { dir } = await makeTmpProject(baseSchema());
@@ -446,7 +477,7 @@ describe("camelCase built-in key round-trip", () => {
       await import("../../src/lib/models/schemas");
     const result = MetadataFieldSchema.safeParse({
       key: "storyDate",
-      label: "Story Date",
+      label: "Event Date",
       type: "date",
       locked: true,
     });

@@ -243,6 +243,13 @@ describe("ProjectConfigSchema.metadataSchema", () => {
     expect(result.success).toBe(true);
   });
 
+  it("keeps the Event Date rename record (flexible-dates SR-24)", () => {
+    const result = ProjectConfigSchema.safeParse({
+      eventDateLabelsRenamed: true,
+    });
+    expect(result.data?.eventDateLabelsRenamed).toBe(true);
+  });
+
   it("accepts a ProjectConfig with a valid metadataSchema", () => {
     const result = ProjectConfigSchema.safeParse({
       metadataSchema: {
