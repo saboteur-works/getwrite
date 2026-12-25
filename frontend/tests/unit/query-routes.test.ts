@@ -52,6 +52,7 @@ import type { SavedQuery } from "../../src/lib/models/saved-queries";
 import { writeQuery } from "../../src/lib/models/saved-queries";
 import type { QueryAST } from "../../src/lib/models/query-ast";
 import { QuerySchemaUnreadableError } from "../../src/lib/models/query-evaluator";
+import { httpQueryTransport } from "../../src/store/query-transport-service";
 
 // ─── Test project helpers ─────────────────────────────────────────────────────
 
@@ -857,11 +858,38 @@ describe("POST /api/project/query/evaluate — date failures", () => {
         field: "born",
         value: "soon",
       });
-      expect(res.status).toBe(500);
-      const body = (await res.json()) as { details: string; ids?: string[] };
-      expect(body.details).toContain("not understood as a date");
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as { error: string; ids?: string[] };
+      expect(body.error).toContain("not understood as a date");
       expect(body.ids).toBeUndefined();
     });
+  });
+
+  it("reaches the writer as the message the client throws", async () => {
+    const { projectsDir, projectId, root } = await makeTmpProjectsDirProject();
+    await storeSchema(root, BORN_SCHEMA);
+    vi.stubGlobal("fetch", (_url: string, init: { body: string }) =>
+      evaluatePOST(
+        new NextRequest("http://localhost/api/project/query/evaluate", {
+          method: "POST",
+          body: init.body,
+          headers: { "content-type": "application/json" },
+        }),
+      ),
+    );
+
+    try {
+      await withProjectsDirEnv(projectsDir, async () => {
+        await expect(
+          httpQueryTransport.evaluateQueryAst(
+            { projectId },
+            { op: "eq", field: "born", value: "soon" },
+          ),
+        ).rejects.toThrow("not understood as a date");
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

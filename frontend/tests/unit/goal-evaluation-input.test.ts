@@ -221,6 +221,23 @@ describe("loadGoalEvaluationInput", () => {
 
     expect(input.context.dateFields).toEqual(new Set(["born"]));
   });
+
+  it("reports a malformed stored schema as unreadable and keeps the rest of the config", async () => {
+    await fs.writeFile(
+      path.join(root, "project.json"),
+      JSON.stringify({
+        id: "p1",
+        name: "P",
+        config: { maxRevisions: 7, metadataSchema: { groups: "nope" } },
+      }),
+    );
+
+    const input = await loadGoalEvaluationInput(root);
+
+    expect(input.context.dateFields).toBe("schema-unreadable");
+    expect(input.context.config.maxRevisions).toBe(7);
+    expect(input.context.config.metadataSchema).toBeUndefined();
+  });
 });
 
 describe("smart-folder evaluation (executeEvaluate), locked schema read", () => {
