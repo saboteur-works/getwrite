@@ -927,12 +927,13 @@ describe("astToGroups reopening a relative-date gte (Feature 86 FR-17)", () => {
     },
   );
 
-  it("reopens gte with a string value on a date field as it does today", () => {
+  it("does not reopen a lone gte with a string value on a date field", () => {
+    // "not before" has no chip: "is after" would change the meaning (SR-14).
     const r = astToGroups(
       { op: "gte", field: "createdAt", value: "2026-01-01" },
       FIELDS,
     );
-    expect(r!.groups[0].chips[0].operator).toBe("is-after");
+    expect(r).toBeNull();
   });
 
   it("reopens other comparisons as it does today", () => {
@@ -1180,6 +1181,157 @@ describe('"starts with" on a text field (Feature 86 FR-32)', () => {
         ),
       ).toEqual(["alpha", "the alpha"]);
     });
+  });
+});
+
+describe('a saved "is between" on a date field (SR-16, D-50)', () => {
+  const RANGE_FIELDS: FilterChipField[] = [
+    ...FIELDS,
+    { key: "storyDate", label: "Story Date", type: "date" },
+  ];
+  const pair = (
+    field: string,
+    from: MetadataValue,
+    to: MetadataValue,
+  ): QueryAST => ({
+    op: "and",
+    children: [
+      { op: "gte", field, value: from },
+      { op: "lte", field, value: to },
+    ],
+  });
+  const text: QueryAST = { op: "eq", field: "synopsis", value: "x" };
+  const other: QueryAST = { op: "gt", field: "wordCount", value: 5 };
+
+  /** Reopens `ast`, checks it rebuilds unchanged, and lists chips per group. */
+  const reopen = (ast: QueryAST) => {
+    const r = astToGroups(ast, RANGE_FIELDS)!;
+    expect(r).not.toBeNull();
+    expect(groupsToAst(r.groups, r.globalCombinator)).toEqual(ast);
+    return r.groups.map((g) =>
+      g.chips.map((c) => [c.field?.key, c.operator, c.value]),
+    );
+  };
+
+  for (const [field, from, to] of [
+    ["storyDate", "44 BCE", "c. 1200"],
+    ["createdAt", "2026-01-01", "2026-02-01"],
+  ] as const) {
+    const between = [field, "is-between", { from, to }];
+    const textChip = ["synopsis", "is", "x"];
+    const otherChip = ["wordCount", "is-greater-than", 5];
+
+    describe(field, () => {
+      it("alone", () => {
+        expect(reopen(pair(field, from, to))).toEqual([[between]]);
+      });
+
+      it.each(["and", "or"] as const)("beside another chip (%s)", (op) => {
+        expect(reopen({ op, children: [text, pair(field, from, to)] })).toEqual(
+          [[textChip, between]],
+        );
+      });
+
+      it.each(["and", "or"] as const)("across groups (%s)", (op) => {
+        const inner = op === "and" ? "or" : "and";
+        expect(
+          reopen({
+            op,
+            children: [
+              { op: inner, children: [pair(field, from, to), text] },
+              pair(field, from, to),
+              { op: inner, children: [other, text] },
+            ],
+          }),
+        ).toEqual([[between, textChip], [between], [otherChip, textChip]]);
+      });
+    });
+  }
+
+  it("keeps empty ends and a non-text stored value", () => {
+    expect(reopen(pair("storyDate", "", 1200))).toEqual([
+      [["storyDate", "is-between", { from: "", to: 1200 }]],
+    ]);
+  });
+
+  it("is two-level compatible inside a group when no fields are given", () => {
+    expect(
+      isTwoLevelCompatible({
+        op: "or",
+        children: [
+          { op: "and", children: [text, pair("storyDate", "1200", "1300")] },
+          other,
+        ],
+      }),
+    ).toBe(true);
+  });
+
+  it("leaves a number pair as two conditions", () => {
+    expect(reopen(pair("wordCount", 1, 9))).toEqual([
+      [
+        ["wordCount", "is-at-least", 1],
+        ["wordCount", "is-at-most", 9],
+      ],
+    ]);
+  });
+
+  it("still rejects a number pair nested inside a group", () => {
+    expect(
+      astToGroups(
+        {
+          op: "or",
+          children: [
+            { op: "and", children: [text, pair("wordCount", 1, 9)] },
+            other,
+          ],
+        },
+        RANGE_FIELDS,
+      ),
+    ).toBeNull();
+  });
+
+  const gte: QueryAST = { op: "gte", field: "storyDate", value: "1200" };
+  const lte: QueryAST = { op: "lte", field: "storyDate", value: "1300" };
+
+  it.each<[string, QueryAST]>([
+    ["a lone gte", gte],
+    ["a lone lte", lte],
+    ["a lone lte beside another chip", { op: "and", children: [text, lte] }],
+    [
+      "a lone gte in one of several groups",
+      { op: "or", children: [{ op: "and", children: [text, gte] }, other] },
+    ],
+    ["a negated gte", { op: "not", child: gte }],
+    ["a pair joined by or", { op: "or", children: [gte, lte] }],
+    ["a reversed pair", { op: "and", children: [lte, gte] }],
+    [
+      "bounds on two different fields",
+      {
+        op: "and",
+        children: [gte, { op: "lte", field: "createdAt", value: "2026-01-01" }],
+      },
+    ],
+  ])("uses advanced mode for %s", (_label, ast) => {
+    expect(astToGroups(ast, RANGE_FIELDS)).toBeNull();
+  });
+
+  it("keeps 'in the last' beside an 'is between'", () => {
+    const recent: QueryAST = {
+      op: "gte",
+      field: "createdAt",
+      value: { amount: 3, unit: "days" } as unknown as MetadataValue,
+    };
+    expect(
+      reopen({
+        op: "and",
+        children: [recent, pair("storyDate", "1200", "1300")],
+      }),
+    ).toEqual([
+      [
+        ["createdAt", "in-the-last", { amount: 3, unit: "days" }],
+        ["storyDate", "is-between", { from: "1200", to: "1300" }],
+      ],
+    ]);
   });
 });
 

@@ -57,28 +57,86 @@ function isChipNode(node: QueryAST): node is LeafNode | NotNode | RefNode {
   return false;
 }
 
-/** A group-compatible node is a chip node or and/or([chip-nodes]). */
+/** An `and` of two leaves, narrower than `AndNode` so other `and`s remain. */
+type BetweenNode = AndNode & { children: [LeafNode, LeafNode] };
+
+/**
+ * `and([gte, lte])` on one field is the saved shape of an "is between" chip
+ * (`chipToAst`). With `fields`, only a date field counts (SR-16): a number
+ * pair means the same as two conditions and reopens as those. Without
+ * `fields` the field type is unknown, so the shape alone decides.
+ */
+function isBetweenNode(
+  node: QueryAST,
+  fields?: FilterChipField[],
+): node is BetweenNode {
+  if (node.op !== "and" || node.children.length !== 2) return false;
+  const [from, to] = node.children;
+  if (from.op !== "gte" || to.op !== "lte" || from.field !== to.field) {
+    return false;
+  }
+  if (isRelativeDateValue(from.value) || isRelativeDateValue(to.value)) {
+    return false;
+  }
+  return !fields || fieldFor(from.field, fields)?.type === "date";
+}
+
+/** A node shown as one chip: a chip node, or an "is between" pair. */
+function isSingleChipNode(
+  node: QueryAST,
+  fields?: FilterChipField[],
+): node is LeafNode | NotNode | RefNode | BetweenNode {
+  return isChipNode(node) || isBetweenNode(node, fields);
+}
+
+/** A group-compatible node is one chip or and/or([single chips]). */
 function isGroupNode(
   node: QueryAST,
+  fields?: FilterChipField[],
 ): node is LeafNode | NotNode | AndNode | OrNode {
-  if (isChipNode(node)) return true;
+  if (isSingleChipNode(node, fields)) return true;
   if (node.op === "and" || node.op === "or") {
-    return node.children.length > 0 && node.children.every(isChipNode);
+    return (
+      node.children.length > 0 &&
+      node.children.every((c) => isSingleChipNode(c, fields))
+    );
   }
   return false;
 }
 
 /**
  * Returns true when the AST can be fully represented in the two-level chip
- * UI (groups of chips joined by a single global combinator).
+ * UI (groups of chips joined by a single global combinator). An "is between"
+ * pair counts as one chip; pass `fields` to limit that to date fields.
  */
-export function isTwoLevelCompatible(ast: QueryAST): boolean {
-  if (isChipNode(ast)) return true;
+export function isTwoLevelCompatible(
+  ast: QueryAST,
+  fields?: FilterChipField[],
+): boolean {
+  if (isSingleChipNode(ast, fields)) return true;
   if (ast.op !== "and" && ast.op !== "or") return false;
   // Single group: and/or([chip-nodes])
-  if (ast.children.every(isChipNode)) return true;
+  if (ast.children.every((c) => isSingleChipNode(c, fields))) return true;
   // Multi-group: and/or([group-nodes])
-  return ast.children.length > 0 && ast.children.every(isGroupNode);
+  return (
+    ast.children.length > 0 && ast.children.every((c) => isGroupNode(c, fields))
+  );
+}
+
+/**
+ * True when a date field has a `gte` or `lte` outside an "is between" pair.
+ * No date operator means "not before" or "not after" (SR-14), so such a query
+ * stays in advanced mode. A relative `gte` is the "in the last" chip.
+ */
+function hasLoneDateBound(node: QueryAST, fields: FilterChipField[]): boolean {
+  if (isBetweenNode(node, fields)) return false;
+  if (node.op === "and" || node.op === "or") {
+    return node.children.some((c) => hasLoneDateBound(c, fields));
+  }
+  if (node.op === "not") return hasLoneDateBound(node.child, fields);
+  if (node.op !== "gte" && node.op !== "lte") return false;
+  if (fieldFor(node.field, fields)?.type !== "date") return false;
+  return !(node.op === "gte" && isRelativeDateValue(node.value));
 }
 
 // ─── chip → AST ──────────────────────────────────────────────────────────────
@@ -412,24 +470,57 @@ function allOfChip(
   };
 }
 
+/** The "is between" chip for a node `isBetweenNode` accepted. */
+function betweenChip(
+  node: BetweenNode,
+  fields: FilterChipField[],
+): GroupChip | null {
+  const [from, to] = node.children;
+  if (from.op !== "gte" || to.op !== "lte") return null;
+  return {
+    id: nextChipId(),
+    field: fieldFor(from.field, fields),
+    operator: "is-between",
+    value: { from: from.value, to: to.value } as FilterChipValue,
+  };
+}
+
+function singleChip(
+  node: LeafNode | NotNode | RefNode | BetweenNode,
+  fields: FilterChipField[],
+  savedQueries?: Array<{ id: string; name: string }>,
+): GroupChip | null {
+  return node.op === "and"
+    ? betweenChip(node, fields)
+    : astNodeToChip(node, fields, savedQueries);
+}
+
+function childChips(
+  node: AndNode | OrNode,
+  fields: FilterChipField[],
+  savedQueries?: Array<{ id: string; name: string }>,
+): GroupChip[] {
+  return node.children
+    .filter((c) => isSingleChipNode(c, fields))
+    .map((c) => singleChip(c, fields, savedQueries))
+    .filter((c): c is GroupChip => c !== null);
+}
+
 function astNodeToGroup(
   node: LeafNode | NotNode | AndNode | OrNode | RefNode,
   fields: FilterChipField[],
   savedQueries?: Array<{ id: string; name: string }>,
 ): QueryGroup | null {
   const id = nextGroupId();
-  if (isChipNode(node)) {
-    const chip = astNodeToChip(node, fields, savedQueries);
+  if (isSingleChipNode(node, fields)) {
+    const chip = singleChip(node, fields, savedQueries);
     if (!chip) return null;
     return { id, combinator: "and", chips: [chip] };
   }
   const allOf = allOfChip(node, fields);
   if (allOf) return { id, combinator: "and", chips: [allOf] };
   if (node.op === "and" || node.op === "or") {
-    const chips = node.children
-      .filter(isChipNode)
-      .map((c) => astNodeToChip(c, fields, savedQueries))
-      .filter((c): c is GroupChip => c !== null);
+    const chips = childChips(node, fields, savedQueries);
     return { id, combinator: node.op as GroupCombinator, chips };
   }
   return null;
@@ -437,7 +528,8 @@ function astNodeToGroup(
 
 /**
  * Converts a QueryAST back to chip groups. Returns null if the AST is not
- * two-level compatible (use `isTwoLevelCompatible` to check first).
+ * two-level compatible (use `isTwoLevelCompatible` to check first) or has a
+ * date bound no chip can show.
  *
  * Pass `savedQueries` to resolve `ref` node IDs to human-readable names on
  * the resulting ref chips.
@@ -447,11 +539,12 @@ export function astToGroups(
   fields: FilterChipField[],
   savedQueries?: Array<{ id: string; name: string }>,
 ): { groups: QueryGroup[]; globalCombinator: GlobalCombinator } | null {
-  if (!isTwoLevelCompatible(ast)) return null;
+  if (!isTwoLevelCompatible(ast, fields)) return null;
+  if (hasLoneDateBound(ast, fields)) return null;
 
   // Single chip node
-  if (isChipNode(ast)) {
-    const chip = astNodeToChip(ast, fields, savedQueries);
+  if (isSingleChipNode(ast, fields)) {
+    const chip = singleChip(ast, fields, savedQueries);
     if (!chip) return null;
     return {
       groups: [{ id: nextGroupId(), combinator: "and", chips: [chip] }],
@@ -469,14 +562,13 @@ export function astToGroups(
     };
   }
 
-  const hasOnlyChipChildren = ast.children.every(isChipNode);
+  const hasOnlyChipChildren = ast.children.every((c) =>
+    isSingleChipNode(c, fields),
+  );
 
   if (hasOnlyChipChildren) {
     // Single group: the and/or IS the group combinator
-    const chips = ast.children
-      .filter(isChipNode)
-      .map((c) => astNodeToChip(c, fields, savedQueries))
-      .filter((c): c is GroupChip => c !== null);
+    const chips = childChips(ast, fields, savedQueries);
     return {
       groups: [
         { id: nextGroupId(), combinator: ast.op as GroupCombinator, chips },
@@ -488,7 +580,7 @@ export function astToGroups(
   // Multiple groups: the and/or IS the global combinator
   const groups: QueryGroup[] = [];
   for (const child of ast.children) {
-    if (!isGroupNode(child)) return null;
+    if (!isGroupNode(child, fields)) return null;
     const group = astNodeToGroup(child, fields, savedQueries);
     if (!group) return null;
     groups.push(group);
