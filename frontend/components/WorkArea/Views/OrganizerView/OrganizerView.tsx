@@ -427,6 +427,7 @@ export default function OrganizerView({
     showBody: isShowingBody,
     body: resolveOrganizerCardBody(child, cardBodyConfig, {
       notesEnabled: isNotesEnabled,
+      metadataSchema,
       textExcerpt: excerpts[child.id],
     }),
     folderSubtype: folderMetadataById?.[child.id]?.resourceSubtype,

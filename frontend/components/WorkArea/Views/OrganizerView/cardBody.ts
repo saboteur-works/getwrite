@@ -1,5 +1,8 @@
+import { parseFlexibleDate } from "../../../../src/lib/models/flexible-date";
+import { formatDisplayDate } from "../../../../src/lib/models/flexible-date-format";
 import type {
   AnyResource,
+  MetadataSchema,
   OrganizerCardBodyConfig,
   TextResource,
 } from "../../../../src/lib/models/types";
@@ -64,6 +67,30 @@ function formatFieldValue(value: unknown): string | undefined {
   return undefined;
 }
 
+/**
+ * The body text of one `userMetadata` field. An understood value of a date
+ * field is shown in its display form (SR-22); kept text and every other field
+ * are formatted as stored.
+ *
+ * @param value - Raw `userMetadata` value.
+ * @param fieldKey - Key of the field the value belongs to.
+ * @param schema - The project's metadata schema, which says which fields are dates.
+ * @returns A display string, or `undefined`.
+ */
+function formatBodyField(
+  value: unknown,
+  fieldKey: string,
+  schema: MetadataSchema | undefined,
+): string | undefined {
+  const isDateField = schema?.groups.some((group) =>
+    group.fields.some(
+      (field) => field.key === fieldKey && field.type === "date",
+    ),
+  );
+  const date = isDateField ? parseFlexibleDate(value) : null;
+  return date ? formatDisplayDate(date) : formatFieldValue(value);
+}
+
 /** Options that influence body resolution beyond the resource and config. */
 export interface ResolveCardBodyOptions {
   /**
@@ -71,6 +98,11 @@ export interface ResolveCardBodyOptions {
    * back-compat default applied when no `organizerCardBody` config is set.
    */
   notesEnabled: boolean;
+  /**
+   * The project's metadata schema, which says which fields are dates. Without
+   * it every field is shown as stored.
+   */
+  metadataSchema?: MetadataSchema;
   /**
    * Resource text for `text-excerpt` mode, fetched on demand by the caller
    * (store resources don't carry their content). Preferred over
@@ -84,7 +116,7 @@ export interface ResolveCardBodyOptions {
  *
  * - `none` → no body.
  * - `field` → the configured `userMetadata` field's value, formatted to a
- *   single string.
+ *   single string; an understood date in a date field takes its display form.
  * - `text-excerpt` → an excerpt of the resource's text content, truncated to
  *   the configured cap.
  *
@@ -113,7 +145,11 @@ export function resolveOrganizerCardBody(
       return undefined;
     case "field": {
       if (!effective.fieldKey) return undefined;
-      return formatFieldValue(resource.userMetadata?.[effective.fieldKey]);
+      return formatBodyField(
+        resource.userMetadata?.[effective.fieldKey],
+        effective.fieldKey,
+        options.metadataSchema,
+      );
     }
     case "text-excerpt": {
       const text = options.textExcerpt ?? (resource as TextResource).plainText;
