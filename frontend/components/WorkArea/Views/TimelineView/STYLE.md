@@ -394,7 +394,9 @@ There is no maximum. A dense act with four overlapping scenes produces a `192px`
 
 ### Gap labels
 
-When two adjacent scenes in lane 0 of the same row have a gap between them exceeding 5% of the total axis span, a gap label appears at the horizontal midpoint between the two chips.
+When two adjacent scenes of the same row, in date order, have a gap between them exceeding 5% of the total axis span, a gap label appears at the horizontal midpoint between the two chips.
+
+**The gap rule:** a gap is labelled only when both scenes are exact days or times. If either one is vague (see "Dashed bar" in section 10) at its start or its end, no label is shown, because the interval would be more precise than the dates it was worked out from.
 
 ```
 format:         · Nd ·   (middle dot, thin space, duration, thin space, middle dot)
@@ -453,7 +455,7 @@ font:         IBM Plex Mono 400, 8px, letter-spacing: 0.04em
 text color:   rgba(10,10,10,0.82)
 ```
 
-**Pin** — used when `scene.durationH === 0` (point event, no duration)
+**Pin** — used for a point: an exact day or time with no end of its own
 
 ```
 width:        2px, fixed
@@ -461,7 +463,25 @@ border-radius: 1px
 no label
 ```
 
-The pin variant is triggered by the absence of a duration, not by computed pixel width. A scene with a very short duration that results in a narrow chip is a pill, not a pin.
+The pin variant is triggered by a zero length, not by computed pixel width. A scene with a very short duration that results in a narrow chip is a pill, not a pin. A vague date is never a pin: with no end it covers its whole period.
+
+### Dashed bar (vague dates)
+
+A scene is vague when its date is coarser than a day (a month, year, decade or century) or approximate (`c.`), at its start or at its end. It is drawn as a bar with a dashed outline and a light fill, so that it does not read as exact.
+
+- **Outline:** dashed, at least 3:1 contrast against the track in both colour schemes. Never red.
+- **Width:** never narrower than the minimum that keeps the dashes visible.
+- **Label:** the chip label and its accessible name both include the date as the tooltip shows it.
+- **Legend:** the legend carries an entry for the dashed bar.
+
+It must stay distinct from the solid bar, the pin and the diagonal "Outline" hatch.
+
+Extent:
+
+- With no end, the bar spans the period of its date (`1847` covers the whole year).
+- A stored end that is a day includes that whole day; a coarser end runs to the end of its period; a timed end stops at its time.
+- With an end worked out from a Duration, the bar is exactly the Duration long.
+- An end that is not understood, or whose period finishes before the start, is not drawn.
 
 ### Status treatments
 
@@ -496,7 +516,7 @@ The overlay is an absolutely-positioned child element spanning the full chip (`p
 
 In light mode, use `rgba(0,0,0,0.20)` for the stripe color (versus `rgba(0,0,0,0.28)` in dark mode).
 
-Do not use a dashed border for outline chips. Dashed borders at 28px chip height render poorly across browsers and zoom levels.
+Do not use a dashed border for outline chips. The dashed outline means a vague date, and only that.
 
 ### Hover state
 
@@ -583,9 +603,23 @@ The status badge in the tooltip is the only place status is shown as readable te
 
 ### Date format in tooltip
 
-Always `Mon DD  HH:MM` — full date plus time, even if the scene's story date has no time component (show `00:00` in that case). Consistency matters more than brevity in a detail view.
+The date as the writer gave it, in words, always with the year: no more precise than the stored value, and no invented time.
+
+```
+1880s
+1800s decade
+850 CE
+March 1847
+c. 12 March 1847
+12 March 1847, 21:30
+15 March 44 BCE
+```
+
+A CE year or decade under 1000 carries `CE`; BCE dates carry `BCE`; approximate dates carry `c.`. The format does not depend on the device's locale or time zone.
 
 ### Duration format in tooltip
+
+A vague date with no stored Duration has no Duration row at all. It is never called a "Point event".
 
 ```
 0 hours:    Point event

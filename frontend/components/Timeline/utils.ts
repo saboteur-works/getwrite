@@ -99,3 +99,16 @@ export function formatTooltipDuration(durationH: number): string {
   if (durationH < 1) return `${Math.round(durationH * 60)}m`;
   return `${Math.round(durationH)}h`;
 }
+
+/**
+ * The value of the tooltip's Duration row, or null for no row: a vague date
+ * with no stored Duration has none, so it is never called a point (SR-19).
+ */
+export function getTooltipDuration(item: TimelineItem): string | null {
+  const { startDate, endDate, durationMinutes } = item;
+  if (durationMinutes === undefined) {
+    const extent = getDateExtent(startDate, endDate, durationMinutes);
+    if (extent?.isVague) return null;
+  }
+  return formatTooltipDuration((durationMinutes ?? 0) / MINUTES_PER_HOUR);
+}

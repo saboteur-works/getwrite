@@ -2,7 +2,7 @@ import React from "react";
 import { parseFlexibleDate } from "../../src/lib/models/flexible-date";
 import { formatDisplayDate } from "../../src/lib/models/flexible-date-format";
 import type { TimelineItem } from "./types";
-import { formatTooltipDuration } from "./utils";
+import { getTooltipDuration } from "./utils";
 
 // CSS font-family tokens used across the tooltip
 const FONT_SANS = "var(--font-sans, 'IBM Plex Sans', sans-serif)";
@@ -47,10 +47,12 @@ export default function TimelineTooltip({
   const status = item?.status;
   const isFinal = status === "Final";
   const date = parseFlexibleDate(item?.startDate);
+  const duration = item && getTooltipDuration(item);
 
   return (
     <div
       ref={ref}
+      data-testid="timeline-tooltip"
       style={{
         position: "absolute",
         left: pos.left,
@@ -99,10 +101,7 @@ export default function TimelineTooltip({
           {item.metadata?.pov && (
             <TooltipRow label="POV" value={item.metadata.pov} />
           )}
-          <TooltipRow
-            label="DURATION"
-            value={formatTooltipDuration((item.durationMinutes ?? 0) / 60)}
-          />
+          {duration && <TooltipRow label="DURATION" value={duration} />}
           {item.metadata?.folder && (
             <TooltipRow label="SOURCE" value={item.metadata.folder} />
           )}
