@@ -33,7 +33,11 @@ import { ProjectLockedError } from "../../src/lib/models/crypto/adapter-selectio
 import { ResourceTemplateSchema } from "../../src/lib/models/schemas";
 import { loadResourceContent } from "../../src/lib/tiptap-utils";
 import { tiptapToPlainText } from "../../src/lib/tiptap-text";
-import type { MetadataValue, TipTapDocument } from "../../src/lib/models/types";
+import type {
+  MetadataSchema,
+  MetadataValue,
+  TipTapDocument,
+} from "../../src/lib/models/types";
 import { removeDirRetry } from "./helpers/fs-utils";
 import { loadProjectFromDisk } from "../../src/lib/models/project-loader";
 import { getLocalResources } from "../../src/lib/models/resource-persistence";
@@ -1704,5 +1708,105 @@ describe("models/resource-templates — saveResourceTemplateFromResource (Featur
       "utf8",
     );
     expect(content).not.toContain("annotation");
+  });
+});
+
+describe("models/resource-templates — date field values (SR-23)", () => {
+  let dir: string;
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), "getwrite-rt-dates-"));
+  });
+
+  afterEach(async () => {
+    await removeDirRetry(dir);
+  });
+
+  async function storeSchema(metadataSchema: MetadataSchema): Promise<void> {
+    await fs.writeFile(
+      path.join(dir, "project.json"),
+      JSON.stringify({ config: { metadataSchema } }),
+      "utf8",
+    );
+  }
+
+  async function userMetadataFor(
+    userMetadata: Record<string, MetadataValue>,
+    vars?: Record<string, string>,
+  ): Promise<Record<string, MetadataValue> | undefined> {
+    await saveResourceTemplate(dir, {
+      id: "t-date",
+      name: "Dated",
+      type: "text",
+      userMetadata,
+    });
+    const result = await createResourceFromTemplate(dir, "t-date", {
+      vars,
+      dryRun: true,
+    });
+    if (!("resourcePreview" in result)) throw new Error("expected a preview");
+    return result.resourcePreview.userMetadata;
+  }
+
+  it("reads default date fields after substitution", async () => {
+    expect(
+      await userMetadataFor(
+        { storyDate: "{{WHEN}}", storyEndDate: "about {{YEAR}}" },
+        { WHEN: "12 March 1847", YEAR: "1850" },
+      ),
+    ).toEqual({ storyDate: "1847-03-12", storyEndDate: "c. 1850" });
+  });
+
+  it("reads a literal template value and keeps text it does not understand", async () => {
+    expect(
+      await userMetadataFor({
+        storyDate: "4 March 850 CE",
+        storyEndDate: "  the long winter  ",
+      }),
+    ).toEqual({ storyDate: "0850-03-04", storyEndDate: "  the long winter  " });
+  });
+
+  it("leaves other fields and non-string values unchanged", async () => {
+    expect(
+      await userMetadataFor(
+        { synopsis: "{{WHEN}}", storyDate: 1847 },
+        { WHEN: "12 March 1847" },
+      ),
+    ).toEqual({ synopsis: "12 March 1847", storyDate: 1847 });
+  });
+
+  it("takes date fields from the stored schema alone when there is one", async () => {
+    await storeSchema({
+      groups: [
+        {
+          id: "g",
+          label: "G",
+          fields: [
+            { key: "born", label: "Born", type: "date" },
+            { key: "storyDate", label: "Event Date", type: "text" },
+          ],
+        },
+      ],
+    });
+    expect(
+      await userMetadataFor({
+        born: "12 March 1847",
+        storyDate: "12 March 1847",
+      }),
+    ).toEqual({ born: "1847-03-12", storyDate: "12 March 1847" });
+  });
+
+  it("fails without writing when the project file cannot be parsed", async () => {
+    await fs.writeFile(path.join(dir, "project.json"), "{ not json", "utf8");
+    await saveResourceTemplate(dir, {
+      id: "t-bad",
+      name: "Dated",
+      type: "text",
+      userMetadata: { storyDate: "1847" },
+    });
+    await expect(createResourceFromTemplate(dir, "t-bad")).rejects.toThrow(
+      SyntaxError,
+    );
+    await expect(fs.readdir(path.join(dir, "resources"))).rejects.toThrow();
   });
 });

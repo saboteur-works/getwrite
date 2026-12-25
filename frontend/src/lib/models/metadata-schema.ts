@@ -17,6 +17,7 @@ import { SIDECAR_UNCHANGED, mutateSidecar, readSidecar } from "./sidecar";
 import { canonicalValueKey } from "./field-values";
 import { DEFAULT_METADATA_SCHEMA } from "./default-metadata-schema";
 import { dedupeSubtypeLabels } from "./field-subtype-scope";
+import { toStoredDateValue } from "./flexible-date-format";
 import type {
   Project,
   MetadataSchema,
@@ -513,6 +514,28 @@ export async function getEffectiveResourceRefFieldKeys(
 }
 
 /**
+ * Returns the keys of every `date` field in effect for a project: those of the
+ * persisted schema alone, or of `DEFAULT_METADATA_SCHEMA` when none is
+ * persisted, which includes a directory with no `project.json`.
+ *
+ * Read-only. Throws if an existing `project.json` cannot be read or parsed.
+ */
+export async function getEffectiveDateFieldKeys(
+  projectRoot: string,
+): Promise<ReadonlySet<string>> {
+  let persisted: MetadataSchema | undefined;
+  try {
+    persisted = (await readProject(projectRoot)).config?.metadataSchema;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+  }
+  const fields = (persisted ?? DEFAULT_METADATA_SCHEMA).groups.flatMap(
+    (g) => g.fields,
+  );
+  return new Set(fields.filter((f) => f.type === "date").map((f) => f.key));
+}
+
+/**
  * Returns the current metadata schema for a project, or `{ groups: [] }` if
  * none has been stored yet.
  *
@@ -955,6 +978,7 @@ export async function changeFieldType(
 async function migrateFieldTypeInSidecars(
   projectRoot: string,
   fieldKey: string,
+  newType: MetadataFieldType,
   migrations: Record<string, TypeMigrationEntry>,
 ): Promise<void> {
   if (Object.keys(migrations).length === 0) return;
@@ -971,7 +995,10 @@ async function migrateFieldTypeInSidecars(
       migration.action === "normalize" &&
       migration.normalizedTo !== undefined
     ) {
-      meta[fieldKey] = migration.normalizedTo;
+      meta[fieldKey] =
+        newType === "date"
+          ? toStoredDateValue(migration.normalizedTo)
+          : migration.normalizedTo;
       return true;
     }
     return false;
@@ -989,7 +1016,8 @@ async function migrateFieldTypeInSidecars(
  * Each entry in `migrations` is keyed by `canonicalValueKey(value)`:
  * - `"keep"` — leave the sidecar value unchanged
  * - `"clear"` — delete the field key from the sidecar
- * - `"normalize"` — replace the value with `entry.normalizedTo`
+ * - `"normalize"` — replace the value with `entry.normalizedTo`, which is read
+ *   as a date when `newType` is `date` (`toStoredDateValue`)
  *
  * Throws if the group or field does not exist, or if the field is locked.
  */
@@ -1014,7 +1042,7 @@ export async function changeFieldTypeWithMigration(
       delete field.options;
     }
   });
-  await migrateFieldTypeInSidecars(projectRoot, fieldKey, migrations);
+  await migrateFieldTypeInSidecars(projectRoot, fieldKey, newType, migrations);
   return schema;
 }
 

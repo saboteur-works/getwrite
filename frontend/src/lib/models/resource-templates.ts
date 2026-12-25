@@ -46,6 +46,8 @@ import { readFolderTree } from "./folder-utils";
 import { writeSidecar, readSidecar } from "./sidecar";
 import { withMetaLock } from "./meta-locks";
 import { seedCreatedSource } from "./source-seeding";
+import { toStoredDateValue } from "./flexible-date-format";
+import { getEffectiveDateFieldKeys } from "./metadata-schema";
 import {
   inspectTemplate,
   validateTemplate,
@@ -296,15 +298,17 @@ export async function createResourceFromTemplate(
   assertSupportedTemplateType(tmpl);
   const subtype = resolveTemplateSubtype(tmpl);
   const placement = await resolveTemplatePlacement(projectRoot, tmpl);
+  const userMetadata = readDateValues(
+    applyVars(tmpl.userMetadata) as Record<string, MetadataValue> | undefined,
+    await getEffectiveDateFieldKeys(projectRoot),
+  );
 
   const res = createResourceOfType("text", {
     type: "text",
     name: appliedName,
     folderId: placement.folderId,
     orderIndex: placement.orderIndex,
-    userMetadata: applyVars(tmpl.userMetadata) as
-      | Record<string, MetadataValue>
-      | undefined,
+    userMetadata,
     text: { plainText: (applyVars(tmpl.plainText ?? "") as string) ?? "" },
   }) as TextResource;
   // The factory deliberately ignores a request's subtype, so set it here.
@@ -321,6 +325,25 @@ export async function createResourceFromTemplate(
 
   await writeResourceWithInitialRevision(projectRoot, res);
   return res;
+}
+
+/**
+ * Returns the metadata with each string in a date field put through the date
+ * reader: the stored form when understood, or else the text unchanged.
+ */
+function readDateValues(
+  metadata: Record<string, MetadataValue> | undefined,
+  dateFieldKeys: ReadonlySet<string>,
+): Record<string, MetadataValue> | undefined {
+  if (!metadata) return metadata;
+  return Object.fromEntries(
+    Object.entries(metadata).map(([key, value]) => [
+      key,
+      dateFieldKeys.has(key) && typeof value === "string"
+        ? toStoredDateValue(value)
+        : value,
+    ]),
+  );
 }
 
 /**
