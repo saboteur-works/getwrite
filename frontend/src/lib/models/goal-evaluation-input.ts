@@ -17,6 +17,7 @@
 import { loadBacklinks } from "./backlinks";
 import { loadMentionIndex, invertMentionIndex } from "./mention-index";
 import { listResourceIdsStrict } from "./list-resource-ids-strict";
+import { getEffectiveDateFieldKeys } from "./metadata-schema";
 import { loadProjectConfig } from "./project-config";
 import type { QueryAST } from "./query-ast";
 import {
@@ -58,12 +59,14 @@ export async function loadGoalEvaluationInput(
   projectRoot: string,
   evaluationTime?: Date,
 ): Promise<EvaluationInput> {
-  const [config, backlinks, mentionIndex, resourceIds] = await Promise.all([
-    loadProjectConfig(projectRoot),
-    loadBacklinks(projectRoot),
-    loadMentionIndex(projectRoot),
-    listResourceIdsStrict(projectRoot),
-  ]);
+  const [config, backlinks, mentionIndex, resourceIds, dateFields] =
+    await Promise.all([
+      loadProjectConfig(projectRoot),
+      loadBacklinks(projectRoot),
+      loadMentionIndex(projectRoot),
+      listResourceIdsStrict(projectRoot),
+      getEffectiveDateFieldKeys(projectRoot),
+    ]);
 
   const mentionsByEntity: Record<string, string[]> = {};
   for (const [entityId, records] of Object.entries(
@@ -90,7 +93,7 @@ export async function loadGoalEvaluationInput(
   return {
     resources,
     sidecars,
-    context: { config, backlinks, mentions: mentionsByEntity },
+    context: { config, backlinks, mentions: mentionsByEntity, dateFields },
     resolveRef,
     evaluationTime,
   };

@@ -183,6 +183,56 @@ describe("loadGoalEvaluationInput", () => {
 
     expect(input.resources).toEqual([]);
   });
+
+  it("supplies the default schema's date keys when none is stored", async () => {
+    await seedProject();
+
+    const input = await loadGoalEvaluationInput(root);
+
+    expect(input.context.dateFields).toEqual(
+      new Set(["storyDate", "storyEndDate"]),
+    );
+  });
+
+  it("supplies the stored schema's date keys alone", async () => {
+    await fs.writeFile(
+      path.join(root, "project.json"),
+      JSON.stringify({
+        id: "p1",
+        name: "P",
+        config: {
+          metadataSchema: {
+            groups: [
+              {
+                id: "g",
+                label: "G",
+                fields: [
+                  { key: "born", label: "Born", type: "date" },
+                  { key: "storyDate", label: "Story", type: "text" },
+                ],
+              },
+            ],
+          },
+        },
+      }),
+    );
+
+    const input = await loadGoalEvaluationInput(root);
+
+    expect(input.context.dateFields).toEqual(new Set(["born"]));
+  });
+});
+
+describe("smart-folder evaluation (executeEvaluate), locked schema read", () => {
+  it("rethrows a locked-access error rather than calling the schema unreadable", async () => {
+    await seedProject();
+    const err = new ProjectLockedError("p1");
+    failReadsEndingWith("project.json", err);
+
+    await expect(
+      executeEvaluate(root, { op: "eq", field: "type", value: "text" }),
+    ).rejects.toBe(err);
+  });
 });
 
 describe("smart-folder evaluation (executeEvaluate), unchanged", () => {

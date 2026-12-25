@@ -30,6 +30,9 @@ import { readQuery } from "./saved-queries";
 import { readFolderSidecar, readSidecar } from "./sidecar";
 import { countWords } from "../word-count";
 import { PROJECT_FILENAME } from "./project-config";
+import { getEffectiveDateFieldKeys } from "./metadata-schema";
+import { isLockedAccessError } from "./locked-access";
+import type { QueryContext } from "./query-intrinsics";
 import type {
   ResourceBase,
   ResourceType,
@@ -99,6 +102,23 @@ async function loadProjectConfig(projectRoot: string): Promise<ProjectConfig> {
   } catch {
     // proceed with empty config
     return { editorConfig: {} };
+  }
+}
+
+/**
+ * The date field keys for the evaluator (flexible-dates SR-14, SR-15). A
+ * schema that cannot be read is reported as such, never as an absent one, so
+ * the evaluator fails a query that depends on it and no other. Read apart from
+ * {@link loadProjectConfig}, which degrades a failed read to an empty config.
+ */
+async function loadDateFields(
+  projectRoot: string,
+): Promise<NonNullable<QueryContext["dateFields"]>> {
+  try {
+    return await getEffectiveDateFieldKeys(projectRoot);
+  } catch (err) {
+    if (isLockedAccessError(err)) throw err;
+    return "schema-unreadable";
   }
 }
 
@@ -208,12 +228,14 @@ async function loadEvaluationInput(
   evaluationTime: Date | undefined,
   includeFolders: boolean,
 ): Promise<EvaluationInput> {
-  const [config, backlinks, mentionIndex, resourceIds] = await Promise.all([
-    loadProjectConfig(projectRoot),
-    loadBacklinks(projectRoot),
-    loadMentionIndex(projectRoot),
-    listResourceIds(projectRoot),
-  ]);
+  const [config, backlinks, mentionIndex, resourceIds, dateFields] =
+    await Promise.all([
+      loadProjectConfig(projectRoot),
+      loadBacklinks(projectRoot),
+      loadMentionIndex(projectRoot),
+      listResourceIds(projectRoot),
+      loadDateFields(projectRoot),
+    ]);
 
   // Reduce the entityId → MentionRecord[] shape from invertMentionIndex down
   // to entityId → resourceIds, which is all QueryContext.mentions needs for
@@ -257,7 +279,7 @@ async function loadEvaluationInput(
   return {
     resources,
     sidecars,
-    context: { config, backlinks, mentions: mentionsByEntity },
+    context: { config, backlinks, mentions: mentionsByEntity, dateFields },
     resolveRef,
     evaluationTime,
   };

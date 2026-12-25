@@ -240,6 +240,42 @@ describe("evaluateGoalMembership", () => {
     });
   });
 
+  const bornSchema = {
+    groups: [
+      {
+        id: "g",
+        label: "G",
+        fields: [{ key: "born", label: "Born", type: "date" }],
+      },
+    ],
+  };
+
+  it("matches a custom date field by period", async () => {
+    await seedProject({
+      goalFilter: { op: "eq", field: "born", value: "1850" },
+      metadataSchema: bornSchema,
+    });
+    await seedResource("a", { userMetadata: { born: "1850-03-02" } });
+    await seedResource("b", { userMetadata: { born: "1900" } });
+    expect(await evaluateGoalMembership(root, NOW)).toEqual({
+      status: "members",
+      ids: ["a"],
+    });
+  });
+
+  it("reports a bad queried date as invalid-filter carrying the message, not no-match", async () => {
+    await seedProject({
+      goalFilter: { op: "eq", field: "born", value: "soon" },
+      metadataSchema: bornSchema,
+    });
+    await seedResource("a", { userMetadata: { born: "1850" } });
+    expect(await evaluateGoalMembership(root, NOW)).toEqual({
+      status: "failure",
+      reason: "invalid-filter",
+      message: expect.stringContaining("not understood as a date"),
+    });
+  });
+
   it("evaluates a condition on a deprecated field normally", async () => {
     await seedProject({
       goalFilter: { op: "eq", field: "old", value: "x" },

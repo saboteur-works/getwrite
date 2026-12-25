@@ -34,7 +34,7 @@ import { readFile } from "./io";
 import { classifyGoalReadError, type GoalReadCause } from "./goal-read-error";
 import { PROJECT_FILENAME } from "./project-config";
 import type { QueryAST } from "./query-ast";
-import { evaluate } from "./query-evaluator";
+import { DateQueryError, evaluate } from "./query-evaluator";
 import { getIntrinsicField } from "./query-intrinsics";
 import { isMergedDocument } from "./split-eligibility";
 import { MetadataSchemaSchema } from "./schemas";
@@ -178,6 +178,14 @@ export async function evaluateGoalMembership(
       .map((r) => r.id);
     return ids.length > 0 ? { status: "members", ids } : { status: "no-match" };
   } catch (err) {
+    // flexible-dates SR-15: the filter cannot be answered as written.
+    if (err instanceof DateQueryError) {
+      return {
+        status: "failure",
+        reason: "invalid-filter",
+        message: err.message,
+      };
+    }
     const cause = classifyReadError(err);
     if (cause === null) throw err;
     return readFailure(cause);
