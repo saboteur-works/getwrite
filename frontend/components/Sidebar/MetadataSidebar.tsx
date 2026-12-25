@@ -7,9 +7,8 @@ import NotesInput from "./controls/NotesInput";
 import Input from "../common/UI/Input/Input";
 import StatusSelector from "./controls/StatusSelector";
 import POVAutocomplete from "./controls/POVAutocomplete";
-import DateTimeInput from "./controls/DateTimeInput";
+import DateBox from "../common/DateBox";
 import DurationInput from "./controls/DurationInput";
-import EndDateInput from "./controls/EndDateInput";
 import NumberInput from "./controls/NumberInput";
 import BooleanToggle from "./controls/BooleanToggle";
 import SelectInput from "./controls/SelectInput";
@@ -38,6 +37,7 @@ import SourceAttachmentsSection from "./SourceAttachmentsSection";
 import CitationFieldsSection from "./CitationFieldsSection";
 import { isFieldVisibleForSubtype } from "../../src/lib/models/field-subtype-scope";
 import { isFieldDeprecated } from "../../src/lib/models/field-deprecation";
+import { workOutEndDate } from "../../src/lib/models/flexible-date-span";
 import CollapsibleSection from "../common/UI/CollapsibleSection/CollapsibleSection";
 import useAppSelector from "../../src/store/hooks";
 import { shallowEqual } from "react-redux";
@@ -197,8 +197,38 @@ const selectRawResourcesList = (state: RootState): RawResource[] =>
 const selectFoldersList = (state: RootState): Folder[] =>
   (state.resources.folders as Folder[]) ?? EMPTY_FOLDERS;
 
+/**
+ * The line under an empty Event End Date box (SR-12): the end worked out from
+ * the Duration, or why a vague start gives none. Nothing once an end is stored.
+ */
+function describeWorkedOutEnd(
+  metadata: Record<string, MetadataValue> | undefined,
+): string | undefined {
+  const end = workOutEndDate(
+    metadata?.storyDate,
+    metadata?.storyEndDate,
+    metadata?.storyDuration,
+  );
+  if (end.status === "worked-out") {
+    return `Worked out from the Duration: ${end.display}.`;
+  }
+  if (end.status === "too-vague") {
+    return "No end is worked out from a date vaguer than a day.";
+  }
+  return undefined;
+}
+
 export interface MetadataSidebarProps {
-  onChangeField?: (key: string, value: MetadataValue) => void;
+  /**
+   * Stores a field's new value. `resourceId` is given by the date boxes, which
+   * can commit after the selection has moved on; without it the value is for
+   * the selected resource.
+   */
+  onChangeField?: (
+    key: string,
+    value: MetadataValue,
+    resourceId?: string,
+  ) => void;
   className?: string;
 }
 
@@ -283,21 +313,6 @@ export default function MetadataSidebar({
   const rawResources = useAppSelector(selectRawResourcesList, shallowEqual);
   const folders = useAppSelector(selectFoldersList, shallowEqual);
 
-  const storyDate = selectedResource?.userMetadata?.storyDate as
-    | string
-    | undefined;
-  const storyDuration = selectedResource?.userMetadata?.storyDuration as
-    | number
-    | null
-    | undefined;
-
-  const computedEndDate = React.useMemo(() => {
-    if (!storyDate || storyDuration == null) return undefined;
-    return new Date(
-      Date.parse(storyDate) + storyDuration * 60000,
-    ).toISOString();
-  }, [storyDate, storyDuration]);
-
   /**
    * Whether a field's sidebar control should render. Built-in fields governed by
    * a project feature toggle are hidden when their feature is disabled; the
@@ -320,6 +335,22 @@ export default function MetadataSidebar({
       default:
         return true;
     }
+  };
+
+  const renderDateBox = (field: MetadataField, note?: string): JSX.Element => {
+    // Named here, so a later commit cannot land on another selection.
+    const resourceId = selectedResource?.id;
+    return (
+      <DateBox
+        className="mb-4"
+        label={field.label}
+        value={selectedResource?.userMetadata?.[field.key]}
+        targetKey={`${resourceId}:${field.key}`}
+        onCommit={(v) => onChangeField?.(field.key, v, resourceId)}
+        place="sidebar"
+        note={note}
+      />
+    );
   };
 
   const renderField = (field: MetadataField): JSX.Element | null => {
@@ -366,13 +397,7 @@ export default function MetadataSidebar({
           />
         );
       case "storyDate":
-        return (
-          <DateTimeInput
-            className="mb-4"
-            value={(rawValue as string) ?? ""}
-            onChange={(v) => onChangeField?.(key, v)}
-          />
-        );
+        return renderDateBox(field);
       case "storyDuration":
         return (
           <DurationInput
@@ -382,13 +407,9 @@ export default function MetadataSidebar({
           />
         );
       case "storyEndDate":
-        return (
-          <EndDateInput
-            className="mb-4"
-            computedEndDate={computedEndDate}
-            overrideValue={(rawValue as string) ?? undefined}
-            onChange={(v) => onChangeField?.(key, v)}
-          />
+        return renderDateBox(
+          field,
+          describeWorkedOutEnd(selectedResource?.userMetadata),
         );
     }
 
@@ -415,13 +436,7 @@ export default function MetadataSidebar({
           />
         );
       case "date":
-        return (
-          <DateTimeInput
-            className="mb-4"
-            value={(rawValue as string) ?? ""}
-            onChange={(v) => onChangeField?.(key, v)}
-          />
-        );
+        return renderDateBox(field);
       case "boolean":
         return (
           <BooleanToggle

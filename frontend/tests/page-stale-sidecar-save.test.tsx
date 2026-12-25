@@ -16,6 +16,8 @@ import {
 import TrashRefreshProvider from "../components/Layout/TrashRefreshContext";
 import { setupAppShellFetchStub } from "./helpers/appShellFetchStub";
 import type { AnyResource } from "../src/lib/models/types";
+import { flushPendingSaves } from "../src/lib/pending-saves";
+import { toastService } from "../src/lib/toast-service";
 import { setOrganizerFields } from "../src/lib/api/organizer-field-write";
 import { useOrganizerFieldDrop } from "../components/WorkArea/Views/OrganizerView/useOrganizerFieldDrop";
 import type { OrganizerDropRequest } from "../components/WorkArea/Views/OrganizerView/useOrganizerFieldDrop";
@@ -565,5 +567,139 @@ describe("page.tsx sidebar edit after an Organizer field drop (Feature 109)", ()
       status: "Draft",
       mood: "calm",
     });
+  });
+});
+
+/**
+ * Flexible dates, Task 15 (SR-11). A date box commits after the writer has
+ * moved on (another selection, a window close), so the write must name the item
+ * it was typed for and be built from that item's stored values.
+ */
+describe("page.tsx date box commits", () => {
+  function twoScenes(): unknown {
+    const scene = (id: string, name: string, orderIndex: number) => ({
+      id,
+      name,
+      type: "text",
+      folderId: null,
+      orderIndex,
+      userMetadata: { notes: `notes of ${name}` },
+    });
+    return {
+      project: {
+        id: "project-internal-id",
+        name: "Dates",
+        rootPath: "/projects/proj-dir-id",
+        config: { features: { timeline: true } },
+      },
+      folders: [],
+      resources: [scene("res-a", "A", 0), scene("res-b", "B", 1)],
+    };
+  }
+
+  async function typeDateForA(text: string) {
+    vi.mocked(openProject).mockResolvedValueOnce(
+      twoScenes() as Awaited<ReturnType<typeof openProject>>,
+    );
+    const { default: Page } = await import("../app/(app)/page");
+    const store = makeStore();
+    render(
+      <Provider store={store}>
+        <TrashRefreshProvider>
+          <Page />
+        </TrashRefreshProvider>
+      </Provider>,
+    );
+    await waitFor(() =>
+      expect(store.getState().resources.resources.length).toBe(2),
+    );
+    act(() => {
+      store.dispatch(setResourceId("res-a"));
+    });
+    const box = await screen.findByRole("textbox", { name: "Event Date" });
+    fireEvent.change(box, { target: { value: text } });
+    return { store, box };
+  }
+
+  const storedMetadata = (
+    store: ReturnType<typeof makeStore>,
+    id: string,
+  ): unknown =>
+    (store.getState().resources.resources as AnyResource[]).find(
+      (r) => r.id === id,
+    )?.userMetadata;
+
+  it("writes text typed for A to A after B is selected, keeping both items' metadata", async () => {
+    const { store } = await typeDateForA("12 March 1847");
+    // A value only Redux holds, as an Organizer drop leaves it.
+    act(() => {
+      store.dispatch(
+        updateResourceInSlice({
+          id: "res-a",
+          userMetadata: { notes: "notes of A", status: "Draft" },
+        }),
+      );
+    });
+    expect(updateSidecarMock).not.toHaveBeenCalled();
+
+    act(() => {
+      store.dispatch(setResourceId("res-b"));
+    });
+
+    await waitFor(() => expect(updateSidecarMock).toHaveBeenCalledTimes(1));
+    const expected = {
+      notes: "notes of A",
+      status: "Draft",
+      storyDate: "1847-03-12",
+    };
+    expect(updateSidecarMock.mock.calls[0][0]).toBe("res-a");
+    expect(updateSidecarMock.mock.calls[0][2]).toMatchObject({
+      id: "res-a",
+      userMetadata: expected,
+    });
+    expect(storedMetadata(store, "res-a")).toEqual(expected);
+    expect(storedMetadata(store, "res-b")).toEqual({ notes: "notes of B" });
+  });
+
+  it("hands uncommitted text to a window close, which waits for the save", async () => {
+    let finish: () => void = () => undefined;
+    updateSidecarMock.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    await typeDateForA("1847");
+
+    const onSettled = vi.fn();
+    let flush: Promise<void> = Promise.resolve();
+    act(() => {
+      flush = flushPendingSaves().then(onSettled);
+    });
+    await act(async () => undefined);
+    expect(updateSidecarMock).toHaveBeenCalledTimes(1);
+    expect(onSettled).not.toHaveBeenCalled();
+
+    await act(async () => {
+      finish();
+      await flush;
+    });
+    expect(onSettled).toHaveBeenCalledWith(true);
+  });
+
+  it("reports a failed date save, undoes it, and tells a window close", async () => {
+    const toast = vi.spyOn(toastService, "error");
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    updateSidecarMock.mockRejectedValueOnce(new Error("disk full"));
+    const { store } = await typeDateForA("1847");
+
+    let isSaved: boolean | null = null;
+    await act(async () => {
+      isSaved = await flushPendingSaves();
+    });
+
+    expect(isSaved).toBe(false);
+    expect(toast).toHaveBeenCalledWith("Change not saved", expect.any(String));
+    expect(storedMetadata(store, "res-a")).toEqual({ notes: "notes of A" });
+    vi.restoreAllMocks();
   });
 });

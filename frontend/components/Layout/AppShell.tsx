@@ -1208,9 +1208,10 @@ export default function AppShell({
   const rightSidebarBody = (
     <div className="appshell-sidebar-content">
       <MetadataSidebar
-        onChangeField={(key, value) => {
-          if (!selectedResource) return;
-          const id = selectedResource.id;
+        onChangeField={(key, value, resourceId) => {
+          // A date box names its item: it can commit after the selection moves.
+          const id = resourceId ?? selectedResource?.id;
+          if (!id) return;
           switch (key) {
             case "synopsis":
               onChangeSynopsis?.(value as string, id);

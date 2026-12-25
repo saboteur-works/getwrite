@@ -3,7 +3,7 @@ import { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { configureStore } from "@reduxjs/toolkit";
 import { Provider, useSelector } from "react-redux";
 import MetadataSidebar from "../../components/Sidebar/MetadataSidebar";
-import { selectResource } from "../../src/store/resourcesSlice";
+import { selectResource, updateResource } from "../../src/store/resourcesSlice";
 import projectReducer from "../../src/store/projectsSlice";
 import resourcesReducer from "../../src/store/resourcesSlice";
 import revisionsReducer from "../../src/store/revisionsSlice";
@@ -14,7 +14,7 @@ import {
   createAudioResource,
 } from "../../src/lib/models";
 import type { StoredProject } from "../../src/store/projectsSlice";
-import type { AnyResource } from "../../src/lib/models/types";
+import type { AnyResource, MetadataValue } from "../../src/lib/models/types";
 
 const meta: Meta<typeof MetadataSidebar> = {
   title: "Sidebar/MetadataSidebar",
@@ -246,6 +246,64 @@ export const WithSynopsis: Story = {
       </Provider>
     );
   },
+};
+
+/** A sidebar whose commits are stored, as the app shell stores them. */
+function StoredDates({
+  userMetadata,
+}: {
+  userMetadata: Record<string, MetadataValue>;
+}): JSX.Element {
+  const [store] = React.useState(() =>
+    makeStoreWithResource(
+      createTextResource({ name: "Chapter One", plainText: "", userMetadata }),
+    ),
+  );
+  const [stored, setStored] = React.useState(userMetadata);
+  return (
+    <Provider store={store}>
+      <MetadataSidebar
+        onChangeField={(key, value, resourceId) => {
+          const next = { ...stored, [key]: value };
+          setStored(next);
+          if (resourceId) {
+            store.dispatch(
+              updateResource({ id: resourceId, userMetadata: next }),
+            );
+          }
+        }}
+      />
+      <div data-testid="stored-metadata" className="sr-only">
+        {JSON.stringify(stored)}
+      </div>
+    </Provider>
+  );
+}
+
+/** A dated day with a Duration: the end is worked out under its empty box. */
+export const DateFields: Story = {
+  render: () => (
+    <StoredDates
+      userMetadata={{ storyDate: "2024-06-01", storyDuration: 1440 }}
+    />
+  ),
+};
+
+/** A start vaguer than a day, so no end is worked out; a kept end elsewhere. */
+export const VagueStartDate: Story = {
+  render: () => <StoredDates userMetadata={{ storyDate: "c. 480s BCE" }} />,
+};
+
+/** Text that is not a date, kept as typed in both boxes. */
+export const KeptDateText: Story = {
+  render: () => (
+    <StoredDates
+      userMetadata={{
+        storyDate: "the 1800s",
+        storyEndDate: "some time after the flood, nobody remembers when",
+      }}
+    />
+  ),
 };
 
 export const WithEndDate: Story = {
