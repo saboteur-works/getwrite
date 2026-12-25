@@ -23,6 +23,9 @@ const FOLDER = {
   slug: "characters",
 } as Folder;
 
+/** The writes the mocked route received, for the E2E cases to count. */
+type StoryWindow = typeof globalThis & { folderMetadataWrites?: unknown[] };
+
 type FetchMode = "ok" | "read-fails" | "save-fails";
 
 interface StoryArgs {
@@ -47,9 +50,10 @@ function useFolderMetadataFetch(mode: FetchMode): void {
       resourceSubtype?: string;
     } = {
       notes: "Principal cast.",
-      fieldValues: { mood: "tense" },
+      fieldValues: { mood: "tense", founded: "1847-03-12" },
       resourceSubtype: "Cast",
     };
+    (globalThis as StoryWindow).folderMetadataWrites = [];
     globalThis.fetch = async (input, init) => {
       const url = typeof input === "string" ? input : String(input);
       if (!url.includes("/api/project/folder-metadata")) {
@@ -59,6 +63,9 @@ function useFolderMetadataFetch(mode: FetchMode): void {
         if (mode === "save-fails") {
           return json({ error: "The disk is full." }, 500);
         }
+        (globalThis as StoryWindow).folderMetadataWrites?.push(
+          JSON.parse(String(init.body ?? "{}")),
+        );
         // Merge the write so a later read (and the saved response) reflects it.
         const sent = JSON.parse(String(init.body ?? "{}")) as {
           metadata?: Partial<typeof stored>;
@@ -99,7 +106,10 @@ function buildStore() {
           {
             id: "g",
             label: "Details",
-            fields: [{ key: "mood", label: "Mood", type: "text" }],
+            fields: [
+              { key: "mood", label: "Mood", type: "text" },
+              { key: "founded", label: "Founded", type: "date" },
+            ],
           },
         ],
       },
@@ -144,6 +154,9 @@ export const FolderView: Story = {
     );
     expect(canvas.getByRole("combobox", { name: "Subtype" })).toHaveValue(
       "Cast",
+    );
+    expect(canvas.getByRole("textbox", { name: "Founded" })).toHaveValue(
+      "12 March 1847",
     );
   },
 };
