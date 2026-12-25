@@ -10,6 +10,12 @@ import type { ResourceOption } from "../Sidebar/controls/ResourceRefInput";
 import type { QueryAST } from "../../src/lib/models/query-ast";
 import AdvancedModeToggle from "./AdvancedModeToggle";
 import { groupsToAst } from "./ast-chip-bridge";
+import {
+  dateFieldsOf,
+  describeDateConditionProblems,
+  findDateConditionProblems,
+  withEmptyDateRanges,
+} from "../../src/lib/date-condition-validity";
 import "./query-builder.css";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -84,7 +90,11 @@ export interface QueryBuilderProps {
     groups: QueryGroup[],
     globalCombinator: GlobalCombinator,
   ) => void;
-  /** When provided, a "Save query" button appears in the footer. */
+  /**
+   * When provided, a "Save query" button appears in the footer. It is not
+   * called while a date condition is empty or not understood; the builder
+   * says why instead.
+   */
   onSaveRequest?: () => void;
 }
 
@@ -113,6 +123,25 @@ export default function QueryBuilder({
   onSaveRequest,
 }: QueryBuilderProps): JSX.Element {
   const [isEditorOpen, setIsEditorOpen] = useState(false);
+  const [hasTriedSave, setHasTriedSave] = useState(false);
+
+  const savedAst =
+    isAdvanced && rawAst
+      ? rawAst
+      : groupsToAst(withEmptyDateRanges(groups), globalCombinator);
+  const dateRefusal = savedAst
+    ? describeDateConditionProblems(
+        findDateConditionProblems(
+          savedAst,
+          dateFieldsOf(availableFields ?? []),
+        ),
+      )
+    : null;
+
+  const handleSaveClick = (): void => {
+    setHasTriedSave(dateRefusal !== null);
+    if (dateRefusal === null) onSaveRequest?.();
+  };
 
   const shouldShowGroupDelete =
     Boolean(onGroupDelete) && groups.length > 1 && !isAdvanced;
@@ -243,6 +272,12 @@ export default function QueryBuilder({
         )}
       </div>
 
+      {hasTriedSave && dateRefusal && (
+        <p className="font-mono text-[10px] text-gw-secondary" role="alert">
+          {dateRefusal}
+        </p>
+      )}
+
       {/* ── Footer: add group + overall match count + save ── */}
       <div className="query-builder__footer">
         <button
@@ -263,7 +298,7 @@ export default function QueryBuilder({
             <button
               type="button"
               className="query-builder__save"
-              onClick={onSaveRequest}
+              onClick={handleSaveClick}
             >
               Save query
             </button>

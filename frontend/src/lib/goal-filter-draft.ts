@@ -9,11 +9,19 @@
  *    carries a placeholder field with that key so the bridge does not drop the
  *    chip, and the key is listed in `missingFieldKeys` (F-5).
  *  - `prepareGoalFilterSave` turns builder groups back into an AST and runs
- *    the shared validator, so the tab refuses what the core refuses.
+ *    the shared validator, so the tab refuses what the core refuses. It also
+ *    refuses an empty or not-understood date value (flexible dates, SR-16),
+ *    which needs the field types that only the tab has.
  *
  * Size bounds come from `GOAL_FILTER_BOUNDS`; none are defined here.
  */
 import type { QueryAST } from "./models/query-ast";
+import {
+  dateFieldsOf,
+  describeDateConditionProblems,
+  findDateConditionProblems,
+  withEmptyDateRanges,
+} from "./date-condition-validity";
 import {
   GOAL_FILTER_BOUNDS,
   GOAL_FILTER_MESSAGES,
@@ -59,7 +67,7 @@ export type GoalFilterSaveResult =
   | { ok: true; ast: unknown }
   | {
       ok: false;
-      reason: GoalFilterRefusalReason | "incomplete";
+      reason: GoalFilterRefusalReason | "incomplete" | "bad-date";
       message: string;
     };
 
@@ -161,7 +169,7 @@ export function buildGoalFilterDraft(
 }
 
 function refused(
-  reason: GoalFilterRefusalReason | "incomplete",
+  reason: GoalFilterRefusalReason | "incomplete" | "bad-date",
   message: string,
 ): GoalFilterSaveResult {
   return { ok: false, reason, message };
@@ -186,11 +194,18 @@ export function prepareGoalFilterSave(
       GOAL_FILTER_MESSAGES["too-many-conditions"],
     );
   }
-  const ast = groupsToAst(groups, globalCombinator);
+  const ast = groupsToAst(withEmptyDateRanges(groups), globalCombinator);
   if (ast === null) {
     return refused("no-condition", GOAL_FILTER_MESSAGES["no-condition"]);
   }
   const checked = validateGoalFilter(ast);
   if (!checked.ok) return refused(checked.reason, checked.message);
+  const dateFields = dateFieldsOf(
+    groups.flatMap((g) => g.chips).flatMap((c) => (c.field ? [c.field] : [])),
+  );
+  const dateLine = describeDateConditionProblems(
+    findDateConditionProblems(ast, dateFields),
+  );
+  if (dateLine) return refused("bad-date", dateLine);
   return { ok: true, ast: checked.ast };
 }

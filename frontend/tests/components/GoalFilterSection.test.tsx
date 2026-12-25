@@ -214,4 +214,31 @@ describe("GoalFilterSection", () => {
     save();
     await waitFor(() => expect(mockSet).toHaveBeenCalledWith("p1", stored));
   });
+
+  it("refuses a bad date condition, then saves once it is removed", async () => {
+    const badDate = { op: "eq", field: "storyDate", value: "soon" };
+    render(
+      <GoalFilterSection
+        projectId="p1"
+        fields={[
+          ...FIELDS,
+          { key: "storyDate", label: "Event Date", type: "date" },
+        ]}
+        storedFilter={{ op: "and", children: [STATUS_EQ, badDate] }}
+      />,
+    );
+    save();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Can't save. Event Date: Not understood.",
+    );
+    expect(mockSet).not.toHaveBeenCalled();
+    expect(
+      screen.getAllByRole("group", { name: "Filter condition" }),
+    ).toHaveLength(2);
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Chip actions" })[1]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+    save();
+    await waitFor(() => expect(mockSet).toHaveBeenCalledWith("p1", STATUS_EQ));
+  });
 });

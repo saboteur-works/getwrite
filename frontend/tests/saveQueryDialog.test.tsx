@@ -9,6 +9,10 @@ import {
 } from "@testing-library/react";
 import { Provider } from "react-redux";
 import SaveQueryDialog from "../components/QueryBuilder/SaveQueryDialog";
+import QueryBuilder, {
+  type QueryGroup,
+} from "../components/QueryBuilder/QueryBuilder";
+import type { FilterChipField } from "../components/QueryBuilder/FilterChip";
 import { makeStore } from "../src/store/store";
 import { setProject, setSelectedProjectId } from "../src/store/projectsSlice";
 import type { QueryAST } from "../src/lib/models/query-ast";
@@ -221,6 +225,128 @@ describe("SaveQueryDialog — rename / overwrite", () => {
 
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
     expect(capturedId).toBe(EXISTING_QUERY.id);
+  });
+});
+
+describe("SaveQueryDialog — bad date conditions (SR-16)", () => {
+  function renderWith(definition: QueryAST) {
+    return render(
+      <Provider store={makeTestStore()}>
+        <SaveQueryDialog
+          isOpen
+          definition={definition}
+          projectId="proj-1"
+          onClose={vi.fn()}
+          existingQuery={{ ...EXISTING_QUERY, definition }}
+        />
+      </Provider>,
+    );
+  }
+
+  it.each([
+    ["", "Enter a date."],
+    ["soon", "Not understood."],
+  ])("refuses the value %j and says why", (value, message) => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    renderWith({ op: "eq", field: "storyDate", value });
+
+    expect(screen.getByRole("alert").textContent).toContain(message);
+    const save = screen.getByRole("button", { name: "Save" });
+    expect(save).toHaveProperty("disabled", true);
+    fireEvent.submit(save.closest("form")!);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it.each<QueryAST>([
+    { op: "eq", field: "storyDate", value: "1894" },
+    { op: "eq", field: "createdAt", value: "" },
+    { op: "gte", field: "storyDate", value: { amount: 7, unit: "days" } },
+  ])("allows %j", (definition) => {
+    renderWith(definition);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: "Save" })).toHaveProperty(
+      "disabled",
+      false,
+    );
+  });
+});
+
+describe("QueryBuilder save — bad date conditions (SR-16)", () => {
+  const FIELDS: FilterChipField[] = [
+    { key: "storyDate", label: "Story date", type: "date" },
+  ];
+
+  function groupsWith(value: string): QueryGroup[] {
+    return [
+      {
+        id: "g1",
+        combinator: "and",
+        chips: [{ id: "c1", field: FIELDS[0], operator: "is-on", value }],
+      },
+    ];
+  }
+
+  function save(): void {
+    fireEvent.click(screen.getByRole("button", { name: "Save query" }));
+  }
+
+  it("says why, keeps the condition, and saves once corrected", () => {
+    const onSaveRequest = vi.fn();
+    const view = (value: string) => (
+      <QueryBuilder
+        groups={groupsWith(value)}
+        globalCombinator="and"
+        availableFields={FIELDS}
+        onSaveRequest={onSaveRequest}
+      />
+    );
+    const { rerender } = render(view(""));
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    save();
+    expect(onSaveRequest).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Can't save. Story date: Enter a date.",
+    );
+    expect(
+      screen.getByRole("group", { name: "Filter condition" }),
+    ).toBeTruthy();
+
+    rerender(view("1894"));
+    expect(screen.queryByRole("alert")).toBeNull();
+    save();
+    expect(onSaveRequest).toHaveBeenCalledOnce();
+  });
+
+  it("checks the raw AST of an advanced query", () => {
+    const onSaveRequest = vi.fn();
+    render(
+      <QueryBuilder
+        groups={[]}
+        globalCombinator="and"
+        availableFields={FIELDS}
+        isAdvanced
+        rawAst={{ op: "lte", field: "storyDate", value: "soon" }}
+        onSaveRequest={onSaveRequest}
+      />,
+    );
+    save();
+    expect(onSaveRequest).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toContain("Not understood.");
+  });
+
+  it("allows saving once the bad condition is removed", () => {
+    const onSaveRequest = vi.fn();
+    render(
+      <QueryBuilder
+        groups={[]}
+        globalCombinator="and"
+        availableFields={FIELDS}
+        onSaveRequest={onSaveRequest}
+      />,
+    );
+    save();
+    expect(onSaveRequest).toHaveBeenCalledOnce();
   });
 });
 

@@ -20,6 +20,12 @@ import {
 } from "../../src/store/querySlice";
 import type { QueryAST } from "../../src/lib/models/query-ast";
 import { generateUUID } from "../../src/lib/models/uuid";
+import { selectActiveProjectMetadataSchema } from "../../src/store/projectsSlice";
+import {
+  dateFieldsOf,
+  describeDateConditionProblems,
+  findDateConditionProblems,
+} from "../../src/lib/date-condition-validity";
 
 export interface SaveQueryDialogProps {
   isOpen: boolean;
@@ -42,6 +48,14 @@ export default function SaveQueryDialog({
   const dispatch = useAppDispatch();
   const savingQueryId = useAppSelector(selectSavingQueryId);
   const errorMessage = useAppSelector(selectQueryErrorMessage);
+  const schema = useAppSelector(selectActiveProjectMetadataSchema);
+  // A query with a bad date condition is not saved (flexible dates, SR-16).
+  const dateRefusal = describeDateConditionProblems(
+    findDateConditionProblems(
+      definition,
+      dateFieldsOf(schema.groups.flatMap((group) => group.fields)),
+    ),
+  );
 
   const pendingIdRef = React.useRef<string | null>(null);
   const [name, setName] = React.useState(existingQuery?.name ?? "");
@@ -77,6 +91,7 @@ export default function SaveQueryDialog({
 
   function handleSubmit(e: React.FormEvent): void {
     e.preventDefault();
+    if (dateRefusal) return;
     const trimmed = name.trim();
     if (!trimmed) {
       setLocalError("Name is required.");
@@ -97,7 +112,8 @@ export default function SaveQueryDialog({
 
   // Guard on pendingIdRef prevents a stale Redux error from a prior save attempt
   // surfacing when the dialog is freshly opened (before any dispatch).
-  const displayError = localError || (pendingIdRef.current ? errorMessage : "");
+  const displayError =
+    dateRefusal || localError || (pendingIdRef.current ? errorMessage : "");
 
   return (
     <Dialog
@@ -172,7 +188,7 @@ export default function SaveQueryDialog({
             <Button
               type="submit"
               variant="default"
-              disabled={isSaving || !name.trim()}
+              disabled={isSaving || !name.trim() || Boolean(dateRefusal)}
             >
               {isSaving ? "Saving…" : "Save"}
             </Button>

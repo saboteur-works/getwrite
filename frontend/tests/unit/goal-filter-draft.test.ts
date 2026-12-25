@@ -250,6 +250,62 @@ describe("prepareGoalFilterSave", () => {
   });
 });
 
+describe("prepareGoalFilterSave: date conditions (SR-16)", () => {
+  const DATE_FIELDS: FilterChipField[] = [
+    { key: "storyDate", label: "Event Date", type: "date" },
+    { key: "createdAt", label: "Created At", type: "date" },
+  ];
+
+  function prepare(ast: unknown) {
+    const draft = expectOk(buildGoalFilterDraft(ast, DATE_FIELDS));
+    return prepareGoalFilterSave(draft.groups, draft.globalCombinator);
+  }
+
+  it.each([
+    ["", "Can't save. Event Date: Enter a date."],
+    ["soon", "Can't save. Event Date: Not understood."],
+  ])("refuses the stored value %j and keeps the condition", (value, line) => {
+    const ast = { op: "eq", field: "storyDate", value };
+    const draft = expectOk(buildGoalFilterDraft(ast, DATE_FIELDS));
+    expect(draft.groups[0].chips[0].value).toBe(value);
+    expect(prepare(ast)).toEqual({
+      ok: false,
+      reason: "bad-date",
+      message: line,
+    });
+  });
+
+  it.each([
+    { op: "eq", field: "storyDate", value: "1894" },
+    { op: "eq", field: "createdAt", value: "" },
+  ])("saves %j", (ast) => {
+    expect(prepare(ast)).toEqual({ ok: true, ast });
+  });
+
+  it("asks for both ends of an unfilled is-between", () => {
+    const result = prepareGoalFilterSave(
+      [
+        {
+          id: "g",
+          combinator: "and",
+          chips: [
+            {
+              id: "c",
+              field: DATE_FIELDS[0],
+              operator: "is-between",
+              value: null,
+            },
+          ],
+        },
+      ],
+      "and",
+    );
+    expect(result.ok === false && result.message).toBe(
+      "Can't save. Event Date: Enter a date.",
+    );
+  });
+});
+
 describe("goal-filter-draft source", () => {
   it("imports the shared bounds constant and defines no bounds of its own", () => {
     const source = readFileSync(
