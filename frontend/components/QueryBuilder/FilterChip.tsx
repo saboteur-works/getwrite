@@ -20,7 +20,12 @@ import FieldPicker, {
   type FieldPickerField,
   type FieldPickerSource,
 } from "./FieldPicker";
-import { SingleRefInput } from "./ValuePicker";
+import {
+  DateConditionBox,
+  DateConditionRange,
+  SingleRefInput,
+} from "./ValuePicker";
+import { getIntrinsicField } from "../../src/lib/models/query-intrinsics";
 import EditContextMenu from "../common/UI/ContextMenu/EditContextMenu";
 import "./filter-chip.css";
 
@@ -122,6 +127,14 @@ function isRangeValue(v: FilterChipValue): v is RangeValue {
   );
 }
 
+/**
+ * A date field whose values are typed in date boxes (flexible-dates SR-16).
+ * The timestamps `createdAt` and `updatedAt` keep their date pickers.
+ */
+function isSchemaDateField(field: FilterChipField): boolean {
+  return field.type === "date" && !getIntrinsicField(field.key);
+}
+
 // ─── Operator select ──────────────────────────────────────────────────────────
 
 function OperatorSelect({
@@ -220,6 +233,24 @@ function ValueInput({
           <option value="months">months</option>
         </select>
       </span>
+    );
+  }
+
+  if (isSchemaDateField(field)) {
+    return valueShape === "twoValues" ? (
+      <DateConditionRange
+        label={field.label}
+        targetKey={field.key}
+        value={value}
+        onChange={onChange}
+      />
+    ) : (
+      <DateConditionBox
+        label={field.label}
+        targetKey={field.key}
+        value={value}
+        onCommit={onChange}
+      />
     );
   }
 
@@ -527,7 +558,14 @@ export default function FilterChip({
     const nextOption = getOperatorOption(field.type, next);
     onOperatorChange(next);
     if (!onValueChange) return;
-    const nextValue = valueForOperatorChange(field.type, next, value);
+    // A date box would show a leftover range as text; it starts empty instead.
+    const isLeftoverRange =
+      isSchemaDateField(field) &&
+      isRangeValue(value) &&
+      nextOption?.valueShape === "single";
+    const nextValue = isLeftoverRange
+      ? ""
+      : valueForOperatorChange(field.type, next, value);
     if (
       nextOption?.noValue ||
       nextOption?.valueShape === "relativeDate" ||
@@ -611,7 +649,7 @@ export default function FilterChip({
 
       {/* Value slot — omitted for ref chips */}
       {!refId && field && effectiveOperator && (
-        <span className="filter-chip__slot filter-chip__slot--value">
+        <div className="filter-chip__slot filter-chip__slot--value">
           <ValueInput
             field={field}
             operatorValue={effectiveOperator}
@@ -620,7 +658,7 @@ export default function FilterChip({
             resolveResourceOptions={resolveResourceOptions}
             resolveFolderOptions={resolveFolderOptions}
           />
-        </span>
+        </div>
       )}
 
       {/* Overflow menu */}

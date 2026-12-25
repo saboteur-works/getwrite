@@ -7,6 +7,8 @@ import type {
   ResourceRef,
 } from "../../src/lib/models/types";
 import type { ResourceOption } from "../Sidebar/controls/ResourceRefInput";
+import { getIntrinsicField } from "../../src/lib/models/query-intrinsics";
+import DateBox from "../common/DateBox";
 import { getOperatorOption } from "./operator-utils";
 import RefHoverPreview from "./RefHoverPreview";
 import EditContextMenu from "../common/UI/ContextMenu/EditContextMenu";
@@ -38,6 +40,13 @@ export type { ResourceRef, ResourceOption };
 export interface ValuePickerProps {
   /** Field type — determines available inputs. */
   fieldType: MetadataFieldType;
+  /**
+   * The field's key. A date field takes a date box unless the key names a
+   * timestamp (`createdAt`, `updatedAt`), which keeps its date picker.
+   */
+  fieldKey?: string;
+  /** The field's label, which names its date box or boxes. */
+  fieldLabel?: string;
   /** Selected operator value (e.g. "is", "contains", "is-between"). */
   operator: string;
   value: ValuePickerValue;
@@ -81,6 +90,77 @@ function isResourceRefArray(v: ValuePickerValue): v is ResourceRef[] {
     Array.isArray(v) &&
     (v.length === 0 ||
       (typeof v[0] === "object" && v[0] !== null && "name" in v[0]))
+  );
+}
+
+// ─── Date boxes ───────────────────────────────────────────────────────────────
+
+/**
+ * The date box of one query value (flexible-dates SR-16). It commits on Enter
+ * or when focus leaves, and a box holding only spaces commits as empty.
+ */
+export function DateConditionBox({
+  label,
+  targetKey,
+  value,
+  onCommit,
+}: {
+  label: string;
+  /** Tells apart the values one mounted box can be asked to write. */
+  targetKey: string;
+  /** The queried value as it is; one that is not a string is shown as text. */
+  value: unknown;
+  onCommit: (value: string) => void;
+}): JSX.Element {
+  return (
+    <DateBox
+      label={label}
+      value={value}
+      targetKey={targetKey}
+      onCommit={(text) => onCommit(text.trim() === "" ? "" : text)}
+      place="query"
+      isLabelHidden
+      className="w-52 max-w-full whitespace-normal normal-case"
+    />
+  );
+}
+
+/** Both ends of an "is between" date condition. */
+export function DateConditionRange({
+  label,
+  targetKey,
+  value,
+  onChange,
+}: {
+  label: string;
+  targetKey: string;
+  value: unknown;
+  onChange: (value: ValuePickerRange) => void;
+}): JSX.Element {
+  const range: ValuePickerRange =
+    value !== null &&
+    typeof value === "object" &&
+    "from" in value &&
+    "to" in value
+      ? (value as ValuePickerRange)
+      : { from: "", to: "" };
+
+  return (
+    <div className="inline-flex max-w-full flex-wrap items-start gap-1">
+      <DateConditionBox
+        label={`${label} from`}
+        targetKey={`${targetKey}:from`}
+        value={range.from}
+        onCommit={(from) => onChange({ from, to: range.to })}
+      />
+      <span className="picker-range__sep">–</span>
+      <DateConditionBox
+        label={`${label} to`}
+        targetKey={`${targetKey}:to`}
+        value={range.to}
+        onCommit={(to) => onChange({ from: range.from, to })}
+      />
+    </div>
   );
 }
 
@@ -627,6 +707,8 @@ function MultiRefInput({
 
 export default function ValuePicker({
   fieldType,
+  fieldKey = "",
+  fieldLabel = "Date",
   operator,
   value,
   onChange,
@@ -641,8 +723,28 @@ export default function ValuePicker({
   const { valueShape } = opOption;
   let input: JSX.Element | null = null;
 
+  const isDateBox = fieldType === "date" && !getIntrinsicField(fieldKey);
+
   if (valueShape === "relativeDate") {
     input = <InTheLastInput value={value} onChange={onChange} />;
+  } else if (isDateBox && valueShape === "twoValues") {
+    input = (
+      <DateConditionRange
+        label={fieldLabel}
+        targetKey={fieldKey}
+        value={value}
+        onChange={onChange}
+      />
+    );
+  } else if (isDateBox) {
+    input = (
+      <DateConditionBox
+        label={fieldLabel}
+        targetKey={fieldKey}
+        value={value}
+        onCommit={onChange}
+      />
+    );
   } else if (valueShape === "twoValues") {
     if (fieldType === "number") {
       input = <NumberBetweenInput value={value} onChange={onChange} />;
@@ -703,7 +805,7 @@ export default function ValuePicker({
   if (!input) return null;
 
   return (
-    <span className="value-picker">
+    <div className="value-picker">
       {input}
       {error && (
         <span
@@ -715,6 +817,6 @@ export default function ValuePicker({
           !
         </span>
       )}
-    </span>
+    </div>
   );
 }

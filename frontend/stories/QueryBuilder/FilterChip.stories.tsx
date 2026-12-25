@@ -209,6 +209,57 @@ export const InTheLast: Story = {
   },
 };
 
+// ─── Date boxes (flexible-dates SR-16) ───────────────────────────────────────
+
+const EVENT_DATE: FilterChipField = {
+  key: "storyDate",
+  label: "Event date",
+  type: "date",
+};
+
+/** A date chip that keeps its value and shows what is stored. */
+function dateStory(operator: string, initial: FilterChipValue): Story {
+  return {
+    render: () => {
+      const [value, setValue] = useState<FilterChipValue>(initial);
+      return (
+        <div
+          style={{
+            padding: 8,
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "flex-start",
+            gap: 12,
+          }}
+        >
+          <FilterChip
+            field={EVENT_DATE}
+            operator={operator}
+            value={value}
+            onValueChange={setValue}
+            onDelete={() => undefined}
+          />
+          <pre
+            data-testid="stored-value"
+            style={{ fontFamily: "monospace", fontSize: 11, opacity: 0.6 }}
+          >
+            {JSON.stringify(value)}
+          </pre>
+          <button type="button">Elsewhere</button>
+        </div>
+      );
+    },
+  };
+}
+
+export const DateSingle: Story = dateStory("is-on", "");
+
+export const DateBetween: Story = dateStory("is-between", { from: "", to: "" });
+
+export const DateNotUnderstood: Story = dateStory("is-before", "12/03/1847");
+
+export const DateNotText: Story = dateStory("is-after", 1847);
+
 // ─── Error state ──────────────────────────────────────────────────────────────
 
 export const WithError: Story = {

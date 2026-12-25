@@ -5,6 +5,7 @@ import FilterChip, {
   type FilterChipField,
   type FilterChipValue,
 } from "../components/QueryBuilder/FilterChip";
+import ValuePicker from "../components/QueryBuilder/ValuePicker";
 import { groupsToAst } from "../components/QueryBuilder/ast-chip-bridge";
 import {
   OPERATORS_BY_TYPE,
@@ -672,6 +673,225 @@ describe("Tags field operators and condition form (Feature 86 D-19)", () => {
       id: "tag-alpha",
       name: "alpha",
     });
+  });
+});
+
+// ─── Date boxes (flexible-dates Task 17, SR-16) ──────────────────────────────
+
+const FIELD_EVENT: FilterChipField = {
+  key: "storyDate",
+  label: "Event date",
+  type: "date",
+};
+
+/** A date chip that holds its own value and records each commit. */
+function renderDateChip(
+  operator: string,
+  initial: FilterChipValue,
+  field: FilterChipField = FIELD_EVENT,
+): FilterChipValue[] {
+  const commits: FilterChipValue[] = [];
+  function Harness(): JSX.Element {
+    const [value, setValue] = React.useState<FilterChipValue>(initial);
+    return (
+      <FilterChip
+        field={field}
+        operator={operator}
+        value={value}
+        onValueChange={(next) => {
+          commits.push(next);
+          setValue(next);
+        }}
+      />
+    );
+  }
+  render(<Harness />);
+  return commits;
+}
+
+function dateBox(name: string): HTMLInputElement {
+  return screen.getByRole("textbox", { name }) as HTMLInputElement;
+}
+
+function typeInto(box: HTMLInputElement, text: string): void {
+  fireEvent.change(box, { target: { value: text } });
+}
+
+describe("FilterChip — date boxes (SR-16)", () => {
+  for (const operator of ["is-on", "is-before", "is-after"]) {
+    it(`${operator} is one text box named after the field`, () => {
+      renderDateChip(operator, "");
+      expect(dateBox("Event date").type).toBe("text");
+    });
+  }
+
+  it("commits on Enter, never on a keystroke, in the stored form", () => {
+    const commits = renderDateChip("is-on", "");
+    const box = dateBox("Event date");
+    typeInto(box, "12 March 1847");
+    expect(commits).toEqual([]);
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(commits).toEqual(["1847-03-12"]);
+    expect(box.value).toBe("12 March 1847");
+  });
+
+  it("commits when focus leaves", () => {
+    const commits = renderDateChip("is-before", "");
+    const box = dateBox("Event date");
+    typeInto(box, "the 1800s");
+    fireEvent.blur(box);
+    expect(commits).toEqual(["the 1800s"]);
+    expect(box.value).toBe("the 1800s");
+  });
+
+  it("says 'Enter a date.' for an empty box", () => {
+    renderDateChip("is-on", null);
+    expect(screen.getByText("Enter a date.")).toBeTruthy();
+  });
+
+  it("commits a box left holding only spaces as empty", () => {
+    const commits = renderDateChip("is-on", "1847");
+    const box = dateBox("Event date");
+    typeInto(box, "   ");
+    fireEvent.blur(box);
+    expect(commits).toEqual([""]);
+    expect(screen.getByText("Enter a date.")).toBeTruthy();
+  });
+
+  it("shows a bad stored value as text with its message and leaves it", () => {
+    const commits = renderDateChip("is-on", "12/03/1847");
+    const box = dateBox("Event date");
+    expect(box.value).toBe("12/03/1847");
+    expect(
+      screen.getByText(
+        "Not understood. Write the month as a word, for example 12 March 1847.",
+      ),
+    ).toBeTruthy();
+    fireEvent.blur(box);
+    expect(commits).toEqual([]);
+  });
+
+  it("shows a non-text stored value as text and leaves it", () => {
+    const commits = renderDateChip("is-after", 1847);
+    const box = dateBox("Event date");
+    expect(box.value).toBe("1847");
+    expect(screen.getByText("Not understood.")).toBeTruthy();
+    fireEvent.keyDown(box, { key: "Enter" });
+    fireEvent.blur(box);
+    expect(commits).toEqual([]);
+  });
+
+  it("names both 'is between' boxes and shows both stored values", () => {
+    renderDateChip("is-between", { from: "1847-03-12", to: "1850" });
+    expect(dateBox("Event date from").value).toBe("12 March 1847");
+    expect(dateBox("Event date to").value).toBe("1850");
+  });
+
+  it("commits each 'is between' end without altering the other", () => {
+    const commits = renderDateChip("is-between", { from: "", to: "bad" });
+    typeInto(dateBox("Event date from"), "1847");
+    fireEvent.blur(dateBox("Event date from"));
+    expect(commits).toEqual([{ from: "1847", to: "bad" }]);
+    typeInto(dateBox("Event date to"), "1850");
+    fireEvent.keyDown(dateBox("Event date to"), { key: "Enter" });
+    expect(commits[1]).toEqual({ from: "1847", to: "1850" });
+  });
+
+  it("gives each empty 'is between' end its own message", () => {
+    renderDateChip("is-between", null);
+    expect(screen.getAllByText("Enter a date.")).toHaveLength(2);
+  });
+
+  it("empties a range left over when the operator takes one date", () => {
+    const onValueChange = vi.fn();
+    render(
+      <FilterChip
+        field={FIELD_EVENT}
+        operator="is-between"
+        value={{ from: "1847", to: "1850" }}
+        onOperatorChange={vi.fn()}
+        onValueChange={onValueChange}
+      />,
+    );
+    fireEvent.change(screen.getByRole("combobox", { name: "Operator" }), {
+      target: { value: "is-on" },
+    });
+    expect(onValueChange).toHaveBeenCalledWith("");
+  });
+
+  for (const key of ["createdAt", "updatedAt"]) {
+    const field: FilterChipField = { key, label: "Stamp", type: "date" };
+
+    it(`${key} keeps its date picker`, () => {
+      const commits = renderDateChip("is-on", "2026-03-01", field);
+      const input = screen.getByLabelText("Date") as HTMLInputElement;
+      expect(input.type).toBe("date");
+      expect(screen.queryByRole("textbox")).toBeNull();
+      fireEvent.change(input, { target: { value: "2026-03-02" } });
+      expect(commits).toEqual(["2026-03-02"]);
+    });
+
+    it(`${key} keeps both 'is between' date pickers`, () => {
+      renderDateChip("is-between", { from: "", to: "" }, field);
+      for (const name of ["From date", "To date"]) {
+        expect((screen.getByLabelText(name) as HTMLInputElement).type).toBe(
+          "date",
+        );
+      }
+    });
+  }
+});
+
+describe("ValuePicker — date boxes (SR-16)", () => {
+  it("uses a date box for a schema date field, committing on blur", () => {
+    const onChange = vi.fn();
+    render(
+      <ValuePicker
+        fieldType="date"
+        fieldKey="storyDate"
+        fieldLabel="Event date"
+        operator="is-on"
+        value=""
+        onChange={onChange}
+      />,
+    );
+    const box = dateBox("Event date");
+    typeInto(box, "480 BCE");
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.blur(box);
+    expect(onChange).toHaveBeenCalledOnce();
+    expect(screen.getByRole("textbox")).toBeTruthy();
+  });
+
+  it("names both 'is between' boxes", () => {
+    render(
+      <ValuePicker
+        fieldType="date"
+        fieldKey="storyDate"
+        fieldLabel="Event date"
+        operator="is-between"
+        value={{ from: "1847", to: "" }}
+        onChange={vi.fn()}
+      />,
+    );
+    expect(dateBox("Event date from").value).toBe("1847");
+    expect(dateBox("Event date to").value).toBe("");
+    expect(screen.getByText("Enter a date.")).toBeTruthy();
+  });
+
+  it("keeps the date picker for createdAt", () => {
+    render(
+      <ValuePicker
+        fieldType="date"
+        fieldKey="createdAt"
+        operator="is-on"
+        value="2026-03-01"
+        onChange={vi.fn()}
+      />,
+    );
+    expect((screen.getByLabelText("Date") as HTMLInputElement).type).toBe(
+      "date",
+    );
   });
 });
 
