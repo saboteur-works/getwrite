@@ -373,7 +373,7 @@ export const HELP_TABS: HelpTabDefinition[] = [
         title: "Timeline",
         items: [
           [
-            strong("Story Date"),
+            strong("Event Date"),
             " - this can be the start of a scene in a fiction project, the date of a real-world event in a non-fiction project, the start time of a recording for a podcast, or anything else you want it to be.",
           ],
           [
@@ -381,9 +381,16 @@ export const HELP_TABS: HelpTabDefinition[] = [
             " - a length time associated with the resource.",
           ],
           [
-            strong("Story End Date"),
-            " - calculated automatically from the Story Date plus the Duration, or set by hand to override it.",
+            strong("Event End Date"),
+            " - when left empty, worked out from the Event Date plus the Duration if the Event Date is a day or a day and time. Type your own date to set it instead.",
           ],
+        ],
+      },
+      { type: "heading", content: ["Typing dates"] },
+      {
+        type: "paragraph",
+        content: [
+          "Date fields, including your own, are text boxes. Type a decade (1880s), a year (1847), a month (March 1847), a day (12 March 1847 or 1847-03-12) or a day and time (12 March 1847 21:30). Add c. or about for an approximate date, and BCE or CE for the era; a year under 1000 needs one, except in the year-month-day form. A line under the box says how your text was read. Press Enter or leave the box to keep it, or Escape to undo. Text that is not understood, such as 03/04/1850, is kept as typed and left out of date order.",
         ],
       },
       { type: "heading", content: ["Turning built-in fields on and off"] },
@@ -431,7 +438,10 @@ export const HELP_TABS: HelpTabDefinition[] = [
         items: [
           [strong("Text"), " - a line of free text."],
           [strong("Number"), " - a numeric value."],
-          [strong("Date"), " - a calendar date, with an optional time."],
+          [
+            strong("Date"),
+            " - a decade, year, month, day or day with a time, approximate or not.",
+          ],
           [strong("Boolean"), " - a simple on / off toggle."],
           [strong("Select"), " - pick one value from a list you define."],
           [strong("Multi"), " - pick several values from a list you define."],
@@ -582,7 +592,7 @@ export const HELP_TABS: HelpTabDefinition[] = [
           ],
           [
             strong("Timeline View"),
-            " - when enabled for the project, plots every resource that has a Story Date, colour-coded by point of view.",
+            " - when enabled for the project, plots every resource whose Event Date is understood, colour-coded by point of view.",
           ],
           [
             strong("Organizer View"),
@@ -664,9 +674,9 @@ export const HELP_TABS: HelpTabDefinition[] = [
         content: [
           "Switch to ",
           strong("Timeline View"),
-          " to see a visual timeline of resources that have a ",
-          strong("Story Date"),
-          " set in the Metadata Panel. Resources are colour-coded by POV. Clicking a timeline item selects that resource. Timeline View is off by default — turn it on in Project Settings' Timeline tab. Enabling it also turns on the timeline date fields it reads.",
+          " to see a visual timeline of resources that have an ",
+          strong("Event Date"),
+          " set in the Metadata Panel. Dates that are approximate or broader than a day are drawn as dashed bars, and dates that are not understood are left out and counted. Resources are colour-coded by POV. Activating a timeline item selects that resource and opens a panel showing its date and where it is placed. Timeline View is off by default — turn it on in Project Settings' Timeline tab. Enabling it also turns on the timeline date fields it reads.",
         ],
       },
     ],

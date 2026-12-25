@@ -6,7 +6,7 @@ summary: Build queries over a project's metadata with filter chips and save them
 
 # Metadata Queries & Smart Folders
 
-Your documents carry structured information — point-of-view, status, story dates, word counts, custom fields, and more (see [Metadata](metadata.md)). **Metadata queries** let you ask questions of that information: _show me every scene from Mara's POV under 500 words._ Save a query and it becomes a **smart folder**, listed under Smart folders in the sidebar; click it to run the query and see what currently matches.
+Your documents carry structured information — point-of-view, status, event dates, word counts, custom fields, and more (see [Metadata](metadata.md)). **Metadata queries** let you ask questions of that information: _show me every scene from Mara's POV under 500 words._ Save a query and it becomes a **smart folder**, listed under Smart folders in the sidebar; click it to run the query and see what currently matches.
 
 ## Metadata queries vs. search
 
@@ -27,7 +27,7 @@ To add a condition, add a chip and choose:
 
 1. **A field** — what to filter on: the field button opens a list with a **Search fields…** box (see [Queryable fields](#queryable-fields) below).
 2. **An operator** — how to compare it; the choices adapt to the field (see [Operators](#operators-by-field-type)).
-3. **A value** — what to compare against. The control depends on the field and operator: a text box, a number box, a date box (two for **is between**; **in the last** takes an amount and a unit of days, weeks or months), a list of the field's allowed values, a multi-select list, or a search box that suggests resources. The Yes/No operators **is true** and **is false** have no value control.
+3. **A value** — what to compare against. The control depends on the field and operator: a text box, a number box, a date box (two for **is between**; **in the last** takes an amount and a unit of days, weeks or months; see [Dates in queries](#dates-in-queries)), a list of the field's allowed values, a multi-select list, or a search box that suggests resources. The Yes/No operators **is true** and **is false** have no value control.
 
 While you build a query, the list below the builder still showed every resource; the results appear when you save the query and open it as a smart folder.
 
@@ -43,7 +43,7 @@ Built this way, the query returned the two scenes with POV Mara and status Draft
 
 The field list holds your metadata fields and some built-in attributes.
 
-**Your metadata fields** — Synopsis, Notes, Status, Point of View, Story Date, Duration (minutes) and Story End Date, and any [custom fields](metadata.md) you've added. The built-in fields are listed even where they are switched off in the project.
+**Your metadata fields** — Synopsis, Notes, Status, Point of View, Event Date, Duration (minutes) and Event End Date (under their current names), and any [custom fields](metadata.md) you've added. The built-in fields are listed even where they are switched off in the project.
 
 **Built-in document attributes** — properties every resource has:
 
@@ -70,10 +70,26 @@ Different field types offer different operators. Every field's list also include
 | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | **Text** (e.g. Notes, Synopsis)                                 | is · is not · contains · does not contain · starts with · matches regex · is empty · has any value                          |
 | **Number** (e.g. Word Count)                                    | equals · does not equal · is less than · is at most · is greater than · is at least · is between · is empty · has any value |
-| **Date** (e.g. Story Date, Created At)                          | is on · is before · is after · is between · in the last · is empty · has any value                                          |
+| **Date** (e.g. Event Date, Created At)                          | is on · is before · is after · is between · in the last · is empty · has any value                                          |
 | **Yes/No**                                                      | is true · is false · is empty · has any value                                                                               |
 | **Single choice / single reference** (e.g. Status, POV)         | is · is not · is any of · is none of · is empty · has any value                                                             |
 | **Multiple choice / multiple references** (e.g. Tags, Statuses) | includes · does not include · includes all of · includes any of · includes none of · is empty · has any value               |
+
+## Dates in queries
+
+Not yet in a release. Checked in unit and component tests, not in a running app.
+
+For Event Date, Event End Date and custom Date fields, the value box is a text box that accepts the same text as the sidebar (see [Dates](metadata.md#dates)). Press **Enter** or leave the box to set the value. A condition whose box is empty or not understood can't be saved or applied: the message beside the box says "Enter a date." or why the text isn't understood. A saved query holding such a value reopens with it shown, and reports an error in place of results until you correct or remove the condition.
+
+A queried value covers its whole period, and a resource's date counts from where its own period starts. Approximate marks are ignored.
+
+- **is on** 1847 matches any date that starts in 1847, such as "March 1847".
+- **is before** 1847 matches dates that start before 1 January 1847.
+- **is after** 1847 matches dates that start after 1847 has ended.
+- **is between** includes both of its periods.
+- A date that isn't understood matches none of these comparisons. **is empty** and **has any value** still see it.
+
+**Created At** and **Updated At** keep their date pickers.
 
 ## Saving as a smart folder
 
@@ -92,7 +108,7 @@ A query whose logic goes beyond the two levels of grouping the chip builder supp
 A few questions you can answer with a saved smart folder:
 
 - **Find a specific set of scenes** — _POV is Mara_ AND _Word Count is less than 500_ returned the one Mara scene of 50 words and not the one of 600.
-- **Story-time slice** — _Story Date is between_ two in-story dates (two date boxes, **From date** and **To date**) returned the scenes dated inside the range and not one dated after it. Pairs with the [Timeline view](../views/timeline.md).
+- **Story-time slice** — _Event Date is between_ two in-story dates (two date boxes) returned the scenes dated inside the range and not one dated after it. Pairs with the [Timeline view](../views/timeline.md).
 - **Quality control** — _Status is empty_ to catch documents with no stored status, or _POV is empty_ to find resources with no point of view set.
 - **Staleness** — _Updated At is before_ a given date: with a date far in the future it returned every edited resource, with a date before the project existed none.
 - **Co-occurrence** — a custom multi-value field with _includes all of_ two values: see Warnings and limits for what it returned.
@@ -100,7 +116,7 @@ A few questions you can answer with a saved smart folder:
 ## Warnings and limits
 
 - **includes all of** returned the same scenes as **includes any of**: with one scene holding Alpha and Beta, one holding only Alpha and one holding only Beta, **includes all of Alpha, Beta** returned all three scenes, not just the one holding both. A later change (unreleased) makes **includes all of** return only the scene holding every listed value, and a saved folder that stored the old shape is read that way without being rewritten (it reopens as **includes all of**); re-checked on the web app (a standalone build of the unreleased branch, 2026-10-16): **includes all of Alpha, Beta** returned only the scene holding both, **includes any of** returned all three, and the saved folder reopened as **includes all of**.
-- The date operators **is on** and **in the last** returned no resources in the cases tried: **Created At in the last** 1 day, 7 days, 1 week and 1 month, and **Updated At in the last** 1 day, for resources created or edited minutes earlier, and **Created At is on** the creation date. **is before** and **is after** returned the expected resources. A later change (unreleased) works **in the last** out when the folder is opened, as a rolling span (a day is 24 hours, a week 7 days, a month a calendar month), and makes **is on** on Created At and Updated At match by calendar day in the time zone of the machine running the query (a hosted server, or a device in another zone, uses the server's day; custom date fields are unchanged); a saved **in the last** reopens as **in the last**, and choosing **in the last** saves the 7 days it displays. re-checked on the web app (a standalone build of the unreleased branch, 2026-10-16): **Created At in the last** 1 day, 7 days, 1 week and 1 month and **Updated At in the last** 1 day returned the resources created or edited minutes earlier, **Created At is on** today returned all of them, a saved 7-days folder reopened as **in the last** 7 days, and an untouched **in the last** chip saved 7 days. Not re-checked: the time-zone limit (server and browser were on one machine).
+- The date operators **is on** and **in the last** returned no resources in the cases tried: **Created At in the last** 1 day, 7 days, 1 week and 1 month, and **Updated At in the last** 1 day, for resources created or edited minutes earlier, and **Created At is on** the creation date. **is before** and **is after** returned the expected resources. A later change (unreleased) works **in the last** out when the folder is opened, as a rolling span (a day is 24 hours, a week 7 days, a month a calendar month), and makes **is on** on Created At and Updated At match by calendar day in the time zone of the machine running the query (a hosted server, or a device in another zone, uses the server's day; other date fields follow [Dates in queries](#dates-in-queries)); a saved **in the last** reopens as **in the last**, and choosing **in the last** saves the 7 days it displays. re-checked on the web app (a standalone build of the unreleased branch, 2026-10-16): **Created At in the last** 1 day, 7 days, 1 week and 1 month and **Updated At in the last** 1 day returned the resources created or edited minutes earlier, **Created At is on** today returned all of them, a saved 7-days folder reopened as **in the last** 7 days, and an untouched **in the last** chip saved 7 days. Not re-checked: the time-zone limit (server and browser were on one machine).
 - A later change (unreleased) also makes **is before**, **is after** and **is between** on Created At and Updated At compare by calendar day in that same zone: **is after** a date leaves out that date, **is before** a date includes 23:59 the day before, and **is between** includes both end dates. A saved folder using these operators on those two fields can return different resources at day boundaries than it did. Re-checked on the web app (same build) with resources created today: **Created At is after** today returned nothing, **is before** today returned nothing, **is before** tomorrow returned all. Not re-checked in the app: **is between**, and resources just either side of local midnight (unit tests only).
 - **starts with** was saved as a pattern that was not anchored to the start (the stored query uses the regex operator). A later change (unreleased) makes it match only the beginning of the text, ignoring case, with the typed text taken literally rather than as a pattern; it reopens as **starts with**. A folder saved before the change keeps its old pattern and is not rewritten, and **matches regex** is unchanged. Re-checked on the web app (same build): over "Alpha one", "the alpha" and "ALPHA.x", **starts with** alpha returned the first and last, and **starts with** alpha. returned only the last (the dot taken literally); it was saved as a regex match for ^alpha marked case-insensitive and reopened as **starts with**.
 - A smart folder's list is not refreshed when a resource changes; click the folder again (see above).

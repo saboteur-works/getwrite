@@ -42,7 +42,7 @@ A subtype cannot be renamed in the app. If you remove a label and add another sp
 
 Add these fields in the **Metadata Fields** manager (see [Metadata](../story/metadata.md#what-you-can-set-on-a-resource)). For each one, tick only **Variant** in **Applies to subtypes**. Leave the folder setting `appliesToFolders` unset, so that the field is offered on Variants and on no folder.
 
-- Three fields of type **Text**: the teller, the date and the place of the telling. Name them as you like, for example Teller, Date and Place. Use **Text** for the date, not **Date**, so that you can type "c. 1850".
+- Three fields of type **Text**: the teller, the date and the place of the telling. Name them as you like, for example Teller, Date and Place. Use **Text** for the date, not **Date**: the Narratives tab shows Text, Select and Multi fields only, so a Date field would not appear there.
 - Two fields of type **Multi**: one for motifs and one for tale types. For example, name them Motifs and Tale types.
 
 The tab does not know which field is which. It shows every Text, Select or Multi field that applies to Variant, in the order of the Metadata Fields manager, under the label you gave it. A field you rename shows under its new name, and a field you add later shows too. Nothing is inherited from the narrative folder.
