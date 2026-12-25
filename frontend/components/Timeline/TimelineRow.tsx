@@ -4,7 +4,7 @@ import type { TimeAxisBounds, TimeAxisTick } from "./time-axis";
 import { dateToPercent, formatGapLabel, getDrawnEnd } from "./utils";
 import TimelineChip from "./TimelineChip";
 
-export type ChipVariant = "bar" | "pill" | "pin";
+export type ChipVariant = "bar" | "pill" | "pin" | "vague";
 
 export interface TimelineRowProps {
   group?: TimelineGroup;
@@ -22,6 +22,8 @@ const CHIP_HEIGHT = 28;
 const LANE_SLOT = 40; // 28px chip + 6px top + 6px bottom
 const ROW_PADDING = 16; // 2 × 8px
 const LANE_TOP = ROW_PADDING / 2; // vertical offset for lane 0
+/** `--timeline-item-vague-min-width` in pixels. */
+const VAGUE_MIN_WIDTH_PX = 24;
 
 interface ChipLayout {
   item: PlacedTimelineItem;
@@ -42,8 +44,12 @@ function computeLayouts(
   items: PlacedTimelineItem[],
   axisBounds: TimeAxisBounds,
   trackWidthPx: number,
+  labelWidth: number,
 ): ChipLayout[] {
   const span = axisBounds.end - axisBounds.start;
+  // The label column takes its width out of the track, at its narrowest.
+  const vagueMinSpan =
+    (VAGUE_MIN_WIDTH_PX / (trackWidthPx - labelWidth)) * span;
 
   // Lane assignment is based on each chip's real start/end positions, not
   // its rendered pixel position. A pixel-space test would make the lane
@@ -53,7 +59,9 @@ function computeLayouts(
   // reused once its last occupant's end is at or before the new chip's
   // start — true touching is not overlap. Chips that start together never
   // share a lane, so that points in equal positions do not hide each other
-  // and read top to bottom in the order given.
+  // and read top to bottom in the order given. The one pixel-space exception
+  // is a dashed bar, which holds its lane for its minimum width so that it
+  // does not hide the chip after it.
   const lanes: Lane[] = [];
 
   return items.map((item) => {
@@ -62,14 +70,22 @@ function computeLayouts(
     const rawWidthPct = ((end - start) / span) * 100;
     const physicalPx = (rawWidthPct / 100) * trackWidthPx;
 
-    const variant: ChipVariant =
-      end === start ? "pin" : physicalPx < 48 ? "pill" : "bar";
+    // A vague date is never a pin or a pill, whatever its length (SR-18).
+    const { isVague } = item.extent;
+    const variant: ChipVariant = isVague
+      ? "vague"
+      : end === start
+        ? "pin"
+        : physicalPx < 48
+          ? "pill"
+          : "bar";
 
     let lane = lanes.findIndex(
       (last) => last.end <= start && last.start !== start,
     );
     if (lane === -1) lane = lanes.length;
-    lanes[lane] = { start, end };
+    const laneEnd = isVague ? Math.max(end, start + vagueMinSpan) : end;
+    lanes[lane] = { start, end: laneEnd };
 
     return {
       item,
@@ -148,8 +164,8 @@ export default function TimelineRow({
   onChipHover,
 }: TimelineRowProps): JSX.Element {
   const layouts = React.useMemo(
-    () => computeLayouts(items, axisBounds, trackWidthPx),
-    [items, axisBounds, trackWidthPx],
+    () => computeLayouts(items, axisBounds, trackWidthPx, labelWidth),
+    [items, axisBounds, trackWidthPx, labelWidth],
   );
 
   const numLanes =

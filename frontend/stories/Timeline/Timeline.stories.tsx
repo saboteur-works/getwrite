@@ -117,6 +117,53 @@ export const WithDuration: Story = {
   ),
 };
 
+/** Dashed bars beside a solid bar, a pin and an Outline item. */
+export const VagueDates: Story = {
+  render: () => (
+    <div className="p-4 bg-gw-chrome">
+      <Timeline
+        items={[
+          scene("1", "A Year", "c. 1847", { onClick }),
+          scene("2", "A Month", "March 1849", { onClick }),
+          scene("3", "A Night", "c. 1850-06-01", {
+            durationMinutes: 0,
+            onClick,
+          }),
+          scene("4", "A Decade", "1850s", { onClick }),
+          scene("5", "Exact Span", "1852-01-01", {
+            endDate: "1854-01-01",
+            onClick,
+          }),
+          scene("6", "Exact Day", "1855-01-01", { onClick }),
+          scene("7", "Drafted", "1856-01-01", {
+            endDate: "1858-01-01",
+            status: "Outline",
+            onClick,
+          }),
+        ]}
+        povNames={["Mira"]}
+      />
+    </div>
+  ),
+};
+
+/** A one-day Duration on an axis of ten days, with a later day to span it. */
+export const OneDayDuration: Story = {
+  render: () => (
+    <div className="p-4 bg-gw-chrome">
+      <Timeline
+        items={[
+          scene("1", "One Day", "1847-03-01", {
+            durationMinutes: 1440,
+            onClick,
+          }),
+          scene("2", "Ten Days Later", "1847-03-11", { onClick }),
+        ]}
+      />
+    </div>
+  ),
+};
+
 export const AcrossTheEra: Story = {
   render: () => (
     <div className="p-4 bg-gw-chrome">

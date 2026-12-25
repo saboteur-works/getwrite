@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi } from "vitest";
 import { Timeline } from "../../components/Timeline";
+import { placeTimelineItems } from "../../components/Timeline/utils";
 import type { TimelineItem, TimelineGroup } from "../../components/Timeline";
 
 const makeItem = (
@@ -15,6 +16,8 @@ const makeItem = (
 // Chips are queried by `role="button"`. They used to be `<button
 // role="listitem">`, an unallowed role that replaced the button semantics; the
 // button now sits inside a `role="listitem"` box and carries the name.
+
+const VAGUE_LEGEND = "Approximate or broad date";
 
 describe("Timeline", () => {
   it("renders a chip for each item", () => {
@@ -130,10 +133,10 @@ describe("Timeline", () => {
       />,
     );
     const chips = screen.getAllByRole("button", {
-      name: /^(First|Second|Third)$/,
+      name: /^(First|Second|Third)\b/,
     });
     expect(chips.map((c: HTMLElement) => c.getAttribute("aria-label"))).toEqual(
-      ["First", "Second", "Third"],
+      ["First", "Second", "Third, c. 4 March 1847"],
     );
     const tops = chips.map((c: HTMLElement) =>
       parseFloat(c.parentElement!.style.top),
@@ -318,5 +321,92 @@ describe("Timeline", () => {
     expect(screen.getByRole("button", { name: "ALL" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Mira" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Callum" })).toBeInTheDocument();
+  });
+
+  const chip = (name: string | RegExp): HTMLElement =>
+    screen.getByRole("button", { name });
+
+  it.each([
+    ["1880s", "1880s"],
+    ["1847", "1847"],
+    ["March 1847", "March 1847"],
+    ["c. 1847-03-04", "c. 4 March 1847"],
+    ["c. 1847-03-04T21:30", "c. 4 March 1847, 21:30"],
+  ])("draws %s as a dashed bar named with its date", (stored, display) => {
+    render(<Timeline items={[makeItem("1", "Scene", stored)]} />);
+    const bar = chip(`Scene, ${display}`);
+    expect(bar).toHaveClass("timeline-chip-vague");
+    expect(bar).toHaveTextContent(`Scene, ${display}`);
+  });
+
+  it("keeps an approximate day with a Duration of 0 a dashed bar, not a pin", () => {
+    render(
+      <Timeline
+        items={[
+          makeItem("1", "Scene", "c. 1847-03-04", { durationMinutes: 0 }),
+        ]}
+      />,
+    );
+    const bar = chip("Scene, c. 4 March 1847");
+    expect(bar).toHaveClass("timeline-chip-vague");
+    expect(bar.parentElement!.style.width).not.toContain("pin-width");
+    expect(bar.parentElement!.style.minWidth).toBe(
+      "var(--timeline-item-vague-min-width)",
+    );
+  });
+
+  it("dashes a bar whose end alone is vague", () => {
+    render(
+      <Timeline
+        items={[makeItem("1", "Scene", "1847-03-04", { endDate: "June 1847" })]}
+      />,
+    );
+    expect(chip("Scene, 4 March 1847")).toHaveClass("timeline-chip-vague");
+  });
+
+  it.each<[string, Partial<TimelineItem>]>([
+    ["pin", {}],
+    ["solid bar", { endDate: "1847-03-20" }],
+    ["Outline item", { endDate: "1847-03-20", status: "Outline" }],
+    ["item with an end that is not understood", { endDate: "someday" }],
+  ])("does not dash an exact %s", (_kind, overrides) => {
+    render(
+      <Timeline items={[makeItem("1", "Scene", "1847-03-04", overrides)]} />,
+    );
+    expect(chip("Scene")).not.toHaveClass("timeline-chip-vague");
+    expect(screen.queryByText(VAGUE_LEGEND)).not.toBeInTheDocument();
+  });
+
+  it("explains the dashed bar in the legend without any POV", () => {
+    render(<Timeline items={[makeItem("1", "Scene", "1847")]} />);
+    expect(screen.getByText(VAGUE_LEGEND)).toBeInTheDocument();
+    expect(screen.queryByText("POV")).not.toBeInTheDocument();
+    expect(screen.queryByText("Outline")).not.toBeInTheDocument();
+  });
+
+  it("gives a dashed bar's minimum width a lane of its own", () => {
+    render(
+      <Timeline
+        items={[
+          makeItem("1", "Around", "c. 1847-03-01", { durationMinutes: 0 }),
+          // Bars, not pins: a pin sits lower in its lane than a bar does.
+          makeItem("2", "Next", "1847-03-02", { endDate: "1847-03-02" }),
+          makeItem("3", "Far", "1900-01-01", { endDate: "1910-01-01" }),
+        ]}
+      />,
+    );
+    const top = (name: string | RegExp): number =>
+      parseFloat(chip(name).parentElement!.style.top);
+    expect(top("Next")).toBeGreaterThan(top(/^Around/));
+    expect(top("Far")).toBe(top(/^Around/));
+  });
+
+  it("ends a one-day Duration on the next day, one day long", () => {
+    const [placed] = placeTimelineItems([
+      makeItem("1", "Scene", "1847-03-04", { durationMinutes: 1440 }),
+    ]).placed;
+    expect(placed.extent.endDate).toMatchObject({ month: 3, day: 5 });
+    expect(placed.extent.end - placed.extent.start).toBe(1440);
+    expect(placed.extent.isVague).toBe(false);
   });
 });

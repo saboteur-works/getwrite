@@ -210,6 +210,9 @@ export default function Timeline({
     povNamesResolved.length > 0 &&
     (povNamesResolved.length > 1 || hasUnassigned);
 
+  // The dashed bar is explained whenever one is drawn, POV or not.
+  const hasVagueBar = filteredItems.some((i) => i.extent.isVague);
+
   // Tooltip: use item's POV color for the dot in the legend via CSS var
   const handleChipHover = React.useCallback(
     (item: TimelineItem | null, x: number, y: number) => {
@@ -363,7 +366,7 @@ export default function Timeline({
       )}
 
       {/* ── POV legend ── */}
-      {shouldShowLegend && (
+      {(shouldShowLegend || hasVagueBar) && (
         <div className="timeline-legend">
           <div
             style={{
@@ -372,39 +375,50 @@ export default function Timeline({
               flexShrink: 0,
             }}
           />
-          <span className="timeline-legend-header">POV</span>
-          {povNamesResolved.map((pov) => {
-            const color = items.find((i) => i.metadata?.pov === pov)?.color;
-            return (
-              <span key={pov} className="timeline-legend-entry">
-                <span
-                  style={{
-                    width: 7,
-                    height: 7,
-                    borderRadius: "50%",
-                    backgroundColor: color ?? "var(--timeline-item-bg)",
-                    flexShrink: 0,
-                  }}
-                />
-                {pov}
-              </span>
-            );
-          })}
+          {shouldShowLegend && (
+            <span className="timeline-legend-header">POV</span>
+          )}
+          {shouldShowLegend &&
+            povNamesResolved.map((pov) => {
+              const color = items.find((i) => i.metadata?.pov === pov)?.color;
+              return (
+                <span key={pov} className="timeline-legend-entry">
+                  <span
+                    style={{
+                      width: 7,
+                      height: 7,
+                      borderRadius: "50%",
+                      backgroundColor: color ?? "var(--timeline-item-bg)",
+                      flexShrink: 0,
+                    }}
+                  />
+                  {pov}
+                </span>
+              );
+            })}
           {/* Outline status swatch */}
-          <span className="timeline-legend-entry" style={{ marginLeft: 8 }}>
-            <span
-              style={{
-                width: 22,
-                height: 9,
-                borderRadius: 2,
-                flexShrink: 0,
-                background:
-                  "repeating-linear-gradient(45deg, var(--timeline-outline-stripe) 0px, var(--timeline-outline-stripe) 1.5px, transparent 1.5px, transparent 5px)",
-                border: "0.5px solid var(--timeline-axis-color)",
-              }}
-            />
-            Outline
-          </span>
+          {shouldShowLegend && (
+            <span className="timeline-legend-entry" style={{ marginLeft: 8 }}>
+              <span
+                style={{
+                  width: 22,
+                  height: 9,
+                  borderRadius: 2,
+                  flexShrink: 0,
+                  background:
+                    "repeating-linear-gradient(45deg, var(--timeline-outline-stripe) 0px, var(--timeline-outline-stripe) 1.5px, transparent 1.5px, transparent 5px)",
+                  border: "0.5px solid var(--timeline-axis-color)",
+                }}
+              />
+              Outline
+            </span>
+          )}
+          {hasVagueBar && (
+            <span className="timeline-legend-entry">
+              <span aria-hidden="true" className="timeline-vague-swatch" />
+              Approximate or broad date
+            </span>
+          )}
         </div>
       )}
 

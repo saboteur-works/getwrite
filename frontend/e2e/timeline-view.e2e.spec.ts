@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 
 test("timeline view interactive variant renders", async ({ page }) => {
   await page.goto("/iframe.html?id=workarea-timelineview--interactive");
@@ -152,4 +152,102 @@ test("timeline view counts the dates it leaves out", async ({ page }) => {
 
   await expect(page.getByText("2 dates not understood")).toBeVisible();
   await expect(page.getByRole("button", { name: "Placed" })).toBeAttached();
+});
+
+/** Border and background of a chip, and its outline's contrast to the track. */
+async function readChipStyle(
+  chip: Locator,
+): Promise<{ borderStyle: string; contrast: number; outline: number[] }> {
+  return chip.evaluate((button) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    const context = canvas.getContext("2d", { willReadFrequently: true })!;
+    const rgb = (color: string): number[] => {
+      context.clearRect(0, 0, 1, 1);
+      context.fillStyle = color;
+      context.fillRect(0, 0, 1, 1);
+      return Array.from(context.getImageData(0, 0, 1, 1).data.slice(0, 3));
+    };
+    const luminance = (channels: number[]): number => {
+      const [r, g, b] = channels.map((channel) => {
+        const c = channel / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const style = getComputedStyle(button);
+    const track = button.closest('[role="list"]')!;
+    const outline = rgb(style.borderTopColor);
+    const [high, low] = [
+      luminance(outline),
+      luminance(rgb(getComputedStyle(track).backgroundColor)),
+    ].sort((a, b) => b - a);
+    return {
+      borderStyle: style.borderTopStyle,
+      contrast: (high + 0.05) / (low + 0.05),
+      outline,
+    };
+  });
+}
+
+const VAGUE_STORY = "/iframe.html?id=timeline-timeline--vague-dates";
+
+for (const scheme of ["light", "dark"] as const) {
+  test(`timeline view dashed bars stand apart from solid, pin and Outline in ${scheme}`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto(`${VAGUE_STORY}&globals=colorMode:${scheme}`);
+
+    const night = page.getByRole("button", { name: "A Night, c. 1 June 1850" });
+    const style = await readChipStyle(night);
+    expect(style.borderStyle).toBe("dashed");
+    expect(style.contrast).toBeGreaterThanOrEqual(3);
+    const [red, green, blue] = style.outline;
+    expect(red > green * 1.5 && red > blue * 1.5).toBe(false);
+    expect((await night.boundingBox())!.width).toBeGreaterThanOrEqual(24);
+
+    for (const name of ["Exact Span", "Exact Day", "Drafted"]) {
+      const chip = page.getByRole("button", { name });
+      expect((await readChipStyle(chip)).borderStyle).not.toBe("dashed");
+    }
+    // Only the Outline item is hatched.
+    await expect(
+      page.getByRole("button", { name: "Drafted" }).locator("span"),
+    ).toHaveCount(1);
+    await expect(night.locator("span")).toHaveCount(0);
+  });
+}
+
+test("timeline view draws a one-day Duration one day long", async ({
+  page,
+}) => {
+  await page.goto("/iframe.html?id=timeline-timeline--one-day-duration");
+
+  const chip = page.getByRole("button", { name: "One Day" });
+  const chipBox = (await chip.boundingBox())!;
+  const track = page.getByRole("list", { name: "timeline items" });
+  const trackBox = (await track.boundingBox())!;
+  // Ten days between the two starts, and half a day of padding on each side.
+  expect(chipBox.width / trackBox.width).toBeCloseTo(1 / 11, 2);
+});
+
+test("timeline view dashed bars are visible at phone width", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto(VAGUE_STORY);
+
+  for (const name of [
+    "A Year, c. 1847",
+    "A Month, March 1849",
+    "A Night, c. 1 June 1850",
+    "A Decade, 1850s",
+  ]) {
+    const bar = page.getByRole("button", { name });
+    await bar.scrollIntoViewIfNeeded();
+    await expect(bar).toBeInViewport();
+    expect((await bar.boundingBox())!.width).toBeGreaterThanOrEqual(24);
+  }
 });

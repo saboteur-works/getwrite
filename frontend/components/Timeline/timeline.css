@@ -28,6 +28,8 @@
   --timeline-item-min-width: 120px;
   --timeline-item-pill-min-width: 44px;
   --timeline-item-pin-width: 2px;
+  /* Narrowest a dashed bar is drawn, so that its dashes still read. */
+  --timeline-item-vague-min-width: 24px;
 
   /* Outline chip hatch stripe color */
   --timeline-outline-stripe: rgba(0, 0, 0, 0.28);
@@ -217,6 +219,41 @@
   letter-spacing: 0.08em;
   user-select: none;
   white-space: nowrap;
+}
+
+/* ── Dashed bar: a date coarser than a day, or approximate ──
+ * Not scoped under .timeline-root, so a chip drawn on its own has it too. The
+ * outline and text read the host's text tokens, which follow the colour scheme;
+ * the fallbacks suit the light standalone defaults. Never red.
+ */
+.timeline-chip-vague {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  overflow: hidden;
+  white-space: nowrap;
+  text-align: left;
+  padding: 0 5px;
+  border: 1.5px dashed var(--color-gw-secondary, #616161);
+  border-radius: var(--timeline-item-radius);
+  background: color-mix(
+    in srgb,
+    var(--timeline-vague-tint, var(--timeline-item-bg)) 22%,
+    transparent
+  );
+  color: var(--color-gw-primary, #1a1a1a);
+  font-family: var(--timeline-font-family);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+}
+
+.timeline-root .timeline-vague-swatch {
+  width: 22px;
+  height: 9px;
+  box-sizing: border-box;
+  border: 1px dashed var(--color-gw-secondary, #616161);
+  border-radius: 2px;
+  flex-shrink: 0;
 }
 
 /* ── Chip interactive states ──

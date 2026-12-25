@@ -1,4 +1,6 @@
 import React from "react";
+import { parseFlexibleDate } from "../../src/lib/models/flexible-date";
+import { formatDisplayDate } from "../../src/lib/models/flexible-date-format";
 import type { TimelineItem } from "./types";
 import type { ChipVariant } from "./TimelineRow";
 
@@ -42,6 +44,12 @@ function ChipSlot({
       {children}
     </div>
   );
+}
+
+/** The item's name with its date as displayed, the text of a dashed bar. */
+function writeVagueLabel(item: TimelineItem): string {
+  const date = parseFlexibleDate(item.startDate);
+  return date ? `${item.label}, ${formatDisplayDate(date)}` : item.label;
 }
 
 export default function TimelineChip({
@@ -132,6 +140,45 @@ export default function TimelineChip({
       }}
     />
   ) : null;
+
+  // A date coarser than a day, or approximate (SR-18). The outline and fill
+  // come from the class, so no border, background or opacity is set inline:
+  // fading the button would take the outline below 3:1 contrast.
+  if (variant === "vague") {
+    const text = writeVagueLabel(item);
+    const tint = item.color ?? "var(--timeline-item-bg)";
+    return (
+      <ChipSlot
+        style={{
+          ...slotStyle,
+          minWidth: "var(--timeline-item-vague-min-width)",
+        }}
+      >
+        <button
+          type="button"
+          className="timeline-chip timeline-chip-vague"
+          aria-label={text}
+          onClick={() => item.onClick?.(item.id)}
+          onMouseEnter={onMouseEnter}
+          onMouseLeave={onMouseLeave}
+          style={
+            {
+              "--timeline-vague-tint": tint,
+              width: "100%",
+              height: "100%",
+              cursor: item.onClick ? "pointer" : "default",
+              ...(isFinal
+                ? { boxShadow: "inset 2px 0 0 rgba(212,64,64,0.75)" }
+                : {}),
+            } as React.CSSProperties
+          }
+        >
+          {text}
+          {outlineOverlay}
+        </button>
+      </ChipSlot>
+    );
+  }
 
   if (variant === "pill") {
     return (

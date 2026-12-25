@@ -161,7 +161,11 @@ describe("TimelineView — date positions (flexible dates)", () => {
       dated("Second", { storyDate: "c. 1847" }, 1),
     ];
     render(<TimelineView />);
-    expect(chipNames()).toEqual(["First", "Second", "Third"]);
+    expect(chipNames()).toEqual([
+      "First, 1847",
+      "Second, c. 1847",
+      "Third, 1847",
+    ]);
   });
 
   it("ignores storyTime", () => {
