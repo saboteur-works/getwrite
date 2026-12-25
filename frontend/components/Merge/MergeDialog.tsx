@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { ReactReduxContext } from "react-redux";
 import Button from "../common/UI/Button/Button";
 import Checkbox from "../common/UI/Checkbox/Checkbox";
 import Select from "../common/UI/Select/Select";
@@ -12,6 +13,9 @@ import {
   DialogTitle,
 } from "../common/UI/Dialog";
 import type { MergePreviewData } from "../../src/lib/api/merge";
+import { parseFlexibleDate } from "../../src/lib/models/flexible-date";
+import { formatDisplayDate } from "../../src/lib/models/flexible-date-format";
+import { selectActiveProjectMetadataSchema } from "../../src/store/projectsSlice";
 import { MERGE_DOCUMENT_CAP } from "../../src/lib/models/merge-limits";
 import {
   describeMergeAnnotationLimit,
@@ -84,6 +88,27 @@ function valueText(value: MetadataValue): string {
   if (typeof value === "number" || typeof value === "boolean")
     return String(value);
   return JSON.stringify(value);
+}
+
+/** A date field's value in display form, or as kept when it is not a date. */
+function dateValueText(value: MetadataValue): string {
+  const date = parseFlexibleDate(value);
+  return date ? formatDisplayDate(date) : valueText(value);
+}
+
+/**
+ * The keys of the open project's date fields. With no store, the default
+ * schema applies, as the selector does for a project with none.
+ */
+function useDateFieldKeys(): ReadonlySet<string> {
+  const store = React.useContext(ReactReduxContext)?.store;
+  const schema = selectActiveProjectMetadataSchema(store?.getState());
+  return new Set(
+    schema.groups
+      .flatMap((group) => group.fields)
+      .filter((field) => field.type === "date")
+      .map((field) => field.key),
+  );
 }
 
 /** A multiselect holds a list in every document that offers a value. */
@@ -252,9 +277,11 @@ function SingleValueField({
   names,
   value,
   onChange,
+  showValue,
 }: {
   offer: MetadataOffer;
   names: ReadonlyMap<string, string>;
+  showValue: (value: MetadataValue) => string;
   value: string;
   onChange: (documentId: string) => void;
 }): JSX.Element {
@@ -272,7 +299,7 @@ function SingleValueField({
         <option value="">Keep the base document&apos;s value</option>
         {offer.values.map((v) => (
           <option key={v.documentId} value={v.documentId}>
-            {`${names.get(v.documentId) ?? "A document"}: ${valueText(v.value)}`}
+            {`${names.get(v.documentId) ?? "A document"}: ${showValue(v.value)}`}
           </option>
         ))}
       </Select>
@@ -331,6 +358,7 @@ function MetadataSection({
   onUnited: (field: string, documentId: string) => void;
 }): JSX.Element | null {
   const headingId = React.useId();
+  const dateFields = useDateFieldKeys();
   if (preview.metadata.length === 0) return null;
   const names = new Map(preview.absorbed.map((d) => [d.documentId, d.name]));
   return (
@@ -356,6 +384,7 @@ function MetadataSection({
             key={offer.field}
             offer={offer}
             names={names}
+            showValue={dateFields.has(offer.field) ? dateValueText : valueText}
             value={choices.single[offer.field] ?? ""}
             onChange={(id) => onSingle(offer.field, id)}
           />
