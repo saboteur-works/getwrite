@@ -32,7 +32,6 @@ export const Default: Story = {
           scene("4", "Chapter 3", "2024-02-20", { onClick }),
           scene("5", "Epilogue", "2024-03-10", { onClick }),
         ]}
-        config={{ locale: "en-US" }}
       />
     </div>
   ),
@@ -60,7 +59,6 @@ export const WithGroups: Story = {
             scene("4", "Climax", "2024-03-01", { groupId: "act2", onClick }),
           ]}
           groups={groups}
-          config={{ locale: "en-US" }}
         />
       </div>
     );
@@ -69,17 +67,13 @@ export const WithGroups: Story = {
 
 export const DenseItems: Story = {
   render: () => {
-    const start = new Date("2024-06-01");
     const items: TimelineItem[] = Array.from({ length: 20 }, (_, i) => {
-      const d = new Date(start);
-      d.setDate(d.getDate() + i);
-      return scene(String(i), `Scene ${i + 1}`, d.toISOString().split("T")[0], {
-        onClick,
-      });
+      const day = String(i + 1).padStart(2, "0");
+      return scene(String(i), `Scene ${i + 1}`, `2024-06-${day}`, { onClick });
     });
     return (
       <div className="p-4 bg-gw-chrome">
-        <Timeline items={items} config={{ locale: "en-US" }} />
+        <Timeline items={items} />
       </div>
     );
   },
@@ -90,7 +84,6 @@ export const SingleItem: Story = {
     <div className="p-4 bg-gw-chrome">
       <Timeline
         items={[scene("1", "The One Scene", "2024-07-04", { onClick })]}
-        config={{ locale: "en-US" }}
       />
     </div>
   ),
@@ -114,12 +107,26 @@ export const WithDuration: Story = {
             onClick,
           }),
           scene("2", "Short Scene", "2024-01-20", {
-            endDate: "2024-01-21",
+            durationMinutes: 1440,
             onClick,
           }),
           scene("3", "Point Event", "2024-02-01", { onClick }),
         ]}
-        config={{ locale: "en-US" }}
+      />
+    </div>
+  ),
+};
+
+export const AcrossTheEra: Story = {
+  render: () => (
+    <div className="p-4 bg-gw-chrome">
+      <Timeline
+        items={[
+          scene("1", "Founding", "c. 200 BCE", { onClick }),
+          scene("2", "Ides", "15 March 44 BCE", { onClick }),
+          scene("3", "Eruption", "79 CE", { onClick }),
+          scene("4", "Undeciphered", "the 1800s", { onClick }),
+        ]}
       />
     </div>
   ),

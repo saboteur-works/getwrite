@@ -73,14 +73,136 @@ describe("Timeline", () => {
 
   it("renders axis tick labels", () => {
     const items: TimelineItem[] = [makeItem("1", "Scene", "2024-01-01")];
-    render(<Timeline items={items} config={{ locale: "en-US" }} />);
-    const axis = document.querySelector(
-      '[data-testid="timeline-axis"]',
-    ) as HTMLElement;
-    expect(axis).toBeTruthy();
-    // At least one tick label should be present
-    const labels = axis.querySelectorAll("span");
+    render(<Timeline items={items} />);
+    expect(screen.getAllByTestId("timeline-tick-label").length).toBeGreaterThan(
+      0,
+    );
+  });
+
+  const tickLabels = (): string[] =>
+    screen
+      .getAllByTestId("timeline-tick-label")
+      .map((el: HTMLElement) => el.textContent ?? "");
+
+  it("labels BCE data with the year and BCE", () => {
+    render(
+      <Timeline
+        items={[
+          makeItem("1", "Ides", "15 March 44 BCE"),
+          makeItem("2", "Earlier", "200 BCE"),
+        ]}
+      />,
+    );
+    const labels = tickLabels();
     expect(labels.length).toBeGreaterThan(0);
+    for (const label of labels) expect(label).toMatch(/\d+ BCE$/);
+  });
+
+  it("labels millennia data by year", () => {
+    render(
+      <Timeline
+        items={[makeItem("1", "Old", "3000 BCE"), makeItem("2", "New", "2000")]}
+      />,
+    );
+    const labels = tickLabels();
+    expect(labels.some((l) => l.endsWith("BCE"))).toBe(true);
+    for (const label of labels) {
+      expect(label).toMatch(/^\d+( BCE| CE)?$/);
+    }
+  });
+
+  it("draws no tick labels when nothing is placed", () => {
+    render(<Timeline items={[makeItem("1", "Kept", "someday")]} />);
+    expect(screen.queryByTestId("timeline-tick-label")).not.toBeInTheDocument();
+    expect(screen.getByText("1 date not understood")).toBeInTheDocument();
+    expect(screen.getByText(/no dated scenes/i)).toBeInTheDocument();
+  });
+
+  it("puts items in equal positions in the given order in the DOM, in lanes of their own", async () => {
+    const user = userEvent.setup();
+    render(
+      <Timeline
+        items={[
+          makeItem("z", "First", "1847-03-04"),
+          makeItem("a", "Second", "1847-03-04"),
+          makeItem("m", "Third", "c. 1847-03-04"),
+        ]}
+      />,
+    );
+    const chips = screen.getAllByRole("button", {
+      name: /^(First|Second|Third)$/,
+    });
+    expect(chips.map((c: HTMLElement) => c.getAttribute("aria-label"))).toEqual(
+      ["First", "Second", "Third"],
+    );
+    const tops = chips.map((c: HTMLElement) =>
+      parseFloat(c.parentElement!.style.top),
+    );
+    expect(tops[0]).toBeLessThan(tops[1]);
+    expect(tops[1]).toBeLessThan(tops[2]);
+    chips[0].focus();
+    await user.tab();
+    expect(chips[1]).toHaveFocus();
+  });
+
+  it("orders rows by the tree order of their first item", () => {
+    render(
+      <Timeline
+        items={[
+          makeItem("1", "Loose", "1847"),
+          makeItem("2", "Filed", "1847", { groupId: "g1" }),
+        ]}
+        groups={[{ id: "g1", label: "Act One" }]}
+      />,
+    );
+    expect(
+      screen
+        .getAllByRole("list")
+        .map((l: HTMLElement) => l.getAttribute("aria-label")),
+    ).toEqual(["timeline items", "Act One items"]);
+  });
+
+  it("keeps the left-out count under a POV filter", async () => {
+    const user = userEvent.setup();
+    render(
+      <Timeline
+        items={[
+          makeItem("1", "Seen", "1847", { metadata: { pov: "Mira" } }),
+          makeItem("2", "Kept", "the 1800s", { metadata: { pov: "Callum" } }),
+          makeItem("3", "Number", "", { startDate: 1847 }),
+        ]}
+        povNames={["Mira", "Callum"]}
+      />,
+    );
+    expect(screen.getByText("2 dates not understood")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Callum" }));
+    expect(screen.getByText("2 dates not understood")).toBeInTheDocument();
+    expect(screen.getByText("0 SCENES")).toBeInTheDocument();
+  });
+
+  const gapLabels = (first: string, second: string) => {
+    render(
+      <Timeline
+        items={[makeItem("1", "A", first), makeItem("2", "B", second)]}
+      />,
+    );
+    return screen.queryAllByTestId("timeline-gap-label");
+  };
+
+  it("labels a gap between exact days", () => {
+    expect(gapLabels("1847-03-01", "1847-04-01")).toHaveLength(1);
+  });
+
+  it("labels a gap between exact times", () => {
+    expect(gapLabels("1847-03-01T09:00", "1847-03-01T21:00")).toHaveLength(1);
+  });
+
+  it.each([
+    ["c. 1847-03-01", "1847-04-01"],
+    ["1847-03-01", "June 1847"],
+    ["1847", "1900"],
+  ])("labels no gap between %s and %s", (first, second) => {
+    expect(gapLabels(first, second)).toHaveLength(0);
   });
 
   it("renders zoom in and zoom out controls", () => {
@@ -162,11 +284,11 @@ describe("Timeline", () => {
   });
 
   it("back-to-back, non-overlapping scenes stay in a single lane", () => {
-    // Scene One ends exactly when Scene Two starts — touching, not
-    // overlapping — so both should pack into lane 0 and the row should stay
-    // at its single-lane minimum height.
+    // Scene One ends exactly when Scene Two starts (a stored end day includes
+    // the whole day) — touching, not overlapping — so both should pack into
+    // lane 0 and the row should stay at its single-lane minimum height.
     const items: TimelineItem[] = [
-      makeItem("1", "Scene One", "2024-01-01", { endDate: "2024-01-10" }),
+      makeItem("1", "Scene One", "2024-01-01", { endDate: "2024-01-09" }),
       makeItem("2", "Scene Two", "2024-01-10", { endDate: "2024-01-20" }),
     ];
     render(<Timeline items={items} />);

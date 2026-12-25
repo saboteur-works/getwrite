@@ -1,6 +1,11 @@
 import React from "react";
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import TimelineAxis from "../../components/Timeline/TimelineAxis";
+import {
+  buildTimeAxisTicks,
+  computeTimeAxisBounds,
+} from "../../components/Timeline/time-axis";
+import { parseFlexibleDate } from "../../src/lib/models/flexible-date";
 
 const meta = {
   title: "Timeline/TimelineAxis",
@@ -9,103 +14,59 @@ const meta = {
 
 export default meta;
 
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj;
 
-const d = (iso: string) => new Date(iso).getTime();
-
-const jan2024Start = d("2024-01-01");
-const jan2024End = d("2024-01-31");
-const year2024Start = d("2024-01-01");
-const year2024End = d("2024-12-31");
-const weekStart = d("2024-06-10");
-const weekEnd = d("2024-06-17");
-
-function evenly(start: number, end: number, count: number): number[] {
-  const step = (end - start) / (count - 1);
-  return Array.from({ length: count }, (_, i) => Math.round(start + i * step));
+/** An axis spanning two dates, labelled for a track this wide. */
+function Axis({
+  from,
+  to,
+  trackWidthPx = 900,
+}: {
+  from: string;
+  to: string;
+  trackWidthPx?: number;
+}): JSX.Element {
+  const axisBounds = computeTimeAxisBounds([
+    {
+      start: parseFlexibleDate(from)?.start ?? 0,
+      end: parseFlexibleDate(to)?.end ?? 0,
+    },
+  ]);
+  return (
+    <div className="p-4 bg-gw-chrome">
+      <TimelineAxis
+        ticks={buildTimeAxisTicks(axisBounds, trackWidthPx)}
+        axisBounds={axisBounds}
+        labelWidth={120}
+      />
+    </div>
+  );
 }
 
 export const Monthly: Story = {
-  render: () => (
-    <div className="p-4 bg-gw-chrome">
-      <TimelineAxis
-        ticks={evenly(jan2024Start, jan2024End, 8)}
-        axisBounds={{ start: jan2024Start, end: jan2024End }}
-        zoom={1}
-        labelWidth={120}
-        locale="en-US"
-      />
-    </div>
-  ),
+  render: () => <Axis from="2024-01-01" to="2024-01-31" />,
 };
 
 export const Yearly: Story = {
-  render: () => (
-    <div className="p-4 bg-gw-chrome">
-      <TimelineAxis
-        ticks={evenly(year2024Start, year2024End, 6)}
-        axisBounds={{ start: year2024Start, end: year2024End }}
-        zoom={1}
-        labelWidth={120}
-        locale="en-US"
-      />
-    </div>
-  ),
+  render: () => <Axis from="2024-01-01" to="2024-12-31" />,
 };
 
 export const Weekly: Story = {
-  render: () => (
-    <div className="p-4 bg-gw-chrome">
-      <TimelineAxis
-        ticks={evenly(weekStart, weekEnd, 7)}
-        axisBounds={{ start: weekStart, end: weekEnd }}
-        zoom={1}
-        labelWidth={120}
-        locale="en-US"
-      />
-    </div>
-  ),
+  render: () => <Axis from="2024-06-10" to="2024-06-17" />,
 };
 
-export const CustomDateFormat: Story = {
-  render: () => (
-    <div className="p-4 bg-gw-chrome">
-      <TimelineAxis
-        ticks={evenly(jan2024Start, jan2024End, 6)}
-        axisBounds={{ start: jan2024Start, end: jan2024End }}
-        zoom={1}
-        labelWidth={120}
-        locale="en-US"
-        dateFormat={{ month: "long", day: "2-digit", year: "numeric" }}
-      />
-    </div>
-  ),
+export const BceToCe: Story = {
+  render: () => <Axis from="200 BCE" to="150 CE" />,
+};
+
+export const Millennia: Story = {
+  render: () => <Axis from="3000 BCE" to="2000" />,
 };
 
 export const FewTicks: Story = {
-  render: () => (
-    <div className="p-4 bg-gw-chrome">
-      <TimelineAxis
-        ticks={evenly(year2024Start, year2024End, 3)}
-        axisBounds={{ start: year2024Start, end: year2024End }}
-        zoom={1}
-        labelWidth={120}
-        locale="en-US"
-      />
-    </div>
-  ),
+  render: () => <Axis from="2024" to="2025" trackWidthPx={300} />,
 };
 
 export const ManyTicks: Story = {
-  render: () => (
-    <div className="p-4 bg-gw-chrome">
-      <TimelineAxis
-        ticks={evenly(jan2024Start, jan2024End, 15)}
-        axisBounds={{ start: jan2024Start, end: jan2024End }}
-        zoom={1}
-        labelWidth={120}
-        locale="en-US"
-      />
-    </div>
-  ),
+  render: () => <Axis from="2024-01-01" to="2024-01-31" trackWidthPx={2400} />,
 };

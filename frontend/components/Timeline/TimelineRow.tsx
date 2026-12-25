@@ -1,17 +1,19 @@
 import React from "react";
-import type { TimelineItem, TimelineGroup } from "./types";
-import { parseDateString, dateToPercent, formatGapLabel } from "./utils";
+import type { TimelineItem, TimelineGroup, PlacedTimelineItem } from "./types";
+import type { TimeAxisBounds, TimeAxisTick } from "./time-axis";
+import { dateToPercent, formatGapLabel, getDrawnEnd } from "./utils";
 import TimelineChip from "./TimelineChip";
 
 export type ChipVariant = "bar" | "pill" | "pin";
 
 export interface TimelineRowProps {
   group?: TimelineGroup;
-  items: TimelineItem[];
-  axisBounds: { start: number; end: number };
+  /** In the order `placeTimelineItems` gives, which is drawing and Tab order. */
+  items: PlacedTimelineItem[];
+  axisBounds: TimeAxisBounds;
   trackWidthPx: number;
   rowIndex: number;
-  ticks: number[];
+  ticks: TimeAxisTick[];
   labelWidth: number;
   onChipHover: (item: TimelineItem | null, x: number, y: number) => void;
 }
@@ -22,7 +24,7 @@ const ROW_PADDING = 16; // 2 × 8px
 const LANE_TOP = ROW_PADDING / 2; // vertical offset for lane 0
 
 interface ChipLayout {
-  item: TimelineItem;
+  item: PlacedTimelineItem;
   leftPct: number;
   widthPct: number;
   variant: ChipVariant;
@@ -30,86 +32,80 @@ interface ChipLayout {
   topOffset: number;
 }
 
-function isPin(item: TimelineItem, physicalPx: number): boolean {
-  if (item.durationH === 0) return true;
-  if (item.durationH === undefined && !item.endDate) return physicalPx < 2;
-  return false;
+/** The last occupant of a lane. */
+interface Lane {
+  start: number;
+  end: number;
 }
 
 function computeLayouts(
-  items: TimelineItem[],
-  axisBounds: { start: number; end: number },
+  items: PlacedTimelineItem[],
+  axisBounds: TimeAxisBounds,
   trackWidthPx: number,
 ): ChipLayout[] {
-  const spanMs = axisBounds.end - axisBounds.start;
+  const span = axisBounds.end - axisBounds.start;
 
-  const raw = items.map((item) => {
-    const startMs = parseDateString(item.startDate);
-    const endMs = item.endDate ? parseDateString(item.endDate) : startMs;
-    const leftPct = dateToPercent(startMs, axisBounds.start, axisBounds.end);
-    const rawWidthPct = ((endMs - startMs) / spanMs) * 100;
-    const widthPct = Math.max(0.01, rawWidthPct);
-    return { item, startMs, endMs, leftPct, rawWidthPct, widthPct };
-  });
-
-  const sorted = raw
-    .slice()
-    .sort((a, b) => a.startMs - b.startMs || a.leftPct - b.leftPct);
-
-  // Lane assignment is based on each chip's real start/end timestamps, not
+  // Lane assignment is based on each chip's real start/end positions, not
   // its rendered pixel position. A pixel-space test would make the lane
   // count depend on zoom level and on minimum-width rendering (pins/pills),
   // pushing chronologically back-to-back (non-overlapping) scenes into
   // separate lanes just because they render close together. A lane is
   // reused once its last occupant's end is at or before the new chip's
-  // start — true touching is not overlap.
-  const laneEndsMs: number[] = [];
+  // start — true touching is not overlap. Chips that start together never
+  // share a lane, so that points in equal positions do not hide each other
+  // and read top to bottom in the order given.
+  const lanes: Lane[] = [];
 
-  return sorted.map(
-    ({ item, startMs, endMs, leftPct, rawWidthPct, widthPct }) => {
-      const physicalPx = (rawWidthPct / 100) * trackWidthPx;
+  return items.map((item) => {
+    const { start } = item.extent;
+    const end = getDrawnEnd(item.extent);
+    const rawWidthPct = ((end - start) / span) * 100;
+    const physicalPx = (rawWidthPct / 100) * trackWidthPx;
 
-      const variant: ChipVariant = isPin(item, physicalPx)
-        ? "pin"
-        : physicalPx < 48
-          ? "pill"
-          : "bar";
+    const variant: ChipVariant =
+      end === start ? "pin" : physicalPx < 48 ? "pill" : "bar";
 
-      let lane = laneEndsMs.findIndex((end) => end <= startMs);
-      if (lane === -1) lane = laneEndsMs.length;
-      laneEndsMs[lane] = Math.max(endMs, startMs);
+    let lane = lanes.findIndex(
+      (last) => last.end <= start && last.start !== start,
+    );
+    if (lane === -1) lane = lanes.length;
+    lanes[lane] = { start, end };
 
-      const topOffset = lane * LANE_SLOT;
-
-      return { item, leftPct, widthPct, variant, lane, topOffset };
-    },
-  );
+    return {
+      item,
+      leftPct: dateToPercent(start, axisBounds.start, axisBounds.end),
+      widthPct: Math.max(0.01, rawWidthPct),
+      variant,
+      lane,
+      topOffset: lane * LANE_SLOT,
+    };
+  });
 }
 
-/** Render gap labels in lane 0 for gaps wider than 5% of the axis span. */
+/**
+ * Render gap labels in lane 0 for gaps wider than 5% of the axis span. A gap
+ * is labelled only between two exact days or times (SR-19).
+ */
 function renderGapLabels(
-  items: TimelineItem[],
-  axisBounds: { start: number; end: number },
+  items: PlacedTimelineItem[],
+  axisBounds: TimeAxisBounds,
 ): React.ReactNode[] {
-  const spanMs = axisBounds.end - axisBounds.start;
-  const threshold = spanMs * 0.05;
-  const sorted = [...items].sort(
-    (a, b) => parseDateString(a.startDate) - parseDateString(b.startDate),
-  );
+  const threshold = (axisBounds.end - axisBounds.start) * 0.05;
 
-  return sorted.flatMap((item, i) => {
-    if (i === 0) return [];
-    const prevEnd = sorted[i - 1].endDate
-      ? parseDateString(sorted[i - 1].endDate!)
-      : parseDateString(sorted[i - 1].startDate);
-    const nextStart = parseDateString(item.startDate);
-    const gapMs = nextStart - prevEnd;
-    if (gapMs <= threshold) return [];
-    const midMs = prevEnd + gapMs / 2;
-    const leftPct = dateToPercent(midMs, axisBounds.start, axisBounds.end);
+  return items.slice(1).flatMap((item, i) => {
+    const previous = items[i];
+    if (previous.extent.isVague || item.extent.isVague) return [];
+    const previousEnd = getDrawnEnd(previous.extent);
+    const gap = item.extent.start - previousEnd;
+    if (gap <= threshold) return [];
+    const leftPct = dateToPercent(
+      previousEnd + gap / 2,
+      axisBounds.start,
+      axisBounds.end,
+    );
     return [
       <div
-        key={`gap-${i}`}
+        key={`gap-${item.id}`}
         style={{
           position: "absolute",
           left: `${leftPct}%`,
@@ -124,6 +120,7 @@ function renderGapLabels(
         }}
       >
         <span
+          data-testid="timeline-gap-label"
           style={{
             fontFamily: "var(--timeline-font-family)",
             fontSize: "8px",
@@ -133,7 +130,7 @@ function renderGapLabels(
             userSelect: "none",
           }}
         >
-          {formatGapLabel(gapMs)}
+          {formatGapLabel(gap)}
         </span>
       </div>,
     ];
@@ -251,11 +248,15 @@ export default function TimelineRow({
         )}
 
         {/* Gridlines */}
-        {ticks.map((tick) => {
-          const leftPct = dateToPercent(tick, axisBounds.start, axisBounds.end);
+        {ticks.map(({ position }) => {
+          const leftPct = dateToPercent(
+            position,
+            axisBounds.start,
+            axisBounds.end,
+          );
           return (
             <div
-              key={tick}
+              key={position}
               style={{
                 position: "absolute",
                 left: `${leftPct}%`,

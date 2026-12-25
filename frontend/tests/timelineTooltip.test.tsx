@@ -20,6 +20,19 @@ function renderTooltip(item: TimelineItem) {
   );
 }
 
+describe("TimelineTooltip — date row", () => {
+  it("shows the display form, with the year and era and no invented time", () => {
+    renderTooltip(makeItem({ startDate: "15 March 44 BCE" }));
+    expect(screen.getByText("15 March 44 BCE")).toBeInTheDocument();
+    expect(screen.queryByText(/00:00/)).not.toBeInTheDocument();
+  });
+
+  it("shows a stored ISO day in words", () => {
+    renderTooltip(makeItem({ startDate: "1847-03-12" }));
+    expect(screen.getByText("12 March 1847")).toBeInTheDocument();
+  });
+});
+
 describe("TimelineTooltip — notes row", () => {
   it("renders a NOTES row with the value when the item has notes metadata", () => {
     renderTooltip(

@@ -1,11 +1,13 @@
 import React from "react";
 import "./timeline.css";
-import type { TimelineProps, TimelineGroup, TimelineItem } from "./types";
-import {
-  computeAxisBounds,
-  buildAdaptiveTicks,
-  getAdaptiveTickStrategy,
-} from "./utils";
+import type {
+  TimelineProps,
+  TimelineGroup,
+  TimelineItem,
+  PlacedTimelineItem,
+} from "./types";
+import { computeTimeAxisBounds, buildTimeAxisTicks } from "./time-axis";
+import { formatLeftOutCount, getDrawnEnd, placeTimelineItems } from "./utils";
 import TimelineAxis from "./TimelineAxis";
 import TimelineRow from "./TimelineRow";
 import TimelineTooltip from "./TimelineTooltip";
@@ -125,22 +127,34 @@ export default function Timeline({
     return () => document.removeEventListener("keydown", handler);
   }, [zoomIn, zoomOut, resetZoom]);
 
-  const axisBounds = React.useMemo(
-    () => computeAxisBounds(items, config),
-    [items, config],
+  // The left-out count covers every item, whatever the POV filter (SR-20).
+  const { placed, leftOutCount } = React.useMemo(
+    () => placeTimelineItems(items),
+    [items],
   );
 
-  const ticks = React.useMemo(() => {
-    const spanMs = axisBounds.end - axisBounds.start;
-    const strategy = getAdaptiveTickStrategy(spanMs, zoom);
-    return buildAdaptiveTicks(axisBounds.start, axisBounds.end, strategy, zoom);
-  }, [axisBounds, zoom]);
+  const axisBounds = React.useMemo(
+    () =>
+      computeTimeAxisBounds(
+        placed.map(({ extent }) => ({
+          start: extent.start,
+          end: getDrawnEnd(extent),
+        })),
+      ),
+    [placed],
+  );
+
+  // With nothing placed the bounds are a stand-in, so they are not labelled.
+  const ticks = React.useMemo(
+    () => (placed.length > 0 ? buildTimeAxisTicks(axisBounds, trackWidth) : []),
+    [placed, axisBounds, trackWidth],
+  );
 
   // Filter items by active POV
-  const filteredItems = React.useMemo((): TimelineItem[] => {
-    if (!activePoV) return items;
-    return items.filter((i) => i.metadata?.pov === activePoV);
-  }, [items, activePoV]);
+  const filteredItems = React.useMemo((): PlacedTimelineItem[] => {
+    if (!activePoV) return placed;
+    return placed.filter((i) => i.metadata?.pov === activePoV);
+  }, [placed, activePoV]);
 
   const rows = React.useMemo(() => {
     if (!groups || groups.length === 0) {
@@ -151,7 +165,7 @@ export default function Timeline({
     const ungrouped = filteredItems.filter((i) => !i.groupId);
     const grouped: Array<{
       group: TimelineGroup | undefined;
-      items: TimelineItem[];
+      items: PlacedTimelineItem[];
     }> = groups.map((g) => ({
       group: g,
       items: filteredItems.filter((i) => i.groupId === g.id),
@@ -160,8 +174,12 @@ export default function Timeline({
     if (ungrouped.length > 0) {
       result.push({ group: undefined, items: ungrouped });
     }
-    return result;
-  }, [groups, filteredItems]);
+    // Rows follow the tree order of their first item, so that items in equal
+    // positions in different rows are also drawn and tabbed in that order.
+    const firstIndex = (group: TimelineGroup | undefined): number =>
+      items.findIndex((i) => (group ? i.groupId === group.id : !i.groupId));
+    return result.sort((a, b) => firstIndex(a.group) - firstIndex(b.group));
+  }, [groups, filteredItems, items]);
 
   // Label column width: fit longest group label, clamped 84–120px
   const labelWidth = React.useMemo(() => {
@@ -243,7 +261,7 @@ export default function Timeline({
       >
         {activePoV
           ? "Set POV in the metadata sidebar"
-          : "Add story dates in the metadata sidebar"}
+          : "Add an Event Date in the metadata sidebar"}
       </span>
     </div>
   );
@@ -329,6 +347,21 @@ export default function Timeline({
         </div>
       </div>
 
+      {leftOutCount > 0 && (
+        <div
+          style={{
+            flexShrink: 0,
+            padding: "4px 0",
+            fontFamily: "var(--timeline-font-family)",
+            fontSize: 9,
+            letterSpacing: "0.08em",
+            color: "var(--color-gw-secondary)",
+          }}
+        >
+          {formatLeftOutCount(leftOutCount)}
+        </div>
+      )}
+
       {/* ── POV legend ── */}
       {shouldShowLegend && (
         <div className="timeline-legend">
@@ -396,10 +429,7 @@ export default function Timeline({
           <TimelineAxis
             ticks={ticks}
             axisBounds={axisBounds}
-            zoom={zoom}
             labelWidth={labelWidth}
-            locale={config?.locale}
-            dateFormat={config?.dateFormat}
           />
 
           {/* Empty state */}
