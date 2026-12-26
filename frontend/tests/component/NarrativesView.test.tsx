@@ -8,6 +8,7 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -21,6 +22,7 @@ import { StaticSharingLimitsProvider } from "../../components/Sharing/SharingLim
 import {
   setProject,
   setSelectedProjectId,
+  updateProjectMetadataSchema,
 } from "../../src/store/projectsSlice";
 import { setFolders, setResources } from "../../src/store/resourcesSlice";
 import NarrativesView, {
@@ -36,7 +38,12 @@ import {
   readFolkloreSelection,
   writeFolkloreSelection,
 } from "../../src/lib/folklore-selection-preference";
-import type { AnyResource, Folder } from "../../src/lib/models/types";
+import type {
+  AnyResource,
+  Folder,
+  MetadataField,
+  MetadataSchema,
+} from "../../src/lib/models/types";
 
 vi.mock("../../src/lib/api/encryption", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../src/lib/api/encryption")>()),
@@ -405,6 +412,81 @@ describe("NarrativesView list, comparison and open", () => {
     setup(NARRATIVE);
     await screen.findByRole("list", { name: "Variants of Cinderella" });
     expect(readFolkloreSelection(PROJECT_DIR).status).not.toBe("stored");
+  });
+});
+
+describe("NarrativesView with unexpected stored values (flexible dates, SR-25)", () => {
+  const variantField = (
+    key: string,
+    label: string,
+    type: MetadataField["type"],
+    options?: string[],
+  ): MetadataField => ({ key, label, type, options, appliesTo: ["Variant"] });
+
+  const SCHEMA: MetadataSchema = {
+    groups: [
+      {
+        id: "g",
+        label: "Telling",
+        fields: [
+          variantField("told", "Told", "text"),
+          variantField("place", "Place", "select", ["Hill"]),
+          variantField("motifs", "Motifs", "multiselect", ["slipper"]),
+          variantField("collected", "Collected", "date"),
+        ],
+      },
+    ],
+  };
+
+  it("opens the list and the comparison, showing a Text date as typed", async () => {
+    const { store } = setup({
+      ...NARRATIVE,
+      resources: [
+        source("s1", "n1", 0, "Variant", {
+          userMetadata: {
+            told: "the 1800s",
+            place: "c. 1850",
+            motifs: "not a list",
+            collected: "one spring",
+            storyDate: 1847,
+            storyEndDate: { year: 1850 },
+          },
+        }),
+        source("s2", "n1", 1, "Variant", {
+          userMetadata: {
+            told: 1847,
+            place: ["Hill"],
+            motifs: [1850],
+            collected: { year: 1850 },
+            storyDate: "44 BCE",
+            storyEndDate: null,
+          },
+        }),
+      ],
+    });
+    act(() => {
+      store.dispatch(
+        updateProjectMetadataSchema({ projectId: PROJECT_DIR, schema: SCHEMA }),
+      );
+    });
+
+    await screen.findByRole("list", { name: "Variants of Cinderella" });
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: "Select Telling s1 for comparison",
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: "Select Telling s2 for comparison",
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Compare (2)" }));
+
+    const columns = await screen.findByTestId("comparison-columns");
+    expect(columns.textContent).toContain("the 1800s");
+    expect(columns.textContent).toContain("c. 1850");
+    expect(columns.textContent).not.toContain("Collected");
   });
 });
 

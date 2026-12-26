@@ -11,9 +11,7 @@ import ResourceRefInput from "../components/Sidebar/controls/ResourceRefInput";
 import StatusSelector from "../components/Sidebar/controls/StatusSelector";
 import MultiSelectList from "../components/Sidebar/controls/MultiSelectList";
 import POVAutocomplete from "../components/Sidebar/controls/POVAutocomplete";
-import DateTimeInput from "../components/Sidebar/controls/DateTimeInput";
 import DurationInput from "../components/Sidebar/controls/DurationInput";
-import EndDateInput from "../components/Sidebar/controls/EndDateInput";
 
 describe("Sidebar Controls", () => {
   it("NotesInput calls onChange", () => {
@@ -272,32 +270,6 @@ describe("Sidebar Controls", () => {
     expect(onChange).toHaveBeenCalled();
   });
 
-  it("DateTimeInput fires onChange with date-only string", () => {
-    const onChange = vi.fn();
-    render(<DateTimeInput onChange={onChange} />);
-    const dateInput = screen.getByLabelText("story-date-input");
-    fireEvent.change(dateInput, { target: { value: "2024-06-15" } });
-    expect(onChange).toHaveBeenCalledWith("2024-06-15");
-  });
-
-  it("DateTimeInput fires onChange with combined datetime string when time is set", () => {
-    const onChange = vi.fn();
-    render(<DateTimeInput value="2024-06-15" onChange={onChange} />);
-    const timeInput = screen.getByLabelText("story-date-input-time");
-    fireEvent.change(timeInput, { target: { value: "14:30" } });
-    expect(onChange).toHaveBeenCalledWith("2024-06-15T14:30");
-  });
-
-  it("DateTimeInput syncs to external value prop change", () => {
-    const { rerender } = render(<DateTimeInput value="2024-01-01" />);
-    const dateInput = screen.getByLabelText(
-      "story-date-input",
-    ) as HTMLInputElement;
-    expect(dateInput.value).toBe("2024-01-01");
-    rerender(<DateTimeInput value="2024-12-31" />);
-    expect(dateInput.value).toBe("2024-12-31");
-  });
-
   it("DurationInput renders quantity field and unit select", () => {
     render(<DurationInput />);
     expect(
@@ -464,76 +436,5 @@ describe("Sidebar Controls", () => {
     expect(
       screen.queryByRole("menuitem", { name: /Clear text color/i }),
     ).not.toBeInTheDocument();
-  });
-});
-
-describe("EndDateInput", () => {
-  it("shows computed end date as read-only text when no override is active", () => {
-    render(<EndDateInput computedEndDate="2024-06-01T02:00:00.000Z" />);
-    expect(
-      screen.queryByLabelText("story-end-date-input"),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.getByLabelText("end-date-override-toggle"),
-    ).toBeInTheDocument();
-  });
-
-  it("shows em-dash when neither computed nor override value is present", () => {
-    render(<EndDateInput />);
-    expect(screen.getByText("—")).toBeInTheDocument();
-  });
-
-  it("renders Override button", () => {
-    render(<EndDateInput computedEndDate="2024-06-01T02:00:00.000Z" />);
-    expect(
-      screen.getByLabelText("end-date-override-toggle"),
-    ).toBeInTheDocument();
-  });
-
-  it("clicking Override shows datetime-local input pre-filled with computed value", () => {
-    render(<EndDateInput computedEndDate="2024-06-01T02:00:00.000Z" />);
-    fireEvent.click(screen.getByLabelText("end-date-override-toggle"));
-    const input = screen.getByLabelText(
-      "story-end-date-input",
-    ) as HTMLInputElement;
-    expect(input).toBeInTheDocument();
-    expect(input.value).toBe("2024-06-01T02:00");
-  });
-
-  it("changing datetime-local input fires onChange with ISO string", () => {
-    const onChange = vi.fn();
-    render(
-      <EndDateInput
-        computedEndDate="2024-06-01T02:00:00.000Z"
-        onChange={onChange}
-      />,
-    );
-    fireEvent.click(screen.getByLabelText("end-date-override-toggle"));
-    fireEvent.change(screen.getByLabelText("story-end-date-input"), {
-      target: { value: "2024-06-01T04:00" },
-    });
-    expect(onChange).toHaveBeenCalledWith("2024-06-01T04:00");
-  });
-
-  it("clicking Clear override fires onChange(null) and returns to read-only", () => {
-    const onChange = vi.fn();
-    render(
-      <EndDateInput overrideValue="2024-06-01T04:00" onChange={onChange} />,
-    );
-    expect(screen.getByLabelText("story-end-date-input")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /clear override/i }));
-    expect(onChange).toHaveBeenCalledWith(null);
-    expect(
-      screen.queryByLabelText("story-end-date-input"),
-    ).not.toBeInTheDocument();
-  });
-
-  it("shows editable input by default when overrideValue prop is provided", () => {
-    render(<EndDateInput overrideValue="2024-06-01T04:00" />);
-    const input = screen.getByLabelText(
-      "story-end-date-input",
-    ) as HTMLInputElement;
-    expect(input).toBeInTheDocument();
-    expect(input.value).toBe("2024-06-01T04:00");
   });
 });

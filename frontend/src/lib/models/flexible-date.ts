@@ -58,7 +58,7 @@ export interface FlexibleDecade extends FlexibleDateBase {
 }
 
 /** A year. */
-export interface FlexibleYear extends FlexibleDateBase {
+interface FlexibleYear extends FlexibleDateBase {
   /** Discriminant. */
   precision: "year";
   /** Year within the era. */
@@ -66,7 +66,7 @@ export interface FlexibleYear extends FlexibleDateBase {
 }
 
 /** A month. */
-export interface FlexibleMonth extends FlexibleDateBase {
+interface FlexibleMonth extends FlexibleDateBase {
   /** Discriminant. */
   precision: "month";
   /** Year within the era. */

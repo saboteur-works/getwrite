@@ -49,7 +49,7 @@ export interface TimelineGroup {
 }
 
 /** Optional configuration for the timeline. */
-export interface TimelineConfig {
+interface TimelineConfig {
   /**
    * Initial zoom level (1 = 100%, maximum 10).
    * Defaults to 1. The user can still zoom in/out via the controls after mount.
