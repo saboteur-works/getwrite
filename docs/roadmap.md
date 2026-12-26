@@ -52,7 +52,7 @@ A curated snapshot of recent highlights — not an exhaustive changelog.
 - **Tags** — Project-scoped tag management plus per-resource assignment from the Metadata sidebar. → [tags.md](features/tags.md)
 - **Metadata queries & smart folders** — Saved queries rendered as folder-like rows in the resource tree. → [metadata-queries.md](user/handbook/story/metadata-queries.md)
 - **Compile & export** — Manuscript compilation to PDF, DOCX, and plain text with preview. → [compiling.md](user/handbook/protect-and-finish/compiling.md)
-- **Timeline view** — Resources positioned chronologically by `timeframe` metadata.
+- **Timeline view** — Resources positioned chronologically by their Event Date.
 - **Diff view** — Side-by-side revision comparison.
 - **Config-driven editor toolbar** — Toolbar generated from typed command descriptors.
 - **Revision system & soft-delete** — Versioned snapshots, pruning, canonical invariant, preserve flag, and `.trash/` soft-delete. → [revisions.md](features/revisions.md)

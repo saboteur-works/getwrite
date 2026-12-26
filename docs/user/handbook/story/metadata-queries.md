@@ -77,7 +77,7 @@ Different field types offer different operators. Every field's list also include
 
 ## Dates in queries
 
-Not yet in a release. Checked in unit and component tests, not in a running app.
+Not yet in a release.
 
 For Event Date, Event End Date and custom Date fields, the value box is a text box that accepts the same text as the sidebar (see [Dates](metadata.md#dates)). Press **Enter** or leave the box to set the value. A condition whose box is empty or not understood can't be saved or applied: the message beside the box says "Enter a date." or why the text isn't understood. A saved query holding such a value reopens with it shown, and reports an error in place of results until you correct or remove the condition.
 

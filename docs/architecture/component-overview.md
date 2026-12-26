@@ -61,7 +61,7 @@ The WorkArea renders one active view at a time, switched via `ViewSwitcher.tsx`.
 | `OrganizerView/OrganizerView.tsx` | Card/grid view for reordering resources via drag-and-drop |
 | `DataView.tsx`                    | Tabular metadata view across resources                    |
 | `DiffView.tsx`                    | Side-by-side diff of two revision versions                |
-| `TimelineView.tsx`                | Timeline visualization using `timeframe` userMetadata     |
+| `TimelineView.tsx`                | Timeline of Event Date, Event End Date and Duration       |
 
 `ViewSwitcher.tsx` renders the tab bar and manages which view is active. It dispatches Redux actions to set the selected view and guards unavailable views (e.g., Diff requires a revision to be selected).
 
@@ -157,7 +157,7 @@ Reusable overlays and dialogs used across multiple features:
 | `components/WorkArea/EditView.tsx`                      | Writing surface                         |
 | `components/WorkArea/OrganizerView/OrganizerView.tsx`   | Drag-and-drop organizer                 |
 | `components/WorkArea/DiffView.tsx`                      | Revision diff view                      |
-| `components/WorkArea/TimelineView.tsx`                  | Timeframe timeline                      |
+| `components/WorkArea/TimelineView.tsx`                  | Event date timeline                     |
 | `components/Sidebar/MetadataSidebar.tsx`                | Metadata editing panel                  |
 | `components/Editor/RevisionControl/RevisionControl.tsx` | Revision history panel                  |
 | `components/common/ConfirmDialog.tsx`                   | Generic confirm prompt                  |

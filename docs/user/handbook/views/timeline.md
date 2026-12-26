@@ -8,6 +8,8 @@ summary: Shows dated scenes as chips on a horizontal story-date axis, with zoom,
 
 The Timeline View places your scenes along a line of story time. Each scene sits at its event date: when it happens in the story, not the day you wrote it.
 
+Not yet in a release: the new ways of typing dates, the dashed bars, the count of dates not understood and the details panel described on this page.
+
 ## Turn on the Timeline
 
 1. Open **Project Settings** and choose the **Timeline** tab.

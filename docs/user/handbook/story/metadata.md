@@ -68,7 +68,7 @@ While you type, a line under the box says how the text is read, such as `Read as
 
 Text that isn't understood is kept exactly as you typed it. The box says so, and the text is left out of date order: it isn't placed on the [Timeline](../views/timeline.md) and matches no date comparison in a [query](metadata-queries.md#dates-in-queries). Opening or viewing a project never rewrites a stored value.
 
-With no Event End Date stored, a line under that empty box shows the end worked out from the Duration, or says that no end is worked out from a date vaguer than a day. Type a date to set your own end; empty the box to go back to the worked-out one.
+While **Event End Date** is empty, the line under it shows the end worked out from the **Duration**, if you set one. For an **Event Date** vaguer than a day, it says that no end is worked out. Type a date to set your own end. Empty the box to go back to the worked-out one.
 
 A project that stored the earlier default names of these two fields has them changed to Event Date and Event End Date when it is loaded. This happens once, and a name you chose yourself is left alone.
 
@@ -159,7 +159,7 @@ Two settings that apply beyond a single resource live in different places. The w
 ## Warnings and limits
 
 - In the runs this page was verified from, a Status chosen after typing set the resource's stored `wordCount` to 0 while the footer still read the real count (two resources, ten and five words). A later change (unreleased) stops the sidebar write from storing that 0; this change was re-checked on the web app with the same steps and the observation no longer occurred; the desktop app was not re-checked. The footer shows the live count.
-- Renaming a built-in field in the Metadata Fields manager did not change the sidebar heading. Since the change described under [Dates](#dates), the Event Date and Event End Date boxes show the field's current name (checked in code and tests, not in a running app).
+- Renaming a built-in field in the Metadata Fields manager did not change the sidebar heading. Since the change described under [Dates](#dates), the Event Date and Event End Date boxes show the field's current name.
 - Tags created or deleted in Project Settings did not show in the open sidebar until the page was reloaded. A later change (unreleased) makes the open sidebar reload its tags after a tag is created, edited or deleted in **Manage Tags**; this was checked in component tests, not in the running app.
 - The Status options box in the Metadata Fields manager was empty, and typing into it changed nothing in the sidebar.
 - Subtypes and prose diagnostics (each marked above as not yet in a release): the sidebar's Prose diagnostics figures can lag a save, and an abbreviation such as "Mr." counts as the end of a sentence.

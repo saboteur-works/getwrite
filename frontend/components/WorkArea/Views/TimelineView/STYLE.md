@@ -322,22 +322,20 @@ white-space: nowrap
 
 ### Tick density
 
-Maximum tick count: `20` at zoom ≥ 4×, `10` at zoom < 4×. When the computed count exceeds the maximum, thin evenly by skipping. Never crowd ticks to the point where labels would visually overlap.
+There is no fixed tick count. The step is the finest one whose labels have room on the track: at least 160px apart for steps in minutes or hours, 120px for days, 100px for months, 90px for years. A wider track, as zooming gives, holds more ticks. Never crowd ticks to the point where labels would visually overlap. The logic is in `components/Timeline/time-axis.ts`.
 
 ### Tick label format
 
-The label format adapts to the combination of total story span and current zoom level:
+The axis span sets the finest unit a label may use; the track width then picks the step within that limit. Every label carries its year, with `BCE`, or `CE` for a CE year under 1000. Labels are shown in uppercase.
 
-| Story span | Zoom | Tick interval | Format             | Example        |
-| ---------- | ---- | ------------- | ------------------ | -------------- |
-| > 7 days   | any  | 24h           | Month + day        | `MAR 5`        |
-| 2–7 days   | < 4× | 12h           | Month + day        | `MAR 5`        |
-| 2–7 days   | ≥ 4× | 3h            | Month + day + time | `MAR 5  14:30` |
-| ≤ 2 days   | < 2× | 3h            | Month + day        | `MAR 5`        |
-| ≤ 2 days   | ≥ 2× | 1–3h          | Month + day + time | `MAR 5  08:00` |
-| ≤ 12 hours | any  | 1h            | Month + day + time | `MAR 5  08:00` |
+| Axis span         | Finest label       | Example              |
+| ----------------- | ------------------ | -------------------- |
+| 20 years or more  | Year               | `1850`               |
+| 2 to 20 years     | Month + year       | `MAR 1847`           |
+| 3 days to 2 years | Day + month + year | `12 MAR 1847`        |
+| Under 3 days      | Date + time        | `12 MAR 1847, 21:30` |
 
-When time is shown: `HH:MM` in 24-hour format, separated from the date by two spaces — not a comma, not a dash. This keeps labels compact and consistent.
+A year here counts as 365 days. When time is shown it is `HH:MM` on the 24-hour clock, after a comma.
 
 ### Gridlines
 
@@ -467,7 +465,7 @@ The pin variant is triggered by a zero length, not by computed pixel width. A sc
 
 ### Dashed bar (vague dates)
 
-A scene is vague when its date is coarser than a day (a month, year, decade or century) or approximate (`c.`), at its start or at its end. It is drawn as a bar with a dashed outline and a light fill, so that it does not read as exact.
+A scene is vague when its date is coarser than a day (a month, year or decade) or approximate (`c.`), at its start or at its end. It is drawn as a bar with a dashed outline and a light fill, so that it does not read as exact.
 
 - **Outline:** dashed, at least 3:1 contrast against the track in both colour schemes. Never red.
 - **Width:** never narrower than the minimum that keeps the dashes visible.
@@ -656,12 +654,14 @@ Primary:    No scenes match this filter
 Secondary:  Set POV in the metadata sidebar
 ```
 
-When unfiltered (All) and no scenes have story dates:
+When unfiltered (All) and no scene has an understood Event Date:
 
 ```
 Primary:    No dated scenes
-Secondary:  Add story dates in the metadata sidebar
+Secondary:  Add an Event Date in the metadata sidebar
 ```
+
+Scenes whose Event Date is stored but not understood are counted on a line above the track (`1 date not understood`, `2 dates not understood`), whatever the POV filter, and also when nothing is drawn.
 
 No button, no CTA. The empty state tells the writer what to do and trusts them to do it. The metadata sidebar is always accessible from this view.
 
