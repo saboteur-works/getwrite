@@ -182,7 +182,7 @@ Every feature, by area. The entries up to 2026-12-22 were converted from the num
 
 ### flexible-dates
 
-- Status: in progress
+- Status: shipped
 - Milestone: Current
 - Areas: metadata, search, work-area, writing-goals
 - Summary: A writer whose material has partial or uncertain dates can enter what they know (a decade, a year, a month, a day or a time, approximate or not, before the common era or not), in the Timeline fields and in fields of their own. The Timeline, queries, smart folders and the goal filter then order them by one stated rule, and dates already stored keep working unchanged. From `specs/concepts/chronology.md` (its MVP).

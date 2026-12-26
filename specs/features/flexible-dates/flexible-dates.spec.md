@@ -108,10 +108,11 @@ SR-16); D-47 partly (SR-6, SR-8), as imported dates stay not understood
 9. SR-9: While the writer types, a read-back below the box MUST update and
    MUST be tied to the box for screen readers, announced politely:
    `Read as <precision>: <display form>. <CE or BCE>.` then `Approximate.`
-   when it is. Precision is `decade`, `year`, `month`, `day` or
-   `day and time`. A decade adds its years, for example
-   `Read as decade: 1880s (1880 to 1889). CE.` or
-   `Read as decade: 480s BCE (489 to 480 BCE). BCE.` [FR-270]
+   when it is; the era sentence is left out when the display form states the
+   era (`Read as year: c. 200 BCE. Approximate.`). Precision is `decade`,
+   `year`, `month`, `day` or `day and time`. A decade adds its years, for
+   example `Read as decade: 1880s (1880 to 1889). CE.` or
+   `Read as decade: 480s BCE (489 to 480 BCE).` [FR-270]
 10. SR-10: For text that is not understood the read-back MUST give the message
     of the first row that fits: [FR-270, FR-273]
 
@@ -211,7 +212,9 @@ SR-16); D-47 partly (SR-6, SR-8), as imported dates stay not understood
 21. SR-21: Activating an item (click, tap, Enter, Space or a screen reader's
     activate) MUST, besides selecting the resource as now, open a labelled panel
     in the Timeline that is announced, stays without hover, and can be closed by
-    a button and Escape, returning focus to the item. It MUST show: the name;
+    a button and Escape, returning focus to the item. For an image or audio
+    item the Timeline MUST stay open; selecting media anywhere else still opens
+    the media view. It MUST show: the name;
     the date in its display form; `Placed at <day>` (`<day>, <time>` for a timed
     date)`, the start of the <decade, year, month, day or minute>`; and `Dates
     are ordered by where their period starts. On equal starts the broader date
@@ -273,6 +276,14 @@ SR-16); D-47 partly (SR-6, SR-8), as imported dates stay not understood
 - A worked-out end's bar is exactly the Duration; the sidebar's end stays as
   computed today. (Gate 5, 2026-12-25) Evidence:
   research/spec-evidence.md#one-day-bar
+- Activating an image or audio item on the Timeline keeps the Timeline open and
+  shows its panel (SR-21); selecting media anywhere else still opens the media
+  view. Otherwise its panel is never seen. (Owner, 2026-12-25) Evidence:
+  research/experiments/task-24.md
+- The SR-9 read-back does not repeat an era the display form already states;
+  other CE dates still end `CE.`. The owner saw the doubled form on a second
+  device and it read as an error. (Owner, 2026-12-26) Evidence:
+  research/experiments/task-24.md
 
 ## Unverified
 
@@ -282,3 +293,37 @@ SR-16); D-47 partly (SR-6, SR-8), as imported dates stay not understood
 - SR-11 in practice; no Android close signal.
 - Timeline cost and legibility over millennia; SR-18 contrast.
 - Safari and Firefox.
+
+## Outcome
+
+Branch `feat/flexible-dates`; no pull request yet.
+
+**Verified**, as recorded in
+[task-24.md](research/experiments/task-24.md), which gives each check and its
+commit:
+
+- The end-to-end suite, on `ff4ac342`.
+- App checks by the pipeline lead: desktop browser, phone width, dark scheme,
+  queries, home-network sharing (`pnpm smoke:sharing`) and the unpacked desktop
+  app closing and quitting with uncommitted text. Some were not repeated on
+  `c25bfed2`.
+- Owner hardware checks, on builds from `c25bfed2`: a second device over
+  home-network sharing and the Android app.
+- The SR-9 era wording changed after `c25bfed2` and the hardware checks. It is
+  covered by unit tests.
+
+**Not verified:**
+
+- Safari and Firefox.
+- Older builds opening a project with new-form dates, including whether they
+  keep the SR-24 record.
+- Timeline cost over very long spans.
+- An audio item on the Timeline in the running app; component tests cover it.
+- Stored values with seconds or `Z`: none searched.
+- Uncommitted text when Android stops the app.
+
+**Known gap:** SR-17's tree order does not hold between equal dates in
+different folder rows, which follow row order (FU-14).
+
+**Defects closed:** D-45, D-48 and D-49; D-46 and D-50 for date fields. All
+five were filed and removed on this branch. D-47 stays open.

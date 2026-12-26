@@ -23,7 +23,7 @@ valid. Tasks 15 and 16, which let new forms be typed, come after the readers
 **Depends on:** none
 **Estimate:** 5
 **Notes:** Expose start and exclusive end as integers (minutes) so that no consumer redoes calendar arithmetic. Match the import-graph files by pattern, so later modules need no edit to it.
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 2: Stored form, display form and comparison
 **What:** The SR-5 stored form, the SR-7 display form, the SR-6 text-to-stored-value function and the SR-13 comparison.
@@ -31,7 +31,7 @@ valid. Tasks 15 and 16, which let new forms be typed, come after the readers
 **Done when:** Checks pass for `flexible-date`, covering every SR-5 cell and SR-7 example, each reading back to the same date, kept text returned unchanged, and every SR-13 tie rule (equal positions return 0, for the caller's tree order).
 **Depends on:** 1
 **Estimate:** 3
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 3: Read-back and not-understood messages
 **What:** The SR-9 read-back and SR-10 messages as pure functions.
@@ -39,7 +39,7 @@ valid. Tasks 15 and 16, which let new forms be typed, come after the readers
 **Done when:** Checks pass for `flexible-date-feedback`, covering each SR-9 and SR-10 example, the row order, and the sidebar-only closing sentence.
 **Depends on:** 2
 **Estimate:** 2
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 4: Worked-out ends and drawn extents
 **What:** SR-12 end-from-Duration arithmetic and the SR-18 rules for a bar's extent and vagueness.
@@ -47,7 +47,7 @@ valid. Tasks 15 and 16, which let new forms be typed, come after the readers
 **Done when:** Checks pass for `flexible-date-span`, covering: no end from a date vaguer than a day or from kept text; `c. ` carried over; a stored end of any non-empty value suppressing the worked-out one; a day, coarser, timed, unreadable and too-early stored end; a one-day Duration spanning exactly one day; crossing 1 BCE to 1 CE.
 **Depends on:** 2
 **Estimate:** 3
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 5: Event Date labels and one-time rename
 **What:** SR-24: new default labels, the recorded once-only load rename, and the feature toggle text.
@@ -56,7 +56,7 @@ valid. Tasks 15 and 16, which let new forms be typed, come after the readers
 **Depends on:** none
 **Estimate:** 5
 **Notes:** Both paths that apply schema migrations (`migrateProjectOnLoad`, `getSchema`) need it; `getOrInitSchema` creates schemas. Project writes go through `updateProjectJson`.
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 6: Saved "is between" reopens as one condition
 **What:** The chip bridge restores a paired `gte`/`lte` on one date field as "is between" (SR-16, D-50).
@@ -65,7 +65,7 @@ valid. Tasks 15 and 16, which let new forms be typed, come after the readers
 **Depends on:** none
 **Estimate:** 3
 **Notes:** A lone `lte` or `gte` on a date field has no chip with the same SR-14 meaning; use the existing advanced-mode fallback rather than reshape it. Relative "in the last" `gte` is unchanged.
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 7: Evaluator date comparisons
 **What:** SR-14 position and period comparisons with three-valued kept text, and SR-15 queried-value errors (D-46).
@@ -74,7 +74,7 @@ valid. Tasks 15 and 16, which let new forms be typed, come after the readers
 **Depends on:** 2
 **Estimate:** 5
 **Notes:** The context gains the set of schema `date` keys, or "schema unreadable". Until Task 8 supplies it, behaviour is unchanged. No `Date` for field values.
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 8: Supply field types to query and goal evaluation
 **What:** Both cores pass date field keys (stored schema, else default) to the evaluator; failures surface as errors, and as "unavailable" in the goal filter (SR-14, SR-15).
@@ -83,7 +83,7 @@ valid. Tasks 15 and 16, which let new forms be typed, come after the readers
 **Depends on:** 7
 **Estimate:** 3
 **Notes:** Map the goal case to the existing `invalid-filter` reason. Keep locked-access errors rethrown.
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 9: The date box component
 **What:** One labelled text box with read-back and the SR-11 commit behaviour, used by sidebars and queries (SR-8 to SR-11).
@@ -92,7 +92,7 @@ valid. Tasks 15 and 16, which let new forms be typed, come after the readers
 **Depends on:** 3
 **Estimate:** 5
 **Notes:** `aria-describedby` with polite announcement; `autoCorrect` and `autoCapitalize` off; no beforeunload prompt. The commit callback stays synchronous so a flusher reaches `trackSave`.
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 10: Timeline axis maths
 **What:** A pure axis module over date positions: bounds, ticks and labels for BCE and long spans (SR-17).
@@ -100,7 +100,7 @@ valid. Tasks 15 and 16, which let new forms be typed, come after the readers
 **Done when:** Checks pass for `timelineTimeAxis`, for spans of hours, days, years, centuries and millennia crossing 1 BCE: every label carries the year and BCE, none is finer than the span needs, tick count is bounded at each zoom, no `Date` is used, and empty input gives finite bounds.
 **Depends on:** 2
 **Estimate:** 3
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 11: Move the Timeline to date positions
 **What:** Items are placed by the reader and comparison, with tree order, the left-out count and new empty-state names (SR-6, SR-12, SR-17, SR-19 gaps, SR-20, SR-24, SR-25; D-45, D-48).
@@ -109,7 +109,7 @@ valid. Tasks 15 and 16, which let new forms be typed, come after the readers
 **Depends on:** 4, 10
 **Estimate:** 8
 **Notes:** The tooltip only shows the item's display string here; Task 13 finishes it. Set the vague flag and extent from Task 4 for Task 12.
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 12: Dashed bars for vague dates
 **What:** The SR-18 bar style, extents, label, accessible name and legend.
@@ -117,7 +117,7 @@ valid. Tasks 15 and 16, which let new forms be typed, come after the readers
 **Done when:** Checks pass for `component/Timeline`: vague items carry the dashed-bar class or style attribute and exact, pin and Outline items do not; accessible names include the display form; a one-day Duration item's computed end is the next day. E2E cases (`timeline-view`): computed dashed border and minimum width, visibly distinct from solid, pin and Outline hatch; outline contrast at least 3:1 against the track in light and dark, and not red; the one-day bar's drawn length; bars visible at phone width.
 **Depends on:** 11
 **Estimate:** 5
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 13: Tooltip and design note
 **What:** The SR-19 tooltip and matching `STYLE.md` (D-49).
@@ -125,7 +125,7 @@ valid. Tasks 15 and 16, which let new forms be typed, come after the readers
 **Done when:** Checks pass for `timelineTooltip`: display form with year and no invented time; no Duration or "Point event" row for a vague date without a stored Duration. `STYLE.md` no longer asks for `00:00` and describes the dashed bar and gap rule. E2E cases (`timeline-tooltip`): hover shows the tooltip, unclipped and legible, at desktop and in dark.
 **Depends on:** 11
 **Estimate:** 2
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 14: "Why is it here" panel
 **What:** The SR-21 panel, opened by activating an item.
@@ -133,7 +133,7 @@ valid. Tasks 15 and 16, which let new forms be typed, come after the readers
 **Done when:** Checks pass for `component/Timeline`: click, Enter and Space select the resource and open an announced, labelled panel with the SR-21 content for each precision; it stays without hover; close button and Escape return focus to the item. E2E cases (`timeline-panel`): the same activation in a real browser, tap included; the panel fits a 412 wide viewport and is legible at desktop and in dark.
 **Depends on:** 12
 **Estimate:** 5
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 15: Resource sidebar date fields
 **What:** Event Date, Event End Date and custom date fields use the date box, with safe commit routing and worked-out ends (SR-8, SR-11, SR-12, SR-25; D-45, D-47).
@@ -142,7 +142,7 @@ valid. Tasks 15 and 16, which let new forms be typed, come after the readers
 **Depends on:** 4, 5, 8, 9, 11
 **Estimate:** 5
 **Notes:** `onChangeField` must carry the item id: AppShell and `updateResource` otherwise use the current selection and possibly stale local metadata.
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 16: Folder sidebar date fields
 **What:** Folder date fields use the date box, committing to the draft that Save writes (SR-8, SR-11).
@@ -150,7 +150,7 @@ valid. Tasks 15 and 16, which let new forms be typed, come after the readers
 **Done when:** Checks pass for `folderMetadataSection`: commit changes only the draft; blur then Save saves the typed value once; switching folders never writes it to another folder; boxes carry the field labels. E2E cases (`folder-date`): pressing Save with the pointer straight from a focused box saves the typed value once; the section fits and is legible at desktop, phone width and dark.
 **Depends on:** 8, 9, 11
 **Estimate:** 3
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 17: Date boxes in query conditions
 **What:** Query value boxes for schema date fields, both "between" ends included, become date boxes with messages (SR-16).
@@ -159,7 +159,7 @@ valid. Tasks 15 and 16, which let new forms be typed, come after the readers
 **Depends on:** 6, 8, 9
 **Estimate:** 5
 **Notes:** Tell timestamps apart with `getIntrinsicField`.
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 18: Refuse save and apply on bad date conditions
 **What:** A check over the query AST that blocks saving a query or goal filter with an empty or not-understood date value, without dropping the condition (SR-16).
@@ -168,7 +168,7 @@ valid. Tasks 15 and 16, which let new forms be typed, come after the readers
 **Depends on:** 3
 **Estimate:** 3
 **Notes:** If Task 17 lands first, such a condition can be saved until this task lands; it then fails with a message (Task 8), never silently.
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 19: Organizer card dates
 **What:** A card body showing a date field displays the SR-22 form or kept text.
@@ -176,7 +176,7 @@ valid. Tasks 15 and 16, which let new forms be typed, come after the readers
 **Done when:** Checks pass for `organizer`: display form, kept text and non-string values render in list and grid; a Text field holding a date is unchanged. Desktop, phone width and dark: text content only.
 **Depends on:** 2
 **Estimate:** 2
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 20: Merge dialog dates
 **What:** Merge metadata offers show date fields in display form or as kept text (SR-7).
@@ -184,7 +184,7 @@ valid. Tasks 15 and 16, which let new forms be typed, come after the readers
 **Done when:** Checks pass for `MergeDialog`: date values display formatted, other fields are unchanged, and the chosen stored value is what the merge keeps. Desktop, phone width: text content only.
 **Depends on:** 2
 **Estimate:** 2
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 21: Template and type-change values
 **What:** Text placed in a date field by a template or a type-change replacement passes through the reader (SR-23).
@@ -192,7 +192,7 @@ valid. Tasks 15 and 16, which let new forms be typed, come after the readers
 **Done when:** Checks pass for `resource-templates`, `metadata-schema`, `builtin-templates` and `core-import-graph`: after substitution, understood text is stored per SR-5 and other text per SR-6, for schema and default date fields; other fields and "keep" are unchanged; `pnpm cli:build` from the root exits 0.
 **Depends on:** 2, 5
 **Estimate:** 3
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 22: Help and handbook
 **What:** The SR-26 corrections.
@@ -200,7 +200,7 @@ valid. Tasks 15 and 16, which let new forms be typed, come after the readers
 **Done when:** `pnpm typecheck` and `pnpm test:ci help` pass; `git grep -n "Story Date\|Story End Date" -- docs/user frontend/components/help` prints nothing; the handbook tells writers to update every install before sharing or copying a project; the narratives page keeps the Text-field advice and does not say a Date field cannot take `c. 1850`. Desktop and phone width: help text only.
 **Depends on:** 5, 15, 17
 **Estimate:** 3
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 23: Sweep, guards and defect register
 **What:** Removes the old control, guards SR-1 and SR-25, and updates D-45 to D-50.
@@ -209,7 +209,7 @@ valid. Tasks 15 and 16, which let new forms be typed, come after the readers
 **Depends on:** 13, 14, 15, 16, 17, 18, 19, 20, 21, 22
 **Estimate:** 3
 **Notes:** Allow `Date` for `createdAt`, `updatedAt` and "now".
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 24: Stage 8.5 e2e run and app checks (pipeline lead)
 **What:** The e2e suite, then the checks that need the running app, the packaged app or a device, run after everything else.
@@ -218,7 +218,7 @@ valid. Tasks 15 and 16, which let new forms be typed, come after the readers
 **Depends on:** 23
 **Estimate:** 5
 **Notes:** Safari and Firefox stay unverified, as the spec says.
-**Done:** [ ]
+**Done:** [x]
 
 ## Summary
 - Total tasks: 24

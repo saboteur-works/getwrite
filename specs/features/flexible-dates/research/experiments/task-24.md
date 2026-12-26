@@ -12,6 +12,7 @@ throwaway project in a temporary folder.
 | `15f25824` | 325    | 1       | 3      | One `query-date` case at desktop, phone and dark. The test expected a read-back without `c. `; the app followed SR-9. The test was corrected. |
 | `6f04b7be` | 332    | 1       | 0      | Run on the working tree committed as this.                                                                                                     |
 | `c25bfed2` | 335    | 1       | 0      | Run on the working tree committed as this.                                                                                                     |
+| `ff4ac342` | 335    | 1       | 0      | After the SR-9 wording change.                                                                                                                 |
 
 ## Agent checks
 
@@ -54,10 +55,18 @@ cover it.
 
 ## Hardware checks (owner)
 
-| Check                                      | Result  |
-| ------------------------------------------ | ------- |
-| Second device over home-network sharing    | Not run |
-| Android app (debug build made, not opened) | Not run |
+Run 2026-12-25 to 2026-12-26 by the owner, on builds from `c25bfed2`.
+
+| Check                                                                                                                                                                    | Result |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------ |
+| Second device over home-network sharing: pairing, typing a date, leaving a box without Enter, the Timeline and its panel, and the dates on the Mac afterwards             | Pass   |
+| Android app (debug build installed over the existing app): typing a date, leaving a box without Enter, the Timeline and its panel, a confirmed date kept after reopening | Pass   |
+
+The phone's keyboard offered a correction but changed nothing unless it was
+accepted.
+
+The owner's decision on the SR-9 read-back wording (2026-12-26) came from these
+checks. The change was made after them, so it was not repeated on hardware.
 
 ## Not verified
 
