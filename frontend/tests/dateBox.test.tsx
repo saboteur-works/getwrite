@@ -99,7 +99,7 @@ describe("DateBox: display", () => {
     const { user, box, container } = setup({ value: "" });
     await user.type(box, "480s BC");
     expect(box).toHaveAccessibleDescription(
-      "Read as decade: 480s BCE (489 to 480 BCE). BCE.",
+      "Read as decade: 480s BCE (489 to 480 BCE).",
     );
     const region = container.querySelector("[aria-live]");
     expect(region).toHaveAttribute("aria-live", "polite");

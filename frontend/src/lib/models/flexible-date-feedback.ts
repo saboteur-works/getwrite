@@ -5,7 +5,7 @@
  * `flexible-date` is. It decides no meaning: only the reader says what is a
  * date, and the patterns here choose a message for text it rejected.
  */
-//Last Updated: 2026-12-25
+//Last Updated: 2026-12-26
 
 import {
   parseFlexibleDate,
@@ -59,13 +59,20 @@ function writeDecadeYears(decade: FlexibleDecade): string {
   return `${decade.firstYear} to ${decade.lastYear}${era}`;
 }
 
-/** The read-back of an understood date (SR-9). */
+/**
+ * The read-back of an understood date (SR-9). It names the era only when the
+ * display form does not.
+ */
 function writeReadBack(date: FlexibleDate): string {
+  const display = formatDisplayDate(date);
   const years =
     date.precision === "decade" ? ` (${writeDecadeYears(date)})` : "";
+  // Whole words only: "CE" must not match inside "BCE".
+  const isEraShown = new RegExp(`\\b${date.era}\\b`).test(display);
+  const era = isEraShown ? "" : ` ${date.era}.`;
   const approximate = date.isApproximate ? " Approximate." : "";
   const precision = PRECISION_NAMES[date.precision];
-  return `Read as ${precision}: ${formatDisplayDate(date)}${years}. ${date.era}.${approximate}`;
+  return `Read as ${precision}: ${display}${years}.${era}${approximate}`;
 }
 
 /**
