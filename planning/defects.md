@@ -45,3 +45,19 @@
 - Reproduce: Not yet run. Change a text field that has values to date, choose to replace a value, and type text that is not a date with a space before it.
 - Evidence: `frontend/components/SchemaManager/MigrationPreview.tsx` (`handleApply`)
 - Found: flexible-dates, 2026-12-26
+
+### D-56: Cut in the right-click menu does nothing in an ordinary text box
+
+- Area: work-area
+- What happens: In the running app (Chromium), choosing Cut on selected text in the resource search box left the text in place. Date boxes are not affected: they run the action after the menu has closed. The Cut code for other boxes is the same on `main` at `5bc21c78`, where it was read and not run.
+- Reproduce: Type in the resource search box, select the text, right-click and choose Cut.
+- Evidence: `frontend/components/common/UI/ContextMenu/EditContextMenu.tsx`
+- Found: flexible-dates, 2026-12-26
+
+### D-57: A locked-access error can be swallowed when a deleted resource's references are cleared
+
+- Area: metadata
+- What happens: Read in code, not reproduced. Two places read the reference field keys inside a bare `catch` and go on with none, so any error, a locked project's included, skips clearing the references without a report. `frontend/CLAUDE.md` asks for a locked-access error to be rethrown at every catch. The same code is on `main` at `5bc21c78`.
+- Reproduce: Not yet run. Make `getEffectiveResourceRefFieldKeys` throw a locked-access error during a resource delete.
+- Evidence: `frontend/src/lib/models/resource-crud-core.ts` and `frontend/src/lib/models/trash.ts` (the calls to `getEffectiveResourceRefFieldKeys`)
+- Found: flexible-dates, 2026-12-26

@@ -213,7 +213,7 @@ valid. Tasks 15 and 16, which let new forms be typed, come after the readers
 
 ### Task 24: Stage 8.5 e2e run and app checks (pipeline lead)
 **What:** The e2e suite, then the checks that need the running app, the packaged app or a device, run after everything else.
-**Files:** `specs/features/flexible-dates/research/experiments/task-24.md`
+**Files:** `specs/features/flexible-dates/experiments/task-24.md`
 **Done when:** First, the full `pnpm test:e2e` passes in the main checkout on the feature branch, outside the command sandbox, with nothing on port 6006; a failure goes back to an implementer and the run is repeated. Then the file records pass or fail, with commit, for that run and for: desktop browser, phone width and dark under `pnpm dev` (typing, Timeline, panel, queries, goal filter, label rename, old stored values west of UTC, reload with uncommitted text); `pnpm smoke:sharing`; the unpacked desktop app closing and quitting with uncommitted text (SR-11); and, handed to the owner as hardware checks, a second device over home-network sharing and the Android app. Hosted auth is not needed.
 **Depends on:** 23
 **Estimate:** 5

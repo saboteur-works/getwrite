@@ -13,6 +13,7 @@ throwaway project in a temporary folder.
 | `6f04b7be` | 332    | 1       | 0      | Run on the working tree committed as this.                                                                                                     |
 | `c25bfed2` | 335    | 1       | 0      | Run on the working tree committed as this.                                                                                                     |
 | `ff4ac342` | 335    | 1       | 0      | After the SR-9 wording change.                                                                                                                 |
+| `eeb540a7` | 338    | 1       | 0      | After the code review fixes; run on the working tree committed as this.                                                                        |
 
 ## Agent checks
 
@@ -52,6 +53,11 @@ cover it.
   so its panel was never seen (SR-21). The owner decided on 2026-12-25 that the
   Timeline stays open. The second "is between" box ran 24px past its condition
   in a 1280px window (SR-16).
+- `eeb540a7`, from the code review of pull request #352: right-clicking a date
+  box stored unfinished text, and Paste then landed at the wrong place (SR-11).
+  Checked afterwards in the desktop browser: Paste, Cut, closing the menu, and
+  selecting another item with unfinished text. Not checked on a phone. The
+  other review fixes are covered by component and unit tests.
 
 ## Hardware checks (owner)
 

@@ -281,11 +281,11 @@ SR-16); D-47 partly (SR-6, SR-8), as imported dates stay not understood
 - Activating an image or audio item on the Timeline keeps the Timeline open and
   shows its panel (SR-21); selecting media anywhere else still opens the media
   view. Otherwise its panel is never seen. (Owner, 2026-12-25) Evidence:
-  research/experiments/task-24.md
+  experiments/task-24.md
 - The SR-9 read-back does not repeat an era the display form already states;
   other CE dates still end `CE.`. The owner saw the doubled form on a second
   device and it read as an error. (Owner, 2026-12-26) Evidence:
-  research/experiments/task-24.md
+  experiments/task-24.md
 - On the Timeline, tree order between equal positions applies within a folder's
   row; items in different rows follow row order, drawn and by keyboard (SR-17).
   Each folder has its own row, and tree order across rows would make keyboard
@@ -303,13 +303,13 @@ SR-16); D-47 partly (SR-6, SR-8), as imported dates stay not understood
 
 ## Outcome
 
-Branch `feat/flexible-dates`; no pull request yet.
+Branch `feat/flexible-dates`, pull request #352.
 
 **Verified**, as recorded in
-[task-24.md](research/experiments/task-24.md), which gives each check and its
+[task-24.md](experiments/task-24.md), which gives each check and its
 commit:
 
-- The end-to-end suite, on `ff4ac342`.
+- The end-to-end suite, on `eeb540a7`.
 - App checks by the pipeline lead: desktop browser, phone width, dark scheme,
   queries, home-network sharing (`pnpm smoke:sharing`) and the unpacked desktop
   app closing and quitting with uncommitted text. Some were not repeated on
