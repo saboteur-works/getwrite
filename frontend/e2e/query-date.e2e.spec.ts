@@ -88,7 +88,7 @@ for (const layout of LAYOUTS) {
       await date.pressSequentially("about 4 march 1847");
       await expect(page.getByTestId("stored-value")).toHaveText('""');
       await expect(
-        page.getByText("Read as day: 4 March 1847. CE. Approximate."),
+        page.getByText("Read as day: c. 4 March 1847. CE. Approximate."),
       ).toBeVisible();
 
       await date.press("Enter");

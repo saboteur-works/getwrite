@@ -140,6 +140,10 @@ export function describeDateValue(
   if (value === undefined || value === null || value === "") return null;
   const date = parseFlexibleDate(value);
   if (date) return { isUnderstood: true, message: writeReadBack(date) };
+  // Only spaces is an empty query box, as the save refusal says (SR-16).
+  if (place === "query" && typeof value === "string" && value.trim() === "") {
+    return { isUnderstood: false, message: "Enter a date." };
+  }
   const reason =
     typeof value === "string" ? explainRejection(value) : "Not understood.";
   const message = place === "sidebar" ? `${reason} ${KEPT_SENTENCE}` : reason;

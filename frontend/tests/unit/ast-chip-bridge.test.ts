@@ -1402,3 +1402,58 @@ describe("the bridge and the operator utilities classify a relative date alike (
     }
   });
 });
+
+// ─── reopening date conditions no chip can show (flexible-dates SR-16) ───────
+
+describe("astToGroups on a date field (flexible-dates SR-16)", () => {
+  const fields: FilterChipField[] = [
+    ...FIELDS,
+    { key: "storyDate", label: "Event Date", type: "date" },
+  ];
+
+  it.each([true, false])(
+    "reopens eq %j as 'is on' with the value in its box",
+    (value) => {
+      const ast: QueryAST = { op: "eq", field: "storyDate", value };
+      const back = astToGroups(ast, fields)!;
+      const chip = back.groups[0].chips[0];
+      expect(chip.operator).toBe("is-on");
+      expect(chip.value).toBe(value);
+      expect(groupsToAst(back.groups, back.globalCombinator)).toEqual(ast);
+    },
+  );
+
+  const bad: QueryAST = { op: "ne", field: "storyDate", value: "soon" };
+  const other: QueryAST = { op: "exists", field: "synopsis" };
+
+  it.each<[string, QueryAST]>([
+    ["ne", bad],
+    ["ne beside another condition", { op: "and", children: [other, bad] }],
+    ["not(ne)", { op: "not", child: bad }],
+    [
+      "not(eq) in a group, which a chip would drop",
+      {
+        op: "and",
+        children: [
+          other,
+          { op: "not", child: { op: "eq", field: "storyDate", value: "" } },
+        ],
+      },
+    ],
+    ["in", { op: "in", field: "storyDate", value: ["1847"] }],
+    ["ne on a timestamp", { op: "ne", field: "createdAt", value: "" }],
+    ["a boolean on a timestamp", { op: "eq", field: "createdAt", value: true }],
+  ])("leaves %s in advanced mode, unchanged", (_name, ast) => {
+    const before = JSON.stringify(ast);
+    expect(astToGroups(ast, fields)).toBeNull();
+    expect(JSON.stringify(ast)).toBe(before);
+  });
+
+  it("keeps 'is not' for a field that is not a date", () => {
+    const back = astToGroups(
+      { op: "ne", field: "synopsis", value: "a" },
+      fields,
+    );
+    expect(back!.groups[0].chips[0].operator).toBe("is-not");
+  });
+});

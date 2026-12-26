@@ -8,6 +8,7 @@ import type {
 } from "../../src/lib/models/query-ast";
 import type { MetadataValue } from "../../src/lib/models/types";
 import { escapeRegExp } from "../../src/lib/models/entity-detection";
+import { getIntrinsicField } from "../../src/lib/models/query-intrinsics";
 import { isRelativeDateValue } from "./operator-utils";
 import type { FilterChipField, FilterChipValue } from "./FilterChip";
 import type { GroupChip, GroupCombinator } from "./FilterGroup";
@@ -123,20 +124,45 @@ export function isTwoLevelCompatible(
   );
 }
 
+const DATE_COMPARISONS = new Set(["eq", "ne", "lt", "gt", "gte", "lte", "in"]);
+
 /**
- * True when a date field has a `gte` or `lte` outside an "is between" pair.
- * No date operator means "not before" or "not after" (SR-14), so such a query
- * stays in advanced mode. A relative `gte` is the "in the last" chip.
+ * True when no date chip means the same as this date comparison (SR-14):
+ * `ne`, `in`, a `gte` or `lte` outside an "is between" pair, and a boolean
+ * on a timestamp, whose date picker cannot show it. A relative `gte` is the
+ * "in the last" chip.
  */
-function hasLoneDateBound(node: QueryAST, fields: FilterChipField[]): boolean {
+function hasNoDateChip(node: LeafNode, field: FilterChipField): boolean {
+  if (node.op === "ne" || node.op === "in") return true;
+  if (node.op === "gte") return !isRelativeDateValue(node.value);
+  if (node.op === "lte") return true;
+  return (
+    node.op === "eq" &&
+    typeof node.value === "boolean" &&
+    getIntrinsicField(field.key) !== undefined
+  );
+}
+
+/**
+ * True when the query holds a date comparison that chips would change, show
+ * with no value box, or drop (a negated one). Such a query stays in advanced
+ * mode (SR-16).
+ */
+function hasUnshowableDate(
+  node: QueryAST,
+  fields: FilterChipField[],
+  isNegated = false,
+): boolean {
   if (isBetweenNode(node, fields)) return false;
   if (node.op === "and" || node.op === "or") {
-    return node.children.some((c) => hasLoneDateBound(c, fields));
+    return node.children.some((c) => hasUnshowableDate(c, fields, isNegated));
   }
-  if (node.op === "not") return hasLoneDateBound(node.child, fields);
-  if (node.op !== "gte" && node.op !== "lte") return false;
-  if (fieldFor(node.field, fields)?.type !== "date") return false;
-  return !(node.op === "gte" && isRelativeDateValue(node.value));
+  if (node.op === "not") return hasUnshowableDate(node.child, fields, true);
+  if (!isLeaf(node) || !("field" in node)) return false;
+  if (!DATE_COMPARISONS.has(node.op)) return false;
+  const field = fieldFor(node.field, fields);
+  if (field?.type !== "date") return false;
+  return isNegated || hasNoDateChip(node, field);
 }
 
 // ─── chip → AST ──────────────────────────────────────────────────────────────
@@ -299,10 +325,11 @@ function comparisonToOperator(
   value: MetadataValue,
 ): string {
   if (astOp === "eq") {
+    // A boolean on a date field is a bad value shown in the date box (SR-16).
+    if (fieldType === "date") return "is-on";
     if (value === true) return "is-true";
     if (value === false) return "is-false";
     if (fieldType === "number") return "equals";
-    if (fieldType === "date") return "is-on";
     return "is"; // text, select, resource-ref
   }
   if (astOp === "ne") {
@@ -529,7 +556,7 @@ function astNodeToGroup(
 /**
  * Converts a QueryAST back to chip groups. Returns null if the AST is not
  * two-level compatible (use `isTwoLevelCompatible` to check first) or has a
- * date bound no chip can show.
+ * date condition no chip can show.
  *
  * Pass `savedQueries` to resolve `ref` node IDs to human-readable names on
  * the resulting ref chips.
@@ -540,7 +567,7 @@ export function astToGroups(
   savedQueries?: Array<{ id: string; name: string }>,
 ): { groups: QueryGroup[]; globalCombinator: GlobalCombinator } | null {
   if (!isTwoLevelCompatible(ast, fields)) return null;
-  if (hasLoneDateBound(ast, fields)) return null;
+  if (hasUnshowableDate(ast, fields)) return null;
 
   // Single chip node
   if (isSingleChipNode(ast, fields)) {

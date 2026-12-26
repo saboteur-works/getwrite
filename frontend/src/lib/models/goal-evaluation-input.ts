@@ -74,24 +74,37 @@ async function loadConfigWithoutSchema(
 }
 
 /**
- * The config and date field keys. A malformed metadata schema alone does not
- * fail the load: it is reported as unreadable, so the evaluator fails only a
- * query that depends on it (flexible-dates SR-15). Every other error throws.
+ * {@link loadProjectConfig}, except that a malformed metadata schema alone does
+ * not fail the load: the config is returned without it and the schema is
+ * reported as unreadable (flexible-dates SR-15). Every other error throws,
+ * unchanged, locked-access errors included.
+ *
+ * @param projectRoot - Absolute path to the project root.
+ */
+export async function loadConfigToleratingSchema(
+  projectRoot: string,
+): Promise<{ config: ProjectConfig; isSchemaUnreadable: boolean }> {
+  try {
+    const config = await loadProjectConfig(projectRoot);
+    return { config, isSchemaUnreadable: false };
+  } catch (err) {
+    if (!isSchemaOnlyError(err)) throw err;
+    const config = await loadConfigWithoutSchema(projectRoot);
+    return { config, isSchemaUnreadable: true };
+  }
+}
+
+/**
+ * The config and date field keys. An unreadable schema is passed on, so the
+ * evaluator fails only a query that depends on it.
  */
 async function loadGoalConfig(
   projectRoot: string,
 ): Promise<Pick<QueryContext, "config" | "dateFields">> {
-  try {
-    const config = await loadProjectConfig(projectRoot);
-    const dateFields = await getEffectiveDateFieldKeys(projectRoot);
-    return { config, dateFields };
-  } catch (err) {
-    if (!isSchemaOnlyError(err)) throw err;
-    return {
-      config: await loadConfigWithoutSchema(projectRoot),
-      dateFields: "schema-unreadable",
-    };
-  }
+  const { config, isSchemaUnreadable } =
+    await loadConfigToleratingSchema(projectRoot);
+  if (isSchemaUnreadable) return { config, dateFields: "schema-unreadable" };
+  return { config, dateFields: await getEffectiveDateFieldKeys(projectRoot) };
 }
 
 /**

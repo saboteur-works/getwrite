@@ -135,7 +135,6 @@ describe("the other rows of SR-10", () => {
     "2024-01-05 10:00:00 +0000",
     "AD 1800s BCE",
     "10000s",
-    "   ",
   ])("says only that %j is not understood", (typed) => {
     expect(messageFor(typed)).toBe(PLAIN);
   });
@@ -168,4 +167,19 @@ describe("values that are not text", () => {
       });
     },
   );
+});
+
+describe("a stored value of only spaces (flexible-dates SR-16)", () => {
+  it.each([" ", "   ", "\t"])("asks a query box for a date for %j", (value) => {
+    expect(describeDateValue(value, "query")).toEqual({
+      isUnderstood: false,
+      message: "Enter a date.",
+    });
+  });
+
+  it("leaves the sidebar message as it was", () => {
+    expect(describeDateValue("   ", "sidebar")?.message).toBe(
+      "Not understood. It will be kept as typed and left out of date order.",
+    );
+  });
 });

@@ -251,3 +251,64 @@ test("timeline view dashed bars are visible at phone width", async ({
     expect((await bar.boundingBox())!.width).toBeGreaterThanOrEqual(24);
   }
 });
+
+/** What hover or focus draws on a chip: its filter and the ring around it. */
+async function readChipRing(
+  chip: Locator,
+): Promise<{ filter: string; style: string; offset: number; color: number[] }> {
+  return chip.evaluate((button) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    const context = canvas.getContext("2d", { willReadFrequently: true })!;
+    const style = getComputedStyle(button);
+    context.fillStyle = style.outlineColor;
+    context.fillRect(0, 0, 1, 1);
+    return {
+      filter: style.filter,
+      style: style.outlineStyle,
+      offset: parseFloat(style.outlineOffset),
+      color: Array.from(context.getImageData(0, 0, 1, 1).data),
+    };
+  });
+}
+
+for (const scheme of ["light", "dark"] as const) {
+  for (const state of ["hover", "focus"] as const) {
+    test(`timeline view dashed bar keeps its outline on ${state} in ${scheme}`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto(`${VAGUE_STORY}&globals=colorMode:${scheme}`);
+
+      const night = page.getByRole("button", {
+        name: "A Night, c. 1 June 1850",
+      });
+      await expect(night).toBeVisible();
+      const resting = await night.evaluate(
+        (button) => getComputedStyle(button).backgroundColor,
+      );
+      await (state === "hover" ? night.hover() : night.focus());
+
+      const border = await readChipStyle(night);
+      expect(border.borderStyle).toBe("dashed");
+      expect(border.contrast).toBeGreaterThanOrEqual(3);
+      const [red, green, blue] = border.outline;
+      expect(red > green * 1.5 && red > blue * 1.5).toBe(false);
+
+      // Hover or focus still shows, without covering or brightening the dashes.
+      const ring = await readChipRing(night);
+      expect(ring.filter).toBe("none");
+      expect(ring.style).toBe("solid");
+      expect(ring.offset).toBeGreaterThanOrEqual(0);
+      const [ringRed, ringGreen, ringBlue, alpha] = ring.color;
+      expect(alpha).toBe(255);
+      expect(ringRed > ringGreen * 1.5 && ringRed > ringBlue * 1.5).toBe(false);
+      expect(
+        await night.evaluate(
+          (button) => getComputedStyle(button).backgroundColor,
+        ),
+      ).not.toBe(resting);
+    });
+  }
+}

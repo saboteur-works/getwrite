@@ -856,3 +856,72 @@ describe("filtered daily figure (Feature 98 Task 20)", () => {
     });
   });
 });
+
+describe("daily figure with a malformed metadata schema (flexible-dates SR-15)", () => {
+  const prevEnv = process.env.GETWRITE_PROJECTS_DIR;
+  const DOC = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const BAD_SCHEMA = { groups: "nope" };
+
+  async function setConfig(config: Record<string, unknown>): Promise<void> {
+    await writeFile(`${ROOT}/project.json`, projectJson(config), "utf8");
+  }
+  const read = () => getWritingLogAggregateCore(PID, FROM, TO);
+
+  beforeEach(async () => {
+    process.env.GETWRITE_PROJECTS_DIR = TENANT;
+    setStorageAdapter(createMemoryAdapter());
+    await mkdir(`${ROOT}/resources/${DOC}`, { recursive: true });
+    await mkdir(`${ROOT}/meta/writing-log`, { recursive: true });
+    await writeFile(
+      `${ROOT}/meta/resource-${DOC}.meta.json`,
+      JSON.stringify({ id: DOC, type: "text", userMetadata: {} }),
+      "utf8",
+    );
+    await appendWritingLogEntry(
+      ROOT,
+      { added: 10, deleted: 0, documentId: DOC },
+      "2026-09-26T01:00:00.000Z",
+    );
+  });
+  afterEach(() => {
+    if (prevEnv === undefined) delete process.env.GETWRITE_PROJECTS_DIR;
+    else process.env.GETWRITE_PROJECTS_DIR = prevEnv;
+  });
+
+  it("is computed under a goal filter on built-in fields only", async () => {
+    await setConfig({
+      dailyWordGoal: 100,
+      goalFilter: { op: "eq", field: "type", value: "text" },
+      metadataSchema: BAD_SCHEMA,
+    });
+    const result = await read();
+    expect(result.totals.net).toBe(10);
+    expect(result.goal).toBe(100);
+    expect(result.isFiltered).toBe(true);
+  });
+
+  it("is computed with no goal filter", async () => {
+    await setConfig({ metadataSchema: BAD_SCHEMA });
+    expect((await read()).totals.net).toBe(10);
+  });
+
+  it("is unavailable under a goal filter on a schema field", async () => {
+    await setConfig({
+      goalFilter: { op: "eq", field: "status", value: "draft" },
+      metadataSchema: BAD_SCHEMA,
+    });
+    await expect(read()).rejects.toBeInstanceOf(
+      GoalFilteredFigureUnavailableError,
+    );
+  });
+
+  it("still fails on an unreadable project.json", async () => {
+    await writeFile(`${ROOT}/project.json`, "{broken", "utf8");
+    await expect(read()).rejects.toBeInstanceOf(SyntaxError);
+  });
+
+  it("still fails when the config is bad outside the schema", async () => {
+    await setConfig({ maxRevisions: "many", metadataSchema: BAD_SCHEMA });
+    await expect(read()).rejects.toThrow();
+  });
+});

@@ -46,7 +46,6 @@ export function dateFieldsOf(
 
 /** Why one queried value cannot be compared, or null when it can. */
 function explainValue(value: unknown): string | null {
-  if (typeof value === "string" && value.trim() === "") return EMPTY_MESSAGE;
   const feedback = describeDateValue(value, "query");
   if (!feedback) return EMPTY_MESSAGE;
   return feedback.isUnderstood ? null : feedback.message;
