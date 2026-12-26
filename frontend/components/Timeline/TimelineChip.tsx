@@ -29,8 +29,7 @@ const FINAL_STATUSES = ["Final", "Approved", "Published", "Polished"] as const;
  * chip was announced as a plain list item, with nothing to say it could be
  * clicked. Splitting the two puts the list semantics on the box and leaves
  * the button a button. The box carries the absolute positioning so the
- * button can simply fill it, which also keeps `outlineOverlay`'s `inset: 0`
- * resolving against the same rectangle as before.
+ * button can simply fill it.
  */
 function ChipSlot({
   style,
@@ -69,6 +68,12 @@ export default function TimelineChip({
     status as (typeof OUTLINE_STATUSES)[number],
   );
 
+  // The fill is handed to timeline.css, which pairs it with a text colour that
+  // is legible on it in each colour scheme. No colour or opacity is set inline.
+  const fillStyle = {
+    "--timeline-chip-fill": item.color ?? "var(--timeline-item-bg)",
+  } as React.CSSProperties;
+
   if (variant === "pin") {
     return (
       <ChipSlot
@@ -83,15 +88,15 @@ export default function TimelineChip({
           type="button"
           data-item-id={item.id}
           aria-haspopup="dialog"
-          className="timeline-chip"
+          className="timeline-chip timeline-chip-solid"
           aria-label={item.label}
           onClick={() => item.onClick?.(item.id)}
           onMouseEnter={onMouseEnter}
           onMouseLeave={onMouseLeave}
           style={{
+            ...fillStyle,
             width: "100%",
             height: "100%",
-            backgroundColor: item.color ?? "var(--timeline-item-bg)",
             borderRadius: "1px",
             border: "none",
             cursor: item.onClick ? "pointer" : "default",
@@ -110,11 +115,14 @@ export default function TimelineChip({
     height: "var(--timeline-item-height)",
   };
 
+  const fillClass = isOutline
+    ? "timeline-chip timeline-chip-outline"
+    : "timeline-chip timeline-chip-solid";
+
   const sharedStyle: React.CSSProperties = {
+    ...fillStyle,
     width: "100%",
     height: "100%",
-    backgroundColor: item.color ?? "var(--timeline-item-bg)",
-    color: "rgba(10,10,10,0.82)",
     borderRadius: "var(--timeline-item-radius)",
     fontFamily: "var(--timeline-font-family)",
     border: "none",
@@ -127,28 +135,14 @@ export default function TimelineChip({
     alignItems: "center",
     textAlign: "left",
     ...(isFinal ? { boxShadow: "inset 2px 0 0 rgba(212,64,64,0.75)" } : {}),
-    ...(isOutline ? { opacity: 0.72 } : {}),
   };
-
-  const outlineOverlay = isOutline ? (
-    <span
-      style={{
-        position: "absolute",
-        inset: 0,
-        borderRadius: "var(--timeline-item-radius)",
-        pointerEvents: "none",
-        background:
-          "repeating-linear-gradient(45deg, var(--timeline-outline-stripe) 0px, var(--timeline-outline-stripe) 1.5px, transparent 1.5px, transparent 5px)",
-      }}
-    />
-  ) : null;
 
   // A date coarser than a day, or approximate (SR-18). The outline and fill
   // come from the class, so no border, background or opacity is set inline:
   // fading the button would take the outline below 3:1 contrast.
   if (variant === "vague") {
     const text = writeVagueLabel(item);
-    const tint = item.color ?? "var(--timeline-item-bg)";
+    const tint = item.color ?? "var(--timeline-vague-fallback)";
     return (
       <ChipSlot
         style={{
@@ -160,7 +154,7 @@ export default function TimelineChip({
           type="button"
           data-item-id={item.id}
           aria-haspopup="dialog"
-          className="timeline-chip timeline-chip-vague"
+          className={`timeline-chip timeline-chip-vague${isOutline ? " timeline-chip-hatched" : ""}`}
           aria-label={text}
           onClick={() => item.onClick?.(item.id)}
           onMouseEnter={onMouseEnter}
@@ -178,7 +172,6 @@ export default function TimelineChip({
           }
         >
           {text}
-          {outlineOverlay}
         </button>
       </ChipSlot>
     );
@@ -191,7 +184,7 @@ export default function TimelineChip({
           type="button"
           data-item-id={item.id}
           aria-haspopup="dialog"
-          className="timeline-chip"
+          className={fillClass}
           aria-label={item.label}
           onClick={() => item.onClick?.(item.id)}
           onMouseEnter={onMouseEnter}
@@ -204,7 +197,6 @@ export default function TimelineChip({
           }}
         >
           {item.label.split(" ")[0]}
-          {outlineOverlay}
         </button>
       </ChipSlot>
     );
@@ -217,7 +209,7 @@ export default function TimelineChip({
         type="button"
         data-item-id={item.id}
         aria-haspopup="dialog"
-        className="timeline-chip"
+        className={fillClass}
         aria-label={item.label}
         onClick={() => item.onClick?.(item.id)}
         onMouseEnter={onMouseEnter}
@@ -230,7 +222,6 @@ export default function TimelineChip({
         }}
       >
         {item.label}
-        {outlineOverlay}
       </button>
     </ChipSlot>
   );

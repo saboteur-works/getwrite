@@ -23,6 +23,17 @@
   /* Item chips */
   --timeline-item-bg: #1976d2;
   --timeline-item-color: #ffffff;
+  /* Text on a solid chip. */
+  --timeline-item-text: #ffffff;
+  /* Laid over a hovered solid fill, moving it away from its text. */
+  --timeline-item-hover-shade: rgba(0, 0, 0, 0.18);
+  /* An Outline chip: how much of the fill shows over the track, its text, and
+     a hatch stripe that moves the fill away from that text. */
+  --timeline-outline-fill-strength: 78%;
+  --timeline-outline-text: #1a1a1a;
+  --timeline-outline-fill-stripe: rgba(255, 255, 255, 0.35);
+  /* Tint of a dashed bar with no colour of its own. */
+  --timeline-vague-fallback: #1976d2;
   --timeline-item-radius: 3px;
   --timeline-item-height: 28px;
   --timeline-item-min-width: 120px;
@@ -31,7 +42,7 @@
   /* Narrowest a dashed bar is drawn, so that its dashes still read. */
   --timeline-item-vague-min-width: 24px;
 
-  /* Outline chip hatch stripe color */
+  /* Hatch stripe on a dashed bar with an Outline status */
   --timeline-outline-stripe: rgba(0, 0, 0, 0.28);
 
   /* Group label column */
@@ -221,6 +232,51 @@
   white-space: nowrap;
 }
 
+/* ── Solid and Outline fills ──
+ * Not scoped under .timeline-root, so a chip drawn on its own has them too. An
+ * Outline chip fades its fill into the track, never the chip, so its text stays
+ * opaque. The hatch is a background image, so it is always behind the text.
+ */
+.timeline-chip-solid {
+  background-color: var(--timeline-chip-fill, var(--timeline-item-bg));
+  color: var(--timeline-item-text);
+}
+
+.timeline-chip-outline {
+  background-color: color-mix(
+    in srgb,
+    var(--timeline-chip-fill, var(--timeline-item-bg))
+      var(--timeline-outline-fill-strength),
+    var(--timeline-track-bg)
+  );
+  color: var(--timeline-outline-text);
+}
+
+.timeline-chip-outline,
+.timeline-root .timeline-outline-swatch {
+  background-image: repeating-linear-gradient(
+    45deg,
+    var(--timeline-outline-fill-stripe) 0px,
+    var(--timeline-outline-fill-stripe) 1.5px,
+    transparent 1.5px,
+    transparent 5px
+  );
+}
+
+.timeline-root .timeline-outline-swatch {
+  width: 22px;
+  height: 9px;
+  box-sizing: border-box;
+  border: 0.5px solid var(--timeline-axis-color);
+  border-radius: 2px;
+  flex-shrink: 0;
+  background-color: color-mix(
+    in srgb,
+    var(--timeline-item-bg) var(--timeline-outline-fill-strength),
+    var(--timeline-track-bg)
+  );
+}
+
 /* ── Dashed bar: a date coarser than a day, or approximate ──
  * Not scoped under .timeline-root, so a chip drawn on its own has it too. The
  * outline and text read the host's text tokens, which follow the colour scheme;
@@ -238,7 +294,7 @@
   border-radius: var(--timeline-item-radius);
   background: color-mix(
     in srgb,
-    var(--timeline-vague-tint, var(--timeline-item-bg)) 22%,
+    var(--timeline-vague-tint, var(--timeline-vague-fallback)) 22%,
     transparent
   );
   color: var(--color-gw-primary, #1a1a1a);
@@ -260,10 +316,22 @@
  * Scoped under .timeline-root so styles don't bleed into host app.
  */
 .timeline-root .timeline-chip:hover {
-  filter: brightness(1.3);
   outline: 1px solid rgba(245, 244, 240, 0.5);
   outline-offset: -1px;
-  transition: filter 0.1s ease;
+}
+
+/* Only the fill is shaded: a filter would change the text with it. */
+.timeline-root .timeline-chip-solid:hover {
+  background-image: linear-gradient(
+    var(--timeline-item-hover-shade),
+    var(--timeline-item-hover-shade)
+  );
+}
+
+/* A faded fill cannot shift either way without losing contrast against its
+ * text or the track, so an Outline chip shows hover by its ring alone. */
+.timeline-root .timeline-chip-outline:hover {
+  outline-color: var(--color-gw-primary, #1a1a1a);
 }
 
 .timeline-root .timeline-chip:focus-visible {
@@ -272,15 +340,14 @@
 }
 
 /* A dashed bar's outline is its border, so hover and focus must not paint over
- * or brighten it (SR-18). The fill deepens and a ring is drawn outside the
+ * it (SR-18). The fill deepens and a ring is drawn outside the
  * dashes, in the primary text colour, which follows the scheme and is not red.
  */
 .timeline-root .timeline-chip-vague:hover,
 .timeline-root .timeline-chip-vague:focus-visible {
-  filter: none;
   background: color-mix(
     in srgb,
-    var(--timeline-vague-tint, var(--timeline-item-bg)) 38%,
+    var(--timeline-vague-tint, var(--timeline-vague-fallback)) 38%,
     transparent
   );
   outline: 1px solid var(--color-gw-primary, #1a1a1a);
@@ -289,4 +356,18 @@
 
 .timeline-root .timeline-chip-vague:focus-visible {
   outline-width: 2px;
+}
+
+/* The hatch of a dashed bar. Last, and more specific than the rules above,
+ * whose `background` shorthand would otherwise clear it. */
+.timeline-chip.timeline-chip-hatched,
+.timeline-root .timeline-chip.timeline-chip-hatched:hover,
+.timeline-root .timeline-chip.timeline-chip-hatched:focus-visible {
+  background-image: repeating-linear-gradient(
+    45deg,
+    var(--timeline-outline-stripe) 0px,
+    var(--timeline-outline-stripe) 1.5px,
+    transparent 1.5px,
+    transparent 5px
+  );
 }

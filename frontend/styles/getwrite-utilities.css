@@ -48,7 +48,13 @@
   --timeline-axis-color: var(--color-gw-border);
   --timeline-axis-label-size: 9px;
   --timeline-axis-label-color: var(--color-gw-secondary);
-  --timeline-item-bg: var(--color-gw-chrome3);
+  --timeline-item-bg: var(--color-fg-inv-tertiary);
+  --timeline-item-text: #f5f4f0;
+  --timeline-item-hover-shade: rgba(0, 0, 0, 0.18);
+  --timeline-outline-fill-strength: 78%;
+  --timeline-outline-text: var(--color-gw-primary);
+  --timeline-outline-fill-stripe: rgba(245, 244, 240, 0.35);
+  --timeline-vague-fallback: var(--color-gw-chrome3);
   --timeline-item-color: var(--color-gw-primary);
   --timeline-item-radius: 3px;
   --timeline-item-height: 28px;
@@ -68,10 +74,10 @@
 
   /* POV chip palette — deeper for contrast on the light paper surface */
   --timeline-pov-0: #4a6e94;
-  --timeline-pov-1: #5a8060;
-  --timeline-pov-2: #8a7040;
+  --timeline-pov-1: #547859;
+  --timeline-pov-2: #83693c;
   --timeline-pov-3: #6a5080;
-  --timeline-pov-4: #3e8082;
+  --timeline-pov-4: #397779;
   --timeline-pov-5: #7a5040;
   --timeline-pov-6: #5e6a4e;
   --timeline-pov-7: #7a5a6e;
@@ -147,6 +153,12 @@
   --timeline-track-bg: #0c0c0b;
   --timeline-outline-stripe: rgba(0, 0, 0, 0.28);
   --timeline-row-tint: rgba(255, 255, 255, 0.011);
+  --timeline-item-bg: var(--color-fg-tertiary);
+  --timeline-item-text: #0a0a0a;
+  --timeline-item-hover-shade: rgba(255, 255, 255, 0.18);
+  --timeline-outline-fill-strength: 72%;
+  --timeline-outline-text: var(--color-gw-primary);
+  --timeline-outline-fill-stripe: rgba(0, 0, 0, 0.28);
 }
 
 /* Mirror the shell cascade on the document root so Radix portals (rendered to
@@ -172,6 +184,17 @@ html.gw-theme-light {
   --color-gw-dialogue-highlight: rgba(40, 150, 150, 0.18);
   /* Spell-check underline (Task 35): 5.52:1 on paper #f0ede6; 6.69:1 on #1c1c1a. Never red. */
   --color-gw-spell-underline: #1d5fa8;
+
+  /* Timeline chip colours, matching the .appshell-shell block above. */
+  --timeline-track-bg: var(--color-gw-chrome);
+  --timeline-item-bg: var(--color-fg-inv-tertiary);
+  --timeline-item-text: #f5f4f0;
+  --timeline-item-hover-shade: rgba(0, 0, 0, 0.18);
+  --timeline-outline-fill-strength: 78%;
+  --timeline-outline-text: var(--color-gw-primary);
+  --timeline-outline-fill-stripe: rgba(245, 244, 240, 0.35);
+  --timeline-outline-stripe: rgba(0, 0, 0, 0.2);
+  --timeline-vague-fallback: var(--color-gw-chrome3);
 }
 
 html.gw-theme-dark {
@@ -195,6 +218,17 @@ html.gw-theme-dark {
   --color-gw-dialogue-highlight: rgba(60, 180, 180, 0.24);
   /* Spell-check underline (Task 35): 5.52:1 on paper #f0ede6; 6.69:1 on #1c1c1a. Never red. */
   --color-gw-spell-underline: #6aa6e8;
+
+  /* Timeline chip colours, matching the dark .appshell-shell block above. */
+  --timeline-track-bg: #0c0c0b;
+  --timeline-item-bg: var(--color-fg-tertiary);
+  --timeline-item-text: #0a0a0a;
+  --timeline-item-hover-shade: rgba(255, 255, 255, 0.18);
+  --timeline-outline-fill-strength: 72%;
+  --timeline-outline-text: var(--color-gw-primary);
+  --timeline-outline-fill-stripe: rgba(0, 0, 0, 0.28);
+  --timeline-outline-stripe: rgba(0, 0, 0, 0.28);
+  --timeline-vague-fallback: var(--color-gw-chrome3);
 }
 
 /* ── REDUCED MOTION ── (only permitted !important blocks in this file) */

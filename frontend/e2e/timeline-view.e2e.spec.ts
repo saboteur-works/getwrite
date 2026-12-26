@@ -213,11 +213,124 @@ for (const scheme of ["light", "dark"] as const) {
       expect((await readChipStyle(chip)).borderStyle).not.toBe("dashed");
     }
     // Only the Outline item is hatched.
-    await expect(
-      page.getByRole("button", { name: "Drafted" }).locator("span"),
-    ).toHaveCount(1);
-    await expect(night.locator("span")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Drafted" })).toHaveCSS(
+      "background-image",
+      /repeating-linear-gradient/,
+    );
+    await expect(night).toHaveCSS("background-image", "none");
   });
+}
+
+/**
+ * A chip's colours as painted: its fill over the track, the text against that
+ * fill and against each hatch stripe on it, and anything fading or filtering it.
+ */
+async function readChipColors(
+  chip: Locator,
+): Promise<{ text: number; fill: number; opacity: number; filter: string }> {
+  return chip.evaluate((button) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    const context = canvas.getContext("2d", { willReadFrequently: true })!;
+    // Paints the layers in order and returns the luminance of the result.
+    const paint = (layers: string[]): number => {
+      for (const layer of layers) {
+        context.fillStyle = layer;
+        context.fillRect(0, 0, 1, 1);
+      }
+      const [r, g, b] = Array.from(
+        context.getImageData(0, 0, 1, 1).data.slice(0, 3),
+      ).map((channel) => {
+        const c = channel / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const ratio = (a: number, b: number): number =>
+      (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+
+    const style = getComputedStyle(button);
+    const track = getComputedStyle(
+      button.closest('[role="list"]')!,
+    ).backgroundColor;
+    const image = style.backgroundImage;
+    const colors = image.match(/(rgba?|color)\([^()]*\)/g) ?? [];
+    // A repeating gradient is the hatch; a plain one is the hover shade.
+    const isHatch = image.startsWith("repeating-linear-gradient");
+    const surface = [track, style.backgroundColor];
+    if (!isHatch) surface.push(...colors);
+    const behindText = [surface];
+    if (isHatch) behindText.push(...colors.map((c) => [...surface, c]));
+
+    let opacity = 1;
+    for (let node: Element | null = button; node; node = node.parentElement) {
+      opacity *= Number(getComputedStyle(node).opacity);
+    }
+    const textColor = paint([style.color]);
+    return {
+      text: Math.min(
+        ...behindText.map((layers) => ratio(textColor, paint(layers))),
+      ),
+      fill: ratio(paint(surface), paint([track])),
+      opacity,
+      filter: style.filter,
+    };
+  });
+}
+
+const CHIP_COLORS_STORY = "/iframe.html?id=timeline-timeline--chip-colors";
+
+const CHIP_NAMES = [
+  "No POV",
+  ...Array.from({ length: 8 }, (_, slot) => `POV ${slot}`),
+];
+
+/** Lowest ratios allowed for each treatment's text and fill. */
+const CHIP_LIMITS = [
+  { kind: "solid", text: 4.5, fill: 4.4 },
+  { kind: "final", text: 4.5, fill: 4.4 },
+  { kind: "pin", text: null, fill: 4.4 },
+  // In dark, the POV 3 and POV 5 Outline fills come to 2.86 and 2.93: no one
+  // fade level holds both their fill at 3:1 and every slot's text at 4.5:1.
+  { kind: "outline", text: 4.5, fill: { light: 3, dark: 2.8 } },
+  // A dashed bar is marked out by its border, not by its fill.
+  { kind: "dashed", text: 4.5, fill: null },
+] as const;
+
+for (const scheme of ["light", "dark"] as const) {
+  for (const state of ["rest", "hover"] as const) {
+    test(`timeline view chips are legible at ${state} in ${scheme}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto(`${CHIP_COLORS_STORY}&globals=colorMode:${scheme}`);
+
+      const failures: string[] = [];
+      for (const slot of CHIP_NAMES) {
+        for (const { kind, text, fill } of CHIP_LIMITS) {
+          const name = `${slot} ${kind}`;
+          const chip = page.locator(`button[data-item-id="${name}"]`);
+          await expect(chip).toBeAttached();
+          if (state === "hover") await chip.hover();
+
+          const painted = await readChipColors(chip);
+          const minimumFill =
+            typeof fill === "object" && fill ? fill[scheme] : fill;
+          if (text !== null && painted.text < text) {
+            failures.push(`${name} text ${painted.text.toFixed(2)}`);
+          }
+          if (minimumFill !== null && painted.fill < minimumFill) {
+            failures.push(`${name} fill ${painted.fill.toFixed(2)}`);
+          }
+          expect(painted.opacity).toBe(1);
+          expect(painted.filter).toBe("none");
+        }
+      }
+      expect(failures).toEqual([]);
+    });
+  }
 }
 
 test("timeline view draws a one-day Duration one day long", async ({
