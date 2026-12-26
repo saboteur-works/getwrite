@@ -146,7 +146,7 @@ export function DateConditionRange({
       : { from: "", to: "" };
 
   return (
-    <div className="inline-flex max-w-full flex-wrap items-start gap-1">
+    <div className="picker-date-range inline-flex min-w-0 max-w-full flex-wrap items-start gap-1">
       <DateConditionBox
         label={`${label} from`}
         targetKey={`${targetKey}:from`}

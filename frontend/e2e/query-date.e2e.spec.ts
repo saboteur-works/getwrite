@@ -70,6 +70,62 @@ async function expectFits(page: Page, target: Locator): Promise<void> {
   expect(isClipped).toBe(false);
 }
 
+/**
+ * "is between" in a builder narrower than its two boxes side by side: the
+ * boxes and their messages stay inside the condition (SR-16). 660px is the
+ * builder at 1280x800 with both sidebars open.
+ */
+const NARROW = [
+  { name: "a 660px builder", viewport: DESKTOP, width: 660 },
+  { name: "a 480px builder", viewport: DESKTOP, width: 480 },
+  { name: "phone width", viewport: PHONE, width: null },
+];
+
+async function expectWithin(inner: Locator, outer: Locator): Promise<void> {
+  const a = await inner.boundingBox();
+  const b = await outer.boundingBox();
+  expect(a).not.toBeNull();
+  expect(b).not.toBeNull();
+  expect(a!.x).toBeGreaterThanOrEqual(b!.x - 0.5);
+  expect(a!.x + a!.width).toBeLessThanOrEqual(b!.x + b!.width + 0.5);
+}
+
+for (const layout of NARROW) {
+  test.describe(`query date range, ${layout.name}`, () => {
+    test.use({ viewport: layout.viewport });
+
+    test("keeps both boxes inside the condition", async ({ page }) => {
+      await openStory(page, "between");
+      const group = page.getByRole("group", { name: "Filter condition" });
+      const container = group.locator("xpath=..");
+      if (layout.width !== null) {
+        await container.evaluate((element, width) => {
+          element.style.width = `${width}px`;
+          element.style.boxSizing = "border-box";
+          element.style.overflow = "auto";
+        }, layout.width);
+      }
+      const from = box(page, "Event date from");
+      const to = box(page, "Event date to");
+      await from.fill("12/03/1847");
+      await to.fill("12/03/1848");
+      await to.press("Enter");
+      const messages = page.getByText(ALL_NUMERIC);
+      await expect(messages).toHaveCount(2);
+
+      await expectWithin(group, container);
+      for (const target of [from, to, messages.first(), messages.last()]) {
+        await expectWithin(target, group);
+      }
+      expect(
+        await container.evaluate(
+          (element) => element.scrollWidth - element.clientWidth,
+        ),
+      ).toBeLessThanOrEqual(0);
+    });
+  });
+}
+
 const LAYOUTS = [
   { name: "desktop", viewport: DESKTOP, globals: "" },
   { name: "phone width", viewport: PHONE, globals: "" },

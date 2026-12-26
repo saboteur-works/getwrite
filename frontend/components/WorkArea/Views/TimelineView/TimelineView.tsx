@@ -21,6 +21,11 @@ export interface TimelineViewProps {
    * without the host CSS loaded).
    */
   colors?: string[];
+  /**
+   * Called with a resource's id just before activating its item selects it,
+   * so the host can tell this selection from one made elsewhere.
+   */
+  onSelectItem?: (id: string) => void;
 }
 
 function resolvePovDisplay(pov: unknown): string | undefined {
@@ -54,6 +59,7 @@ const DEFAULT_POV_PALETTE = [
 export default function TimelineView({
   className = "",
   colors = DEFAULT_POV_PALETTE,
+  onSelectItem,
 }: TimelineViewProps) {
   const dispatch = useAppDispatch();
 
@@ -114,11 +120,22 @@ export default function TimelineView({
           color: pov ? povColorMap[pov] : undefined,
           durationMinutes: readDurationMinutes(r.userMetadata?.storyDuration),
           status,
-          onClick: (id: string) => dispatch(setSelectedResourceId(id)),
+          onClick: (id: string) => {
+            onSelectItem?.(id);
+            dispatch(setSelectedResourceId(id));
+          },
           metadata: { pov, status: statusArr, folder, notes },
         };
       });
-  }, [resources, povColorMap, folders, dispatch, isPovEnabled, isNotesEnabled]);
+  }, [
+    resources,
+    povColorMap,
+    folders,
+    dispatch,
+    onSelectItem,
+    isPovEnabled,
+    isNotesEnabled,
+  ]);
 
   const groups = React.useMemo((): TimelineGroup[] => {
     const groupIds = new Set(

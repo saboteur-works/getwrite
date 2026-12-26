@@ -249,7 +249,8 @@ const EMPTY_TAGS: Tag[] = [];
  * The Work Area view the shell shows after a selection of the given type,
  * given the view that is open: text and Source leave Organizer for Edit, a
  * folder leaves Edit and Diff for Organizer, and media leaves Organizer, Diff
- * and Timeline for Edit (the media view). Any other view is kept.
+ * and Timeline for Edit (the media view). Any other view is kept. A selection
+ * made by activating a Timeline item does not come through here.
  *
  * @param current - The open view.
  * @param type - The selected resource's type.
@@ -348,6 +349,12 @@ export default function AppShell({
   );
   const liveResources = useAppSelector((s) => selectResources(s.resources));
   const liveFolders = useAppSelector((s) => selectFolders(s.resources));
+  // The id a Timeline item is selecting, so that selection alone keeps the
+  // Timeline open for media too (SR-21). Read and cleared by the effect below.
+  const timelineSelectionRef = React.useRef<string | null>(null);
+  const noteTimelineSelection = React.useCallback((id: string) => {
+    timelineSelectionRef.current = id;
+  }, []);
   const activeQueryIds = useAppSelector(selectActiveQueryIds);
   const isQueryEvaluating = useAppSelector(selectIsEvaluating);
   const queryEvaluationError = useAppSelector(selectEvaluationErrorMessage);
@@ -521,6 +528,11 @@ export default function AppShell({
     // read and cleared here, once per run this effect already fires for —
     // deliberately not added to the dependency array below, since doing so
     // would cause a redundant extra run when the flag clears.
+    // Re-activating the selected item leaves the ref set with no run here; the
+    // next run is then for another id, so it cannot match.
+    const isFromTimeline =
+      timelineSelectionRef.current === selectedResource?.id;
+    timelineSelectionRef.current = null;
     if (shouldSuppressNextViewAutoSwitch) {
       dispatch(setSuppressNextViewAutoSwitch(false));
       return;
@@ -533,7 +545,9 @@ export default function AppShell({
       selectedType === "image" ||
       selectedType === "audio"
     ) {
-      setView((current) => viewForSelection(current, selectedType));
+      if (!isFromTimeline) {
+        setView((current) => viewForSelection(current, selectedType));
+      }
       setActiveSmartFolderId(null);
       setIsQueryBuilderOpen(false);
     }
@@ -1815,7 +1829,9 @@ export default function AppShell({
                             // tab is disabled when the view is off.
                             if (view === "timeline") {
                               return isTimelineViewEnabled ? (
-                                <TimelineView />
+                                <TimelineView
+                                  onSelectItem={noteTimelineSelection}
+                                />
                               ) : null;
                             }
 
