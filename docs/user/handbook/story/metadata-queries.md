@@ -103,6 +103,8 @@ Hover a smart folder to **edit** it (refine the query) or **delete** it. Editing
 
 A query whose logic goes beyond the two levels of grouping the chip builder supports opens with the banner "Query uses advanced nesting — chip editing is disabled" and a button **Edit in advanced mode** (the builder had no way to make such a query; one was written into the project's `meta/queries` folder by hand to run this). In advanced mode you edit the query directly as JSON (its underlying structure) in a text box, with the buttons **Back to chip view** and **Cancel**. **Back to chip view** refused while the JSON was still nested beyond two levels ("Query uses nesting beyond two levels — edit it to use only simple conditions before restoring chip view."); after the JSON was replaced with a two-level query it showed that query as three chips in two groups.
 
+Not yet in a release: a saved query also opens with this banner when it has a date condition that the operators can't show, such as "not on" a date. Its value is kept.
+
 ## Examples
 
 A few questions you can answer with a saved smart folder:

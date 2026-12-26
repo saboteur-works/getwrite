@@ -536,9 +536,22 @@ outline-offset: 1px
 
 Do not remove or suppress the focus ring. A writer navigating a dense timeline with a keyboard needs a clear, visible position indicator.
 
+### Hover and focus on a dashed bar
+
+A dashed bar's outline is its border, so the two states above do not apply to it: nothing brightens the chip or paints over the dashes.
+
+```
+filter:         none
+background:     the vague tint at 38%
+outline:        1px solid var(--color-gw-primary)   (2px on keyboard focus)
+outline-offset: 1px
+```
+
+The ring sits outside the dashes, follows the colour scheme, and is never red.
+
 ### Click behavior
 
-Clicking a chip navigates immediately to that scene in the Edit view. There is no selected or active state within the Timeline itself — navigation is the action. The tab transition follows the standard `200ms ease` layout transition.
+Clicking a chip, or pressing Enter or Space on it, selects that scene and opens the Timeline's details panel. The Timeline stays open, including for an image or audio item. The chip has no selected or active treatment.
 
 ---
 
