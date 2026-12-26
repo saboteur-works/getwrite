@@ -127,42 +127,61 @@ export function isTwoLevelCompatible(
 const DATE_COMPARISONS = new Set(["eq", "ne", "lt", "gt", "gte", "lte", "in"]);
 
 /**
- * True when no date chip means the same as this date comparison (SR-14):
- * `ne`, `in`, a `gte` or `lte` outside an "is between" pair, and a boolean
- * on a timestamp, whose date picker cannot show it. A relative `gte` is the
- * "in the last" chip.
+ * What kind of date comparison this is when no date chip means the same
+ * (SR-14): `ne`, `in`, a `gte` or `lte` outside an "is between" pair, and a
+ * boolean on a timestamp, whose date picker cannot show it. A relative `gte`
+ * is the "in the last" chip. Null when a chip can show it.
  */
-function hasNoDateChip(node: LeafNode, field: FilterChipField): boolean {
-  if (node.op === "ne" || node.op === "in") return true;
-  if (node.op === "gte") return !isRelativeDateValue(node.value);
-  if (node.op === "lte") return true;
-  return (
+function kindWithoutDateChip(
+  node: LeafNode,
+  field: FilterChipField,
+): string | null {
+  if (node.op === "ne") return 'an "is not"';
+  if (node.op === "in") return 'an "is one of"';
+  if (node.op === "lte") return 'an "on or before"';
+  if (node.op === "gte") {
+    return isRelativeDateValue(node.value) ? null : 'an "on or after"';
+  }
+  const isBooleanOnTimestamp =
     node.op === "eq" &&
     typeof node.value === "boolean" &&
-    getIntrinsicField(field.key) !== undefined
-  );
+    getIntrinsicField(field.key) !== undefined;
+  return isBooleanOnTimestamp ? "a true-or-false" : null;
+}
+
+/** A date comparison that stops a query being shown as chips. */
+export interface UnshowableDate {
+  /** The field's label. */
+  label: string;
+  /** Reads before "date condition", for example `a negated`. */
+  kind: string;
 }
 
 /**
- * True when the query holds a date comparison that chips would change, show
- * with no value box, or drop (a negated one). Such a query stays in advanced
- * mode (SR-16).
+ * The first date comparison that chips would change, show with no value box,
+ * or drop (a negated one), or null. Such a query stays in advanced mode
+ * (SR-16).
  */
-function hasUnshowableDate(
+export function findUnshowableDate(
   node: QueryAST,
   fields: FilterChipField[],
   isNegated = false,
-): boolean {
-  if (isBetweenNode(node, fields)) return false;
+): UnshowableDate | null {
+  if (!isNegated && isBetweenNode(node, fields)) return null;
   if (node.op === "and" || node.op === "or") {
-    return node.children.some((c) => hasUnshowableDate(c, fields, isNegated));
+    for (const child of node.children) {
+      const found = findUnshowableDate(child, fields, isNegated);
+      if (found) return found;
+    }
+    return null;
   }
-  if (node.op === "not") return hasUnshowableDate(node.child, fields, true);
-  if (!isLeaf(node) || !("field" in node)) return false;
-  if (!DATE_COMPARISONS.has(node.op)) return false;
+  if (node.op === "not") return findUnshowableDate(node.child, fields, true);
+  if (!isLeaf(node) || !("field" in node)) return null;
+  if (!DATE_COMPARISONS.has(node.op)) return null;
   const field = fieldFor(node.field, fields);
-  if (field?.type !== "date") return false;
-  return isNegated || hasNoDateChip(node, field);
+  if (field?.type !== "date") return null;
+  const kind = isNegated ? "a negated" : kindWithoutDateChip(node, field);
+  return kind === null ? null : { label: field.label, kind };
 }
 
 // ─── chip → AST ──────────────────────────────────────────────────────────────
@@ -567,7 +586,7 @@ export function astToGroups(
   savedQueries?: Array<{ id: string; name: string }>,
 ): { groups: QueryGroup[]; globalCombinator: GlobalCombinator } | null {
   if (!isTwoLevelCompatible(ast, fields)) return null;
-  if (hasUnshowableDate(ast, fields)) return null;
+  if (findUnshowableDate(ast, fields)) return null;
 
   // Single chip node
   if (isSingleChipNode(ast, fields)) {

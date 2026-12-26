@@ -1,6 +1,7 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
 let fakeState: any = {
   projects: { selectedProjectId: null, projects: {} },
@@ -255,6 +256,37 @@ describe("TimelineView — POV / Notes feature gating (Task 9)", () => {
       screen.queryByRole("button", { name: "Alice" }),
     ).not.toBeInTheDocument();
     expect(screen.queryByText("POV")).not.toBeInTheDocument();
+  });
+
+  it("closes the panel when the filter hides its item, keeping focus on the filter", async () => {
+    enableFeatures({ pov: true });
+    fakeState.resources.resources = [
+      createTextResource({
+        name: "Scene A",
+        plainText: "",
+        userMetadata: { storyDate: "2024-01-01", pov: "Alice" },
+      }),
+      createTextResource({
+        name: "Scene B",
+        plainText: "",
+        userMetadata: { storyDate: "2024-02-01", pov: "Bob" },
+      }),
+    ];
+    const user = userEvent.setup();
+    render(<TimelineView />);
+    await user.click(screen.getByRole("button", { name: /^Scene A/ }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    const filter = screen.getByRole("button", { name: "Bob" });
+    await user.click(filter);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(filter).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "ALL" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("renders a plain chronology when POV is enabled but absent (FR4)", () => {

@@ -87,6 +87,62 @@ test.describe("date box at desktop", () => {
   });
 });
 
+test.describe("date box and its right-click menu", () => {
+  test.use({
+    viewport: DESKTOP,
+    permissions: ["clipboard-read", "clipboard-write"],
+  });
+
+  test("pasting over selected text replaces it, uncommitted", async ({
+    page,
+  }) => {
+    const box = await openStory(page, "empty");
+    await box.pressSequentially("1847-03-12");
+    await page.evaluate(() => navigator.clipboard.writeText("1850"));
+    await box.selectText();
+    await box.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Paste" }).click();
+
+    await expect(box).toHaveValue("1850");
+    await expect(box).toBeFocused();
+    await expect(page.getByTestId("commit-count")).toHaveText("0");
+    await box.press("Enter");
+    await expect(page.getByTestId("stored-value")).toHaveText('"1850"');
+    await expect(page.getByTestId("commit-count")).toHaveText("1");
+  });
+
+  test("cutting takes the selected text", async ({ page }) => {
+    const box = await openStory(page, "empty");
+    await box.pressSequentially("1847");
+    await box.selectText();
+    await box.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Cut" }).click();
+
+    await expect(box).toHaveValue("");
+    await expect(box).toBeFocused();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+      "1847",
+    );
+    await expect(page.getByTestId("commit-count")).toHaveText("0");
+  });
+
+  test("closing the menu, then leaving, commits once", async ({ page }) => {
+    const box = await openStory(page, "empty");
+    await box.pressSequentially("the 1800s");
+    await box.click({ button: "right" });
+    await expect(page.getByRole("menu")).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    await expect(page.getByRole("menu")).toBeHidden();
+    await expect(box).toBeFocused();
+    await expect(box).toHaveValue("the 1800s");
+    await expect(page.getByTestId("commit-count")).toHaveText("0");
+    await page.getByRole("button", { name: "Elsewhere" }).click();
+    await expect(page.getByTestId("commit-count")).toHaveText("1");
+    await expect(page.getByTestId("stored-value")).toHaveText('"the 1800s"');
+  });
+});
+
 test.describe("date box on a phone", () => {
   test.use({ viewport: PHONE });
 

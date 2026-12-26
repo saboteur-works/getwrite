@@ -177,6 +177,7 @@ function DateMessage({
  * One labelled text box for a date, with a read-back below it.
  *
  * Text is committed on Enter and when focus leaves, never on a keystroke.
+ * Focus going to the box's own edit menu is not leaving.
  * Escape restores the stored value. An unchanged box commits nothing.
  *
  * @example
@@ -209,7 +210,9 @@ export default function DateBox({
   // An unchanged box is judged by the stored value: a number is not a date.
   const feedback = describeBox(isChanged ? draft.text : value, text, place);
 
-  useEscapeClosesPopup(isChanged, discard);
+  // With the edit menu open, Escape closes the menu and keeps the draft.
+  const [isMenuOpen, setIsMenuOpen] = React.useState(false);
+  useEscapeClosesPopup(isChanged && !isMenuOpen, discard);
 
   return (
     <div className={`min-w-0 ${className}`}>
@@ -233,6 +236,7 @@ export default function DateBox({
         className="w-full min-w-0 text-gw-label"
         onChange={(event) => type(event.target.value, storedText)}
         onBlur={commit}
+        onEditMenuOpenChange={setIsMenuOpen}
         onKeyDown={(event) => {
           if (event.key === "Enter" && !event.nativeEvent.isComposing) commit();
         }}

@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import { Provider } from "react-redux";
 import SaveQueryDialog from "../components/QueryBuilder/SaveQueryDialog";
+import AdvancedModeToggle from "../components/QueryBuilder/AdvancedModeToggle";
 import QueryBuilder, {
   type QueryGroup,
 } from "../components/QueryBuilder/QueryBuilder";
@@ -318,6 +319,58 @@ describe("QueryBuilder save — bad date conditions (SR-16)", () => {
     expect(onSaveRequest).toHaveBeenCalledOnce();
   });
 
+  function builder(groups: QueryGroup[], rawAst?: QueryAST) {
+    return (
+      <QueryBuilder
+        groups={groups}
+        globalCombinator="and"
+        availableFields={FIELDS}
+        isAdvanced={rawAst !== undefined}
+        rawAst={rawAst}
+        onSaveRequest={vi.fn()}
+      />
+    );
+  }
+
+  it("does not bring the alert back for a later empty condition", () => {
+    const { rerender } = render(builder(groupsWith("")));
+    save();
+    rerender(builder(groupsWith("1894")));
+    rerender(builder(groupsWith("")));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("does not carry the alert to another query", () => {
+    const { rerender } = render(builder(groupsWith("")));
+    save();
+    const [other] = groupsWith("soon");
+    rerender(builder([{ ...other, id: "g2" }]));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("does not carry the alert to another advanced query", () => {
+    const first: QueryAST = { op: "lte", field: "storyDate", value: "" };
+    const { rerender } = render(builder([], first));
+    save();
+    expect(screen.getByRole("alert")).toBeTruthy();
+    rerender(builder([], { op: "lte", field: "storyDate", value: "soon" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps the alert while the same query is still refused", () => {
+    const [group] = groupsWith("");
+    const { rerender } = render(builder([group]));
+    save();
+    rerender(
+      builder([
+        group,
+        { ...groupsWith("1894")[0], id: "g2" },
+        { ...group, id: "g3" },
+      ]),
+    );
+    expect(screen.getByRole("alert")).toBeTruthy();
+  });
+
   it("checks the raw AST of an advanced query", () => {
     const onSaveRequest = vi.fn();
     render(
@@ -347,6 +400,84 @@ describe("QueryBuilder save — bad date conditions (SR-16)", () => {
     );
     save();
     expect(onSaveRequest).toHaveBeenCalledOnce();
+  });
+});
+
+describe("AdvancedModeToggle — back to chip view", () => {
+  const FIELDS: FilterChipField[] = [
+    { key: "storyDate", label: "Story date", type: "date" },
+    { key: "createdAt", label: "Created", type: "date" },
+    { key: "wordCount", label: "Words", type: "number" },
+  ];
+  const date = { field: "storyDate", value: "1894" };
+  const pair = (field: string, from: string | number, to: string | number) =>
+    ({
+      op: "and",
+      children: [
+        { op: "gte", field, value: from },
+        { op: "lte", field, value: to },
+      ],
+    }) satisfies QueryAST;
+
+  function restore(ast: QueryAST) {
+    const onRestore = vi.fn();
+    render(
+      <AdvancedModeToggle
+        initialJson={JSON.stringify(ast)}
+        availableFields={FIELDS}
+        onRestore={onRestore}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Back to chip view" }));
+    return onRestore;
+  }
+
+  it.each<[string, string, QueryAST]>([
+    ["ne", 'an "is not"', { op: "ne", ...date }],
+    ["in", 'an "is one of"', { op: "in", field: "storyDate", value: ["1894"] }],
+    ["a lone gte", 'an "on or after"', { op: "gte", ...date }],
+    ["a lone lte", 'an "on or before"', { op: "lte", ...date }],
+    ["a negation", "a negated", { op: "not", child: { op: "lt", ...date } }],
+    [
+      "a negated range",
+      "a negated",
+      { op: "not", child: pair("storyDate", "1200", "1300") },
+    ],
+  ])("says what stops %s going back", (_name, kind, ast) => {
+    const onRestore = restore(ast);
+    expect(onRestore).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toBe(
+      `Story date has ${kind} date condition, which chip view cannot show. Edit or remove it to go back to chip view.`,
+    );
+  });
+
+  it("names a true-or-false condition on a timestamp", () => {
+    restore({ op: "eq", field: "createdAt", value: true });
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Created has a true-or-false date condition",
+    );
+  });
+
+  it("calls a number pair nested in a group too deep", () => {
+    restore({
+      op: "or",
+      children: [
+        {
+          op: "and",
+          children: [
+            { op: "eq", field: "wordCount", value: 1 },
+            pair("wordCount", 1, 9),
+          ],
+        },
+        { op: "eq", field: "wordCount", value: 2 },
+      ],
+    });
+    expect(screen.getByRole("alert").textContent).toContain("two levels");
+  });
+
+  it("restores a date range", () => {
+    const onRestore = restore(pair("storyDate", "1200", "1300"));
+    expect(onRestore).toHaveBeenCalledOnce();
   });
 });
 

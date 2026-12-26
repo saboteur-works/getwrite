@@ -1796,6 +1796,31 @@ describe("models/resource-templates — date field values (SR-23)", () => {
     ).toEqual({ born: "1847-03-12", storyDate: "12 March 1847" });
   });
 
+  it.each([
+    ["no groups", {}],
+    ["a group without fields", { groups: [{ id: "g", label: "G" }] }],
+    ["a null field", { groups: [{ id: "g", label: "G", fields: [null] }] }],
+  ])(
+    "keeps the text and still creates from a schema with %s",
+    async (_name, metadataSchema) => {
+      await fs.writeFile(
+        path.join(dir, "project.json"),
+        JSON.stringify({ config: { metadataSchema } }),
+        "utf8",
+      );
+      expect(await userMetadataFor({ storyDate: "12 March 1847" })).toEqual({
+        storyDate: "12 March 1847",
+      });
+      await createResourceFromTemplate(dir, "t-date");
+      expect(await fs.readdir(path.join(dir, "resources"))).toHaveLength(1);
+    },
+  );
+
+  it("does not read the schema for a template with no text value", async () => {
+    await fs.writeFile(path.join(dir, "project.json"), "{ not json", "utf8");
+    expect(await userMetadataFor({ wordGoal: 500 })).toEqual({ wordGoal: 500 });
+  });
+
   it("fails without writing when the project file cannot be parsed", async () => {
     await fs.writeFile(path.join(dir, "project.json"), "{ not json", "utf8");
     await saveResourceTemplate(dir, {

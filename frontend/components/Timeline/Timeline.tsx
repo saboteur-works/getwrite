@@ -157,10 +157,18 @@ export default function Timeline({
     [placed],
   );
 
-  const openedItem = placed.find((item) => item.id === opened?.id) ?? null;
+  // Filter items by active POV
+  const filteredItems = React.useMemo((): PlacedTimelineItem[] => {
+    if (!activePoV) return activatable;
+    return activatable.filter((i) => i.metadata?.pov === activePoV);
+  }, [activatable, activePoV]);
+
+  const openedItem =
+    filteredItems.find((item) => item.id === opened?.id) ?? null;
   isPanelOpenRef.current = openedItem !== null;
 
-  // An item that can no longer be placed takes its panel with it, for good.
+  // An item that is filtered out, or can no longer be placed, takes its panel
+  // with it, for good.
   React.useEffect(() => {
     if (opened && !openedItem) setOpened(null);
   }, [opened, openedItem]);
@@ -191,12 +199,6 @@ export default function Timeline({
     () => (placed.length > 0 ? buildTimeAxisTicks(axisBounds, trackWidth) : []),
     [placed, axisBounds, trackWidth],
   );
-
-  // Filter items by active POV
-  const filteredItems = React.useMemo((): PlacedTimelineItem[] => {
-    if (!activePoV) return activatable;
-    return activatable.filter((i) => i.metadata?.pov === activePoV);
-  }, [activatable, activePoV]);
 
   const rows = React.useMemo(() => {
     if (!groups || groups.length === 0) {

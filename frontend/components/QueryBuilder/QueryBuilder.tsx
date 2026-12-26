@@ -100,6 +100,28 @@ export interface QueryBuilderProps {
 
 // ─── QueryBuilder ─────────────────────────────────────────────────────────────
 
+/** Enough of a query to tell it from another one loaded into the builder. */
+interface QueryIdentity {
+  groupIds: string[];
+  rawAst: QueryAST | undefined;
+}
+
+/**
+ * Editing keeps at least one group id; loading a query makes all of them new,
+ * or, in advanced mode, brings another AST.
+ */
+function isSameQuery(
+  query: QueryIdentity,
+  groups: QueryGroup[],
+  rawAst: QueryAST | undefined,
+): boolean {
+  if (query.rawAst !== rawAst) return false;
+  return (
+    query.groupIds.length === 0 ||
+    groups.some((g) => query.groupIds.includes(g.id))
+  );
+}
+
 export default function QueryBuilder({
   groups,
   globalCombinator,
@@ -123,7 +145,8 @@ export default function QueryBuilder({
   onSaveRequest,
 }: QueryBuilderProps): JSX.Element {
   const [isEditorOpen, setIsEditorOpen] = useState(false);
-  const [hasTriedSave, setHasTriedSave] = useState(false);
+  // The query a save was refused for, until it is put right or replaced.
+  const [refused, setRefused] = useState<QueryIdentity | null>(null);
 
   const savedAst =
     isAdvanced && rawAst
@@ -138,9 +161,14 @@ export default function QueryBuilder({
       )
     : null;
 
+  // Adjusted during render, so a stale refusal is never drawn.
+  if (refused && (!dateRefusal || !isSameQuery(refused, groups, rawAst))) {
+    setRefused(null);
+  }
+
   const handleSaveClick = (): void => {
-    setHasTriedSave(dateRefusal !== null);
     if (dateRefusal === null) onSaveRequest?.();
+    else setRefused({ groupIds: groups.map((g) => g.id), rawAst });
   };
 
   const shouldShowGroupDelete =
@@ -272,7 +300,7 @@ export default function QueryBuilder({
         )}
       </div>
 
-      {hasTriedSave && dateRefusal && (
+      {refused && dateRefusal && (
         <p className="font-mono text-[10px] text-gw-secondary" role="alert">
           {dateRefusal}
         </p>
