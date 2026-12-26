@@ -79,18 +79,25 @@ The track area has no red. A writer spending four hours in this view should not 
 
 ### POV colors
 
-POV colors are not brand tokens. They are functional, desaturated, and fixed — chosen to be distinguishable without competing with the UI chrome.
+POV colors are not brand tokens. They are functional, desaturated, and fixed — chosen to be distinguishable without competing with the UI chrome. The values are the `--timeline-pov-*` variables in `styles/getwrite-utilities.css`; they must never be auto-generated and must never be drawn from the brand color system.
 
-```
-Mira Okafor  (example):   #7B9FCE   /* desaturated steel blue */
-Callum Reyes (example):   #B07A5E   /* desaturated terracotta */
-Both / no POV:            #7A9E7A   /* desaturated sage */
-No POV set:               #5A5A58   /* neutral — close to --color-mid range */
-```
+| Fill                                   | Light     | Dark      |
+| -------------------------------------- | --------- | --------- |
+| No POV (POV off, or none set on scene) | `#636160` | `#888680` |
+| `--timeline-pov-0`                     | `#4a6e94` | `#6b8cae` |
+| `--timeline-pov-1`                     | `#547859` | `#7a9e7e` |
+| `--timeline-pov-2`                     | `#83693c` | `#a89060` |
+| `--timeline-pov-3`                     | `#6a5080` | `#8b6e9e` |
+| `--timeline-pov-4`                     | `#397779` | `#5e9ea0` |
+| `--timeline-pov-5`                     | `#7a5040` | `#a07060` |
+| `--timeline-pov-6`                     | `#5e6a4e` | `#7e8a6e` |
+| `--timeline-pov-7`                     | `#7a5a6e` | `#9e7a8e` |
 
-These exact values apply to the reference manuscript. For the general expansion palette — additional POV characters beyond those defined at project creation — see `src/styles/pov-colors.ts`. New POV colors must come from that palette; they must never be auto-generated and must never be drawn from the brand color system.
+The no-POV fill is `--timeline-item-bg`, the tertiary text token of each scheme. It is used by solid bars and pins.
 
-Text on chips uses `rgba(10,10,10,0.82)` regardless of POV color. The desaturated fills are mid-range values — dark text reads cleanly on all of them. Do not use `--color-white` for chip text; the contrast is too high against these fills.
+### Chip text
+
+Text on a solid chip is `--timeline-item-text`: `#f5f4f0` in light, `#0a0a0a` in dark, fully opaque. It is at least 4.5:1 on every fill above, and every fill is at least 4.4:1 against the track. Never set opacity on a chip: it fades the text with the fill. A new fill color must meet both figures in its scheme.
 
 ---
 
@@ -288,7 +295,7 @@ Left padding: `84px + 16px` (matching toolbar offset).
 name font:  IBM Plex Mono 400, 9px, letter-spacing: 0.08em, --color-mid
 ```
 
-**Outline status entry:** The legend includes one non-POV entry for the Outline chip status. It sits after the POV entries with `margin-left: 8px` additional separation. Its indicator is a small hatched rectangle (`22×9px`, `border-radius: 2px`) using the same diagonal hatch pattern as outline chips — not a colored dot. This distinguishes it visually as a status indicator rather than a character.
+**Outline status entry:** The legend includes one non-POV entry for the Outline chip status. It sits after the POV entries with `margin-left: 8px` additional separation. Its indicator is a small hatched rectangle (`22×9px`, `border-radius: 2px`) filled and hatched as an Outline chip with no POV is — not a colored dot. This distinguishes it visually as a status indicator rather than a character.
 
 The legend is omitted entirely when the manuscript has only one POV character and no scenes without a POV assignment. A single-entry legend adds no information.
 
@@ -441,7 +448,7 @@ Three variants are chosen in the render pass based on pixel width. The transitio
 padding:      0 7px
 label:        full scene name, truncated with ellipsis
 font:         IBM Plex Mono 400, 9px, letter-spacing: 0.06em
-text color:   rgba(10,10,10,0.82)
+text color:   --timeline-item-text (see "Chip text")
 ```
 
 **Pill** — used when `16px ≤ width < 48px`
@@ -450,7 +457,7 @@ text color:   rgba(10,10,10,0.82)
 padding:      0 5px
 label:        first word of scene name only
 font:         IBM Plex Mono 400, 8px, letter-spacing: 0.04em
-text color:   rgba(10,10,10,0.82)
+text color:   --timeline-item-text (see "Chip text")
 ```
 
 **Pin** — used for a point: an exact day or time with no end of its own
@@ -500,32 +507,35 @@ No additional treatment. Draft is the baseline state.
 **Outline**
 
 ```
-opacity:  0.72
-overlay:  repeating-linear-gradient(
-            45deg,
-            rgba(0,0,0,0.28) 0px,
-            rgba(0,0,0,0.28) 1.5px,
-            transparent     1.5px,
-            transparent     5px
-          )
+fill:        color-mix(in srgb, <fill> <strength>, track)
+strength:    78% light, 72% dark        (--timeline-outline-fill-strength)
+text color:  the primary text token      (--timeline-outline-text)
+             dark in light, light in dark: the reverse of a solid chip
+background-image:
+             repeating-linear-gradient(45deg,
+               <stripe> 0px, <stripe> 1.5px,
+               transparent 1.5px, transparent 5px)
+stripe:      rgba(245,244,240,0.35) light, rgba(0,0,0,0.28) dark
+                                         (--timeline-outline-fill-stripe)
 ```
 
-The overlay is an absolutely-positioned child element spanning the full chip (`position: absolute; inset: 0; border-radius: 3px`), applied on top of the POV fill color. The combination of reduced opacity and diagonal hatch communicates "rough / not yet real" without adding color. Both treatments together are required — opacity alone is insufficient.
+A faded fill and a diagonal hatch together communicate "rough / not yet real" without adding color; fading alone is insufficient. Only the fill fades, never the chip, so the text stays opaque. The hatch is a background image, so it is never painted over the text, and each stripe moves the fill away from the text color. Text is at least 4.5:1 on the fill and on the stripes. The faded fill is at least 3:1 against the track, except POV 3 (2.86) and POV 5 (2.93) in dark, where no one strength holds both that and every slot's text.
 
-In light mode, use `rgba(0,0,0,0.20)` for the stripe color (versus `rgba(0,0,0,0.28)` in dark mode).
+A dashed bar with an Outline status keeps its own tint and is hatched behind its text with `--timeline-outline-stripe`: `rgba(0,0,0,0.20)` light, `rgba(0,0,0,0.28)` dark.
 
 Do not use a dashed border for outline chips. The dashed outline means a vague date, and only that.
 
 ### Hover state
 
 ```
-filter:         brightness(1.3)
-outline:        1px solid rgba(245,244,240,0.5)
-outline-offset: -1px
-transition:     filter 0.1s ease
+outline:          1px solid rgba(245,244,240,0.5)
+outline-offset:   -1px
+solid and pin:    fill shaded by --timeline-item-hover-shade
+                  rgba(0,0,0,0.18) light, rgba(255,255,255,0.18) dark
+Outline chip:     no shade; outline in the primary text color
 ```
 
-The inset outline on hover echoes the border-as-marker language used throughout GetWrite. It gives the chip a defined edge that reads as "selectable" — more intentional than brightness shift alone.
+The inset outline on hover echoes the border-as-marker language used throughout GetWrite. It gives the chip a defined edge that reads as "selectable". Only the fill is shaded, away from the text color; do not use a `filter`, which changes the text with the fill.
 
 ### Focus state (keyboard navigation)
 
@@ -538,10 +548,9 @@ Do not remove or suppress the focus ring. A writer navigating a dense timeline w
 
 ### Hover and focus on a dashed bar
 
-A dashed bar's outline is its border, so the two states above do not apply to it: nothing brightens the chip or paints over the dashes.
+A dashed bar's outline is its border, so the two states above do not apply to it: nothing shades the chip or paints over the dashes.
 
 ```
-filter:         none
 background:     the vague tint at 38%
 outline:        1px solid var(--color-gw-primary)   (2px on keyboard focus)
 outline-offset: 1px
@@ -685,7 +694,7 @@ No button, no CTA. The empty state tells the writer what to do and trusts them t
 Color, border, and opacity transitions: `150ms ease`.  
 Zoom percentage color on hover: `150ms ease`.  
 Tooltip appear/disappear: `opacity 0.08s ease`.  
-Chip hover filter: `0.1s ease`.
+Chip hover has no transition.
 
 No transitions on chip position or size. Variant switches (bar → pill → pin) happen instantaneously in the render pass, not via animation — animating chip width or label appearance on zoom would create visual noise in an already dense view.
 

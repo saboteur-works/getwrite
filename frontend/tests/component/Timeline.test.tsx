@@ -540,3 +540,65 @@ describe("Timeline: why is it here panel", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });
+
+// jsdom has no layout or colour mixing: these pin which class and fill variable
+// each status uses. The contrast itself is measured in e2e/timeline-view.
+describe("Timeline chip colours", () => {
+  const span = { endDate: "1847-03-20" };
+
+  const renderOne = (overrides: Partial<TimelineItem>): HTMLElement => {
+    render(
+      <Timeline items={[makeItem("1", "Scene", "1847-03-04", overrides)]} />,
+    );
+    return screen.getByRole("button", { name: /^Scene/ });
+  };
+
+  const fill = (button: HTMLElement): string =>
+    button.style.getPropertyValue("--timeline-chip-fill");
+
+  it.each<[string, Partial<TimelineItem>]>([
+    ["bar", span],
+    ["Final bar", { ...span, status: "Final" }],
+    ["pin", {}],
+    ["Outline pin", { status: "Outline" }],
+  ])("draws a solid %s from the fill variable", (_kind, overrides) => {
+    const button = renderOne(overrides);
+    expect(button).toHaveClass("timeline-chip-solid");
+    expect(button).not.toHaveClass("timeline-chip-outline");
+    expect(fill(button)).toBe("var(--timeline-item-bg)");
+  });
+
+  it("fills a chip with its item's colour when it has one", () => {
+    const button = renderOne({ ...span, color: "var(--timeline-pov-2)" });
+    expect(fill(button)).toBe("var(--timeline-pov-2)");
+  });
+
+  it.each(["Draft", "Outline", "In Progress"])(
+    "draws a %s bar with the Outline class, not the solid one",
+    (status) => {
+      const button = renderOne({ ...span, status });
+      expect(button).toHaveClass("timeline-chip-outline");
+      expect(button).not.toHaveClass("timeline-chip-solid");
+      expect(fill(button)).toBe("var(--timeline-item-bg)");
+    },
+  );
+
+  it("hatches a dashed bar with an Outline status", () => {
+    const button = renderOne({ endDate: "June 1847", status: "Outline" });
+    expect(button).toHaveClass("timeline-chip-vague", "timeline-chip-hatched");
+    expect(button).not.toHaveClass("timeline-chip-outline");
+    expect(button.childElementCount).toBe(0);
+  });
+
+  it.each<[string, Partial<TimelineItem>]>([
+    ["solid bar", span],
+    ["Outline bar", { ...span, status: "Outline" }],
+    ["dashed Outline bar", { endDate: "June 1847", status: "Outline" }],
+    ["pin", {}],
+  ])("sets no opacity or colour inline on a %s", (_kind, overrides) => {
+    const button = renderOne(overrides);
+    expect(button.style.opacity).toBe("");
+    expect(button.style.color).toBe("");
+    expect(button.style.backgroundColor).toBe("");
+  });
+});

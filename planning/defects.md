@@ -6,14 +6,6 @@
 - Evidence: `frontend/src/lib/models/scrivener/metadata-mapper.ts:171-176, 483-494`, `frontend/src/lib/models/flexible-date.ts`
 - Found: flexible-dates, 2026-12-24
 
-### D-51: In the dark scheme, a solid Timeline bar's text is near the track's colour
-
-- Area: work-area
-- What happens: In the running app in the dark scheme, the text on a solid bar measures about 1.01:1 contrast against the track; the light scheme measures 4.92 to 11.28:1. The chip text colour is the fixed `rgba(10,10,10,0.82)` in both schemes. Calculated from the style tokens for a bar with no POV colour, that text is 1.12:1 against the bar's own fill and 1.01:1 against the track. The colour is the same on `main` at `5bc21c78`.
-- Reproduce: With the dark scheme on, open the Timeline view on a project with an exact-dated item that has an end, and read the bar's text.
-- Evidence: `frontend/components/Timeline/TimelineChip.tsx` (`sharedStyle`), `frontend/styles/getwrite-utilities.css` (`--timeline-item-bg`, `--timeline-track-bg`)
-- Found: flexible-dates, 2026-12-26
-
 ### D-52: A negated "is" condition inside a group is dropped when a saved query reopens as chips
 
 - Area: search

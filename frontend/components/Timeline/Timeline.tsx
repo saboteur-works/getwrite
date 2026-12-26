@@ -443,17 +443,7 @@ export default function Timeline({
           {/* Outline status swatch */}
           {shouldShowLegend && (
             <span className="timeline-legend-entry" style={{ marginLeft: 8 }}>
-              <span
-                style={{
-                  width: 22,
-                  height: 9,
-                  borderRadius: 2,
-                  flexShrink: 0,
-                  background:
-                    "repeating-linear-gradient(45deg, var(--timeline-outline-stripe) 0px, var(--timeline-outline-stripe) 1.5px, transparent 1.5px, transparent 5px)",
-                  border: "0.5px solid var(--timeline-axis-color)",
-                }}
-              />
+              <span aria-hidden="true" className="timeline-outline-swatch" />
               Outline
             </span>
           )}
