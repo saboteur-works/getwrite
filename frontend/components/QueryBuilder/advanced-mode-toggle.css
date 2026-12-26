@@ -55,6 +55,14 @@
 
 /* ── Error message ── */
 
+.advanced-mode-toggle__notice {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: var(--color-gw-secondary);
+  line-height: 1.5;
+}
+
 .advanced-mode-toggle__error {
   font-family: var(--font-mono);
   font-size: 9px;

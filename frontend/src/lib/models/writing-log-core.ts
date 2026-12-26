@@ -15,7 +15,7 @@ import type { ProjectConfig, WritingLogEntry } from "./types";
 import { readSidecar } from "./sidecar";
 import { resolveProjectRoot } from "./project-root-resolver";
 import { InvalidProjectIdCoreError } from "./project-crud-core";
-import { loadProjectConfig } from "./project-config";
+import { loadConfigToleratingSchema } from "./goal-evaluation-input";
 import { readWritingLogEntries } from "./writing-log";
 import path from "node:path";
 import { readFolderTree } from "./folder-utils";
@@ -356,7 +356,8 @@ async function aggregateForRoot(
   const entries = await readWritingLogEntries(projectRoot, from, to);
   const totals: WritingLogTotals = { added: 0, deleted: 0, net: 0 };
   const imported: WritingLogTotals = { added: 0, deleted: 0, net: 0 };
-  const config = await loadProjectConfig(projectRoot);
+  // A malformed metadata schema fails only a goal filter that depends on it.
+  const { config } = await loadConfigToleratingSchema(projectRoot);
   const memberIds = await resolveFilterMembers(projectRoot, config);
   const sourceIds =
     memberIds === null

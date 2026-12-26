@@ -56,7 +56,7 @@ When you create a Source, GetWrite leaves it out of [compile](compiling.md) by d
 
 ## Add details and keep a history
 
-Documents, images and audio all take the same details in the sidebar, such as a **Status**. With **Notes** and **Timeline** switched on in **Project Settings**, **Metadata** tab, each also takes notes, a story date, a duration and an end date. See [Metadata](../story/metadata.md).
+Documents, images and audio all take the same details in the sidebar, such as a **Status**. With **Notes** and **Timeline** switched on in **Project Settings**, **Metadata** tab, each also takes notes, an event date, a duration and an event end date. See [Metadata](../story/metadata.md).
 
 Documents also keep a [revision history](revisions.md). Images and audio have no revisions.
 

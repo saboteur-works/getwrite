@@ -10,6 +10,8 @@ The grid is a layout of the Organizer, not a new view: `ViewName` and the view s
 
 Source, Rows and Columns picks are local state in `useOrganizerPicks.ts`. Filters (`organizerFilters.ts`), the card body setting (`config.organizerCardBody`) and **Hide bodies** apply to both branches.
 
+A card body set to a date field shows an understood value in its display form (`12 March 1847`) and any other value as stored (`components/WorkArea/Views/OrganizerView/cardBody.ts`, which takes the project's metadata schema to know which fields are dates; see [metadata.md](./data/metadata.md#date-values)).
+
 ## Pure modules (no React, Redux or `@dnd-kit`)
 
 All under `frontend/components/WorkArea/Views/OrganizerView/`:

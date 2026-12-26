@@ -151,6 +151,8 @@ export interface ProjectConfig {
   metadataSchema?: MetadataSchema;
   /** Monotonically-increasing counter bumped on every sidecar or schema write. Used as a cache-invalidation key by the query evaluator. */
   metadataRevision?: number;
+  /** Set once the "Story Date" default labels were handled for the stored schema, so a later rename is kept. */
+  eventDateLabelsRenamed?: boolean;
   /** Per-project opt-in flags gating the previously-locked built-in metadata features. Absent flag = disabled. */
   features?: ProjectFeatureFlags;
   /** Per-project module enabled flags keyed by module id. Unknown ids are kept; an absent entry is resolved by the module registry, not here. */
@@ -291,10 +293,13 @@ export type MetadataSource = {
  * Reserved `userMetadata` keys used by the story timeline feature.
  * These are stored as plain values in the `userMetadata` record — no schema change required.
  *
- * - `storyDate`     string  ISO date "YYYY-MM-DD" — places the resource on the story timeline
- * - `storyTime`     string  Optional "HH:mm" time-of-day; combined with storyDate as "YYYY-MM-DDTHH:mm"
- * - `storyDuration` number  Optional duration in minutes; used to compute an endDate for the timeline item
- * - `storyEndDate`  string  Optional ISO datetime override for the end time; takes precedence over computed (storyDate + storyDuration)
+ * - `storyDate`     string  Flexible date text, read by `parseFlexibleDate` (a decade, year, month, day or time,
+ *                           approximate or not, BCE or CE); text it does not understand is kept as typed.
+ *                           An understood date places the resource on the story timeline
+ * - `storyTime`     string  No longer read. A value written by an earlier version is left on disk
+ * - `storyDuration` number  Optional duration in minutes; used to work out an end when the start is a day or a time
+ * - `storyEndDate`  string  Optional flexible date text for the end, read the same way; any stored value means no
+ *                           end is worked out from storyDuration
  */
 
 /** Base attributes common to all resource types (text/image/audio). */

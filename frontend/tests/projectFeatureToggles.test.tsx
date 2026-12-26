@@ -87,6 +87,16 @@ describe("ProjectFeatureToggles", () => {
     ).toBeInTheDocument();
   });
 
+  it("describes the timeline fields by their event date names", () => {
+    setup();
+    expect(
+      screen.getByText(
+        /^Event Date, duration, and Event End Date fields in the sidebar\./,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/story date/i)).not.toBeInTheDocument();
+  });
+
   it("treats an absent features block as all-off", () => {
     setup();
     for (const name of [/timeline/i, /point of view/i, /synopsis/i, /notes/i]) {

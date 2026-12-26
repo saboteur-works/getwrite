@@ -7,6 +7,7 @@ import {
   cleanup,
   within,
 } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 
 vi.mock("../components/Sharing/SharingLimitsContext", () => ({
@@ -66,6 +67,7 @@ import {
   setResources,
   setSelectedResourceId,
   setSuppressNextViewAutoSwitch,
+  updateResource,
 } from "../src/store/resourcesSlice";
 import { createTextResource } from "../src/lib/models/resource";
 import {
@@ -209,7 +211,8 @@ const reasonOf = (name: string) =>
  *   text or source (478-483): "organizer" becomes "edit", any other view is
  *   kept; folder (484-490): "edit" or "diff" becomes "organizer", any other
  *   view is kept; image or audio (491-503): "organizer", "diff" or "timeline"
- *   becomes "edit", any other view is kept. Each of the three branches also
+ *   becomes "edit", any other view is kept. A selection made by activating a
+ *   Timeline item changes no view (SR-21). Each of the three branches also
  *   clears the active smart folder and closes the query builder. No branch
  *   runs for no selection or any other type, so the view is untouched.
  *   "data", "entityRoster", "entityGraph" and "trash" are never reset by it.
@@ -508,6 +511,109 @@ describe("AppShell — Work Area view gating (characterization, AppShell.tsx:270
 
       await select(store, "source");
       expect(isActive("Edit")).toBe(true);
+    });
+  });
+
+  describe("an image or audio item activated on the Timeline (SR-21)", () => {
+    const MEDIA = [
+      ["image", "Image A"],
+      ["audio", "Audio A"],
+    ] as const;
+
+    /** Opens the Timeline with the given resources dated, so they are drawn. */
+    async function openDatedTimeline(selected: Pick = "text") {
+      const store = await renderShell(ALL_ON, selected);
+      act(() => {
+        for (const resource of [image, audio]) {
+          store.dispatch(
+            updateResource({
+              id: resource.id,
+              userMetadata: { storyDate: "2024-01-15" },
+            }),
+          );
+        }
+      });
+      await open("Timeline");
+      return store;
+    }
+
+    const chip = (name: string) => screen.getByRole("button", { name });
+    const panel = (name: string) => screen.queryByRole("dialog", { name });
+    const selectedId = (store: ReturnType<typeof makeStore>) =>
+      store.getState().resources.selectedResourceId;
+
+    async function expectPanelThenEscape(
+      store: ReturnType<typeof makeStore>,
+      pick: "image" | "audio",
+      name: string,
+    ) {
+      await flushPendingEffects();
+      expect(selectedId(store)).toBe(IDS[pick]);
+      expect(isActive("Timeline")).toBe(true);
+      expect(mountedMarkers()).toEqual([]);
+      const dialog = panel(name) as HTMLElement;
+      expect(dialog).toHaveTextContent("Placed at");
+      fireEvent.keyDown(dialog, { key: "Escape" });
+      await flushPendingEffects();
+      expect(panel(name)).toBeNull();
+      expect(chip(name)).toHaveFocus();
+    }
+
+    it.each(MEDIA)(
+      "click or tap on the %s item keeps the Timeline and opens the panel",
+      async (pick, name) => {
+        const store = await openDatedTimeline();
+        fireEvent.click(chip(name));
+        await expectPanelThenEscape(store, pick, name);
+      },
+    );
+
+    it.each([
+      ["Enter", "{Enter}"],
+      ["Space", " "],
+    ])("%s on a media item does the same", async (_key, keys) => {
+      const store = await openDatedTimeline();
+      chip("Image A").focus();
+      await userEvent.keyboard(keys);
+      await expectPanelThenEscape(store, "image", "Image A");
+    });
+
+    it("leaves the Media tab usable, and the way back to the Timeline", async () => {
+      await openDatedTimeline();
+      fireEvent.click(chip("Image A"));
+      await flushPendingEffects();
+      expect(tab("Media")).not.toBeDisabled();
+      expect(tab("Timeline")).not.toBeDisabled();
+      await open("Media");
+      expect(mountedMarkers()).toEqual(["view-media"]);
+      await open("Timeline");
+      expect(isActive("Timeline")).toBe(true);
+      expect(mountedMarkers()).toEqual([]);
+    });
+
+    it.each(MEDIA)(
+      "still moves to Media when %s is picked in the resource tree while the Timeline is showing",
+      async (pick, name) => {
+        const store = await openDatedTimeline();
+        fireEvent.click(screen.getByRole("treeitem", { name }));
+        await flushPendingEffects();
+        expect(selectedId(store)).toBe(IDS[pick]);
+        expect(isActive("Media")).toBe(true);
+        expect(mountedMarkers()).toEqual(["view-media"]);
+      },
+    );
+
+    it("does not carry over to a later selection from elsewhere, even after re-activating the selected item", async () => {
+      const store = await openDatedTimeline();
+      fireEvent.click(chip("Image A"));
+      await flushPendingEffects();
+      fireEvent.click(chip("Image A"));
+      await flushPendingEffects();
+      await select(store, "audio");
+      expect(isActive("Media")).toBe(true);
+      await open("Timeline");
+      await select(store, "image");
+      expect(isActive("Media")).toBe(true);
     });
   });
 

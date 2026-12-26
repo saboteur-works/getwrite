@@ -71,7 +71,9 @@ import {
   setFolders,
   selectResource,
 } from "../../src/store/resourcesSlice";
-import { shallowEqual } from "react-redux";
+import { shallowEqual, useStore } from "react-redux";
+import type { RootState } from "../../src/store/store";
+import { trackSave } from "../../src/lib/pending-saves";
 import { toastService } from "../../src/lib/toast-service";
 import {
   notifyAfterSidecarSave,
@@ -185,6 +187,7 @@ export default function Home(): JSX.Element {
   );
 
   const dispatch = useAppDispatch();
+  const store = useStore<RootState>();
   const { refresh: refreshLimits } = useSharingLimits();
 
   // ── Encryption lock state ───────────────────────────────────────────────
@@ -557,24 +560,27 @@ export default function Home(): JSX.Element {
     //
     // Feature 109: an Organizer field drop patches Redux's `userMetadata`
     // (and subtype) only. The updater builds the new `userMetadata` from the
-    // copy it is given, so for the selected resource it is given the Redux
-    // `userMetadata`; otherwise the whole-object write would put the older
-    // local values back (measured in tests/page-stale-sidecar-save.test.tsx).
-    const applyUpdate = (r: AnyResource): AnyResource => {
-      const isSelected = selectedResource?.id === r.id;
-      const updated = updater(
-        isSelected
-          ? ({
-              ...r,
-              userMetadata: selectedResource.userMetadata,
-            } as AnyResource)
+    // copy it is given, so it is given the Redux `userMetadata`; otherwise the
+    // whole-object write would put the older local values back (measured in
+    // tests/page-stale-sidecar-save.test.tsx).
+    //
+    // The Redux copy of the resource being written, read now: a date box can
+    // commit for an item that is no longer selected.
+    const stored = store
+      .getState()
+      .resources.resources.find((r) => r.id === resourceId);
+    const applyUpdate = (
+      r: AnyResource,
+      change: (current: AnyResource) => AnyResource = updater,
+    ): AnyResource => {
+      const updated = change(
+        stored
+          ? ({ ...r, userMetadata: stored.userMetadata } as AnyResource)
           : r,
       );
-      if (!selectedResource || selectedResource.id !== updated.id) {
-        return updated;
-      }
+      if (!stored) return updated;
       const next: Record<string, unknown> = { ...updated };
-      const fromRedux = selectedResource as unknown as Record<string, unknown>;
+      const fromRedux = stored as unknown as Record<string, unknown>;
       for (const key of REDUX_OWNED_SIDECAR_KEYS) {
         if (fromRedux[key] === undefined) {
           delete next[key];
@@ -589,8 +595,7 @@ export default function Home(): JSX.Element {
       // value (tests/f87-status-wordcount-experiment.test.tsx fails on both
       // without it). The server drops a client-sent `wordCount` regardless
       // (`updateSidecarCore`), so this does not decide the stored value.
-      const savedWordCount = (selectedResource as { wordCount?: number })
-        .wordCount;
+      const savedWordCount = (stored as { wordCount?: number }).wordCount;
       if (typeof savedWordCount === "number") {
         next.wordCount = savedWordCount;
       }
@@ -599,27 +604,32 @@ export default function Home(): JSX.Element {
 
     if (activeProjectDirectoryId) {
       const sent = applyUpdate(resource);
-      updateSidecar(resourceId, activeProjectDirectoryId, sent)
+      const before = applyUpdate(resource, (current) => current);
+      const save = updateSidecar(resourceId, activeProjectDirectoryId, sent)
         .then(() => {
           // FR-33: a field edit can change which documents the goal filter
           // counts, so the footer re-reads, but only while a filter is set.
           notifyAfterSidecarSave();
+          return true;
         })
         .catch((err) => {
           // The resource was moved to Trash while this save was in flight; the
           // server refused it rather than bring the resource back
           // (note_131ecc62). The writer deleted it, so nothing is reported.
-          if (err instanceof ResourceGoneError) return;
+          if (err instanceof ResourceGoneError) return true;
           console.error("Error updating resource metadata:", err);
           // The change is already on screen; a failed save used to leave it
           // there with no message, and it was gone after a reload (measured,
           // note_13ae633c). Put back the keys this edit changed and say so.
-          revertUnsavedChange(resourceId, resource, sent);
+          revertUnsavedChange(resourceId, before, sent);
           toastService.error(
             "Change not saved",
             `Your change to \u201C${resource.name}\u201D could not be saved and was undone. Try again.`,
           );
+          return false;
         });
+      // A window close waits for this save, and is told if it failed.
+      trackSave(save);
     } else {
       console.error(
         "updateResource: no active project directory id; sidecar not persisted",

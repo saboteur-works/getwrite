@@ -664,3 +664,48 @@ describe("forEachUserMetadata sweeps read, mutate and write inside the sidecar l
     await expect(clearField(dir, GROUP_ID, FIELD.key)).rejects.toThrow();
   });
 });
+
+// ─── date replacement values (SR-23) ──────────────────────────────────────────
+
+describe("changeFieldTypeWithMigration to date (SR-23)", () => {
+  async function replaceValue(
+    newType: MetadataField["type"],
+    normalizedTo: string,
+  ): Promise<unknown> {
+    const dir = await makeTmpProject(simpleSchema());
+    const id = generateUUID();
+    await writeMeta(dir, id, { tone: "old" });
+    await changeFieldTypeWithMigration(dir, GROUP_ID, "tone", newType, [], {
+      old: { action: "normalize", normalizedTo },
+    });
+    return (await readMeta(dir, id))["tone"];
+  }
+
+  it("stores an understood replacement in its stored form", async () => {
+    expect(await replaceValue("date", "about 4 March 1847")).toBe(
+      "c. 1847-03-04",
+    );
+  });
+
+  it("stores a replacement it does not understand exactly as typed", async () => {
+    expect(await replaceValue("date", "the long winter")).toBe(
+      "the long winter",
+    );
+  });
+
+  it("leaves a replacement unchanged when the new type is not date", async () => {
+    expect(await replaceValue("text", "about 4 March 1847")).toBe(
+      "about 4 March 1847",
+    );
+  });
+
+  it("does not rewrite a kept value", async () => {
+    const dir = await makeTmpProject(simpleSchema());
+    const id = generateUUID();
+    await writeMeta(dir, id, { tone: "12 March 1847" });
+    await changeFieldTypeWithMigration(dir, GROUP_ID, "tone", "date", [], {
+      "12 March 1847": { action: "keep" },
+    });
+    expect((await readMeta(dir, id))["tone"]).toBe("12 March 1847");
+  });
+});

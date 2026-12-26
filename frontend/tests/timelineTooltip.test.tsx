@@ -20,6 +20,53 @@ function renderTooltip(item: TimelineItem) {
   );
 }
 
+describe("TimelineTooltip — date row", () => {
+  it("shows the display form, with the year and era and no invented time", () => {
+    renderTooltip(makeItem({ startDate: "15 March 44 BCE" }));
+    expect(screen.getByText("15 March 44 BCE")).toBeInTheDocument();
+    expect(screen.queryByText(/00:00/)).not.toBeInTheDocument();
+  });
+
+  it("shows a stored ISO day in words", () => {
+    renderTooltip(makeItem({ startDate: "1847-03-12" }));
+    expect(screen.getByText("12 March 1847")).toBeInTheDocument();
+  });
+});
+
+describe("TimelineTooltip — duration row", () => {
+  function expectNoDurationRow(): void {
+    expect(screen.queryByText("DURATION")).not.toBeInTheDocument();
+    expect(screen.queryByText("Point event")).not.toBeInTheDocument();
+  }
+
+  it.each(["1880s", "1800s decade", "1847", "March 1847", "c. 12 March 1847"])(
+    "has no Duration row for %s with no stored Duration",
+    (startDate: string) => {
+      renderTooltip(makeItem({ startDate }));
+      expect(screen.getByText(startDate)).toBeInTheDocument();
+      expectNoDurationRow();
+    },
+  );
+
+  it("has no Duration row when only the end is vague", () => {
+    renderTooltip(makeItem({ startDate: "1847-03-12", endDate: "1848" }));
+    expectNoDurationRow();
+  });
+
+  it("shows the stored Duration of a vague date", () => {
+    renderTooltip(
+      makeItem({ startDate: "c. 12 March 1847", durationMinutes: 120 }),
+    );
+    expect(screen.getByText("DURATION")).toBeInTheDocument();
+    expect(screen.getByText("2h")).toBeInTheDocument();
+  });
+
+  it("calls an exact day with no Duration a point event", () => {
+    renderTooltip(makeItem({ startDate: "1847-03-12" }));
+    expect(screen.getByText("Point event")).toBeInTheDocument();
+  });
+});
+
 describe("TimelineTooltip — notes row", () => {
   it("renders a NOTES row with the value when the item has notes metadata", () => {
     renderTooltip(

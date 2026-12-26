@@ -1,6 +1,13 @@
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import {
+  act,
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import MetadataSidebar from "../components/Sidebar/MetadataSidebar";
 import { makeStore } from "../src/store/store";
@@ -57,6 +64,7 @@ const SCHEMA: MetadataSchema = {
       fields: [
         { key: "notes", label: "Notes", type: "text" },
         { key: "mood", label: "Mood", type: "text" },
+        { key: "founded", label: "Founded", type: "date" },
         {
           key: "era",
           label: "Era",
@@ -267,5 +275,111 @@ describe("Folder metadata section in MetadataSidebar (Feature 102, Task 15)", ()
     await flushPendingEffects();
     expect(screen.queryByLabelText("Folder notes")).not.toBeInTheDocument();
     expect(getFolderMetadata).not.toHaveBeenCalled();
+  });
+});
+
+describe("Folder date fields (flexible-dates, Task 16)", () => {
+  const SECOND: Folder = {
+    id: "22222222-2222-4222-8222-222222222222",
+    type: "folder",
+    name: "Places",
+    slug: "places",
+  } as Folder;
+
+  const saveButton = (): HTMLElement =>
+    screen.getByRole("button", { name: "Save folder metadata" });
+
+  const findDateBox = (): Promise<HTMLElement> =>
+    screen.findByRole("textbox", { name: "Founded" });
+
+  it("labels the box with the field and shows the stored date", async () => {
+    getFolderMetadata.mockResolvedValue({
+      ...empty(),
+      fieldValues: { founded: "1847-03-12" },
+    });
+    mount();
+    expect(await findDateBox()).toHaveValue("12 March 1847");
+    expect(screen.getByText("Founded")).toBeVisible();
+  });
+
+  it("commit changes only the draft, never writing", async () => {
+    getFolderMetadata.mockResolvedValue(empty());
+    mount();
+    const box = await findDateBox();
+    const user = userEvent.setup();
+    await user.type(box, "4 march 1847{Enter}");
+    expect(box).toHaveValue("4 March 1847");
+    expect(screen.getByText("Unsaved changes.")).toBeInTheDocument();
+    await user.tab();
+    expect(updateFolderMetadata).not.toHaveBeenCalled();
+  });
+
+  it("saves the typed value once on Save straight from the box", async () => {
+    getFolderMetadata.mockResolvedValue(empty());
+    updateFolderMetadata.mockResolvedValue({
+      ...empty(),
+      fieldValues: { founded: "1847-03-04" },
+    });
+    mount();
+    const box = await findDateBox();
+    const user = userEvent.setup();
+    await user.type(box, "4 March 1847");
+    expect(saveButton()).toBeEnabled();
+    await user.click(saveButton());
+    expect(await screen.findByText("Saved.")).toBeInTheDocument();
+    expect(updateFolderMetadata).toHaveBeenCalledTimes(1);
+    expect(updateFolderMetadata).toHaveBeenCalledWith("test", FOLDER.id, {
+      fieldValues: { founded: "1847-03-04" },
+    });
+    expect(box).toHaveValue("4 March 1847");
+    expect(saveButton()).toBeDisabled();
+  });
+
+  it("saves an emptied box as a cleared value", async () => {
+    getFolderMetadata.mockResolvedValue({
+      ...empty(),
+      fieldValues: { founded: "1847-03-12" },
+    });
+    updateFolderMetadata.mockResolvedValue(empty());
+    mount();
+    const user = userEvent.setup();
+    await user.clear(await findDateBox());
+    await user.click(saveButton());
+    await screen.findByText("Saved.");
+    expect(updateFolderMetadata).toHaveBeenCalledWith("test", FOLDER.id, {
+      fieldValues: { founded: "" },
+    });
+  });
+
+  it("leaves Save disabled after typing that Escape restores", async () => {
+    getFolderMetadata.mockResolvedValue(empty());
+    mount();
+    const box = await findDateBox();
+    const user = userEvent.setup();
+    await user.type(box, "1847{Escape}");
+    expect(box).toHaveValue("");
+    await user.tab();
+    expect(saveButton()).toBeDisabled();
+  });
+
+  it("never writes typed text to another folder", async () => {
+    getFolderMetadata.mockResolvedValue(empty());
+    const store = mount();
+    act(() => {
+      store.dispatch(setFolders([FOLDER, SECOND]));
+    });
+    const user = userEvent.setup();
+    await user.type(await findDateBox(), "1847");
+    // Switched while the box still holds the text and the focus.
+    act(() => {
+      store.dispatch(setSelectedResourceId(SECOND.id));
+    });
+    await waitFor(() =>
+      expect(getFolderMetadata).toHaveBeenCalledWith("test", SECOND.id),
+    );
+    expect(await findDateBox()).toHaveValue("");
+    expect(screen.queryByText("Unsaved changes.")).not.toBeInTheDocument();
+    expect(saveButton()).toBeDisabled();
+    expect(updateFolderMetadata).not.toHaveBeenCalled();
   });
 });

@@ -100,134 +100,162 @@ function setupMultiRefSidebar({
 }
 
 describe("MetadataSidebar", () => {
-  it("renders story date/duration controls and invokes onChangeField", async () => {
+  async function renderDates(
+    userMetadata: Record<string, MetadataValue>,
+    metadataSchema?: MetadataSchema,
+  ) {
     const res = createTextResource({
       name: "Scene",
       plainText: "",
-      userMetadata: { storyDate: "2024-06-01", storyDuration: 90 },
+      userMetadata,
     });
-    const onChangeField = vi.fn();
-
     const testStore = makeStore();
     testStore.dispatch(
-      setProject({ id: "p", rootPath: "/test", features: { timeline: true } }),
+      setProject({
+        id: "p",
+        rootPath: "/test",
+        features: { timeline: true },
+        metadataSchema,
+      }),
     );
     testStore.dispatch(setSelectedProjectId("p"));
     testStore.dispatch(setResources([res]));
     testStore.dispatch(setSelectedResourceId(res.id));
+    // Stores what is committed, as the shell does.
+    const onChangeField = vi.fn((key: string, value: MetadataValue) => {
+      testStore.dispatch(
+        updateResource({
+          id: res.id,
+          userMetadata: { ...userMetadata, [key]: value },
+        }),
+      );
+    });
     await renderAndFlush(
       <Provider store={testStore}>
         <MetadataSidebar onChangeField={onChangeField} />
       </Provider>,
     );
+    return { res, onChangeField };
+  }
 
-    const dateInput = screen.getByLabelText(
-      "story-date-input",
-    ) as HTMLInputElement;
-    expect(dateInput).toBeInTheDocument();
-    expect(dateInput.value).toBe("2024-06-01");
+  const dateBox = (name: string): HTMLInputElement =>
+    screen.getByRole("textbox", { name }) as HTMLInputElement;
 
-    const durationQty = screen.getByLabelText(
-      "story-duration-quantity",
-    ) as HTMLInputElement;
-    expect(durationQty).toBeInTheDocument();
-    expect(durationQty.value).toBe("90");
+  const VAGUE_END = "No end is worked out from a date vaguer than a day.";
+  const WORKED_OUT = /^Worked out from the Duration:/;
 
-    fireEvent.change(dateInput, { target: { value: "2024-07-15" } });
-    expect(onChangeField).toHaveBeenCalledWith("storyDate", "2024-07-15");
+  it("commits a typed Event Date on Enter, with the item id, and never per keystroke", async () => {
+    const { res, onChangeField } = await renderDates({
+      storyDate: "2024-06-01",
+      storyDuration: 90,
+    });
+    const box = dateBox("Event Date");
+    expect(box.value).toBe("1 June 2024");
 
-    fireEvent.change(durationQty, { target: { value: "120" } });
+    fireEvent.change(box, { target: { value: "15 July 2024" } });
+    expect(onChangeField).not.toHaveBeenCalled();
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(onChangeField).toHaveBeenCalledWith(
+      "storyDate",
+      "2024-07-15",
+      res.id,
+    );
+
+    fireEvent.change(screen.getByLabelText("story-duration-quantity"), {
+      target: { value: "120" },
+    });
     expect(onChangeField).toHaveBeenCalledWith("storyDuration", 120);
   });
 
-  it("shows computed end date when storyDate and storyDuration are set", async () => {
-    const res = createTextResource({
-      name: "Scene",
-      plainText: "",
-      userMetadata: { storyDate: "2024-06-01", storyDuration: 120 },
-    });
-
-    const testStore = makeStore();
-    testStore.dispatch(
-      setProject({ id: "p", rootPath: "/test", features: { timeline: true } }),
+  it("shows the worked-out end under an empty Event End Date box", async () => {
+    await renderDates({ storyDate: "2024-06-01T09:00", storyDuration: 120 });
+    const box = dateBox("Event End Date");
+    expect(box.value).toBe("");
+    expect(box).toHaveAccessibleDescription(
+      /Worked out from the Duration: 1 June 2024, 11:00\./,
     );
-    testStore.dispatch(setSelectedProjectId("p"));
-    testStore.dispatch(setResources([res]));
-    testStore.dispatch(setSelectedResourceId(res.id));
-    await renderAndFlush(
-      <Provider store={testStore}>
-        <MetadataSidebar />
-      </Provider>,
-    );
-
-    expect(
-      screen.getByLabelText("end-date-override-toggle"),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByLabelText("story-end-date-input"),
-    ).not.toBeInTheDocument();
   });
 
-  it("calls onChangeField for storyEndDate when user overrides the end date", async () => {
-    const res = createTextResource({
-      name: "Scene",
-      plainText: "",
-      userMetadata: { storyDate: "2024-06-01", storyDuration: 120 },
-    });
-    const onChangeField = vi.fn();
+  it.each([
+    ["with a Duration", { storyDate: "March 1847", storyDuration: 60 }],
+    ["without a Duration", { storyDate: "March 1847" }],
+  ])(
+    "says no end is worked out from a vague start, %s",
+    async (_name, userMetadata) => {
+      await renderDates(userMetadata);
+      expect(dateBox("Event End Date")).toHaveAccessibleDescription(
+        new RegExp(VAGUE_END),
+      );
+    },
+  );
 
-    const testStore = makeStore();
-    testStore.dispatch(
-      setProject({ id: "p", rootPath: "/test", features: { timeline: true } }),
-    );
-    testStore.dispatch(setSelectedProjectId("p"));
-    testStore.dispatch(setResources([res]));
-    testStore.dispatch(setSelectedResourceId(res.id));
-    await renderAndFlush(
-      <Provider store={testStore}>
-        <MetadataSidebar onChangeField={onChangeField} />
-      </Provider>,
-    );
+  it("shows neither line for kept start text", async () => {
+    await renderDates({ storyDate: "one spring", storyDuration: 60 });
+    expect(screen.queryByText(VAGUE_END)).not.toBeInTheDocument();
+    expect(screen.queryByText(WORKED_OUT)).not.toBeInTheDocument();
+  });
 
-    fireEvent.click(screen.getByLabelText("end-date-override-toggle"));
-    fireEvent.change(screen.getByLabelText("story-end-date-input"), {
-      target: { value: "2024-06-01T06:00" },
+  it("stores a typed end, and returns to the worked-out one once emptied", async () => {
+    const { res, onChangeField } = await renderDates({
+      storyDate: "2024-06-01",
+      storyDuration: 1440,
     });
-    expect(onChangeField).toHaveBeenCalledWith(
+    const box = dateBox("Event End Date");
+
+    fireEvent.change(box, { target: { value: "5 June 2024" } });
+    fireEvent.blur(box);
+    expect(onChangeField).toHaveBeenLastCalledWith(
       "storyEndDate",
-      "2024-06-01T06:00",
+      "2024-06-05",
+      res.id,
     );
+    expect(box.value).toBe("5 June 2024");
+    expect(screen.queryByText(WORKED_OUT)).not.toBeInTheDocument();
+
+    fireEvent.change(box, { target: { value: "" } });
+    fireEvent.blur(box);
+    expect(onChangeField).toHaveBeenLastCalledWith("storyEndDate", "", res.id);
+    expect(box.value).toBe("");
+    expect(screen.getByText(WORKED_OUT)).toHaveTextContent("2 June 2024");
   });
 
-  it("shows editable end date input when storyEndDate override is already set", async () => {
-    const res = createTextResource({
-      name: "Scene",
-      plainText: "",
-      userMetadata: {
-        storyDate: "2024-06-01",
-        storyDuration: 120,
-        storyEndDate: "2024-06-01T04:00",
-      },
+  it("renders kept and non-string date values without failing", async () => {
+    await renderDates({
+      storyDate: "the 1800s",
+      storyEndDate: 1850,
+      storyDuration: 60,
     });
-
-    const testStore = makeStore();
-    testStore.dispatch(
-      setProject({ id: "p", rootPath: "/test", features: { timeline: true } }),
+    expect(dateBox("Event Date").value).toBe("the 1800s");
+    expect(dateBox("Event Date")).toHaveAccessibleDescription(
+      /^Not understood\./,
     );
-    testStore.dispatch(setSelectedProjectId("p"));
-    testStore.dispatch(setResources([res]));
-    testStore.dispatch(setSelectedResourceId(res.id));
-    await renderAndFlush(
-      <Provider store={testStore}>
-        <MetadataSidebar />
-      </Provider>,
-    );
+    expect(dateBox("Event End Date").value).toBe("1850");
+    expect(screen.queryByText(WORKED_OUT)).not.toBeInTheDocument();
+  });
 
-    const input = screen.getByLabelText(
-      "story-end-date-input",
-    ) as HTMLInputElement;
-    expect(input).toBeInTheDocument();
-    expect(input.value).toBe("2024-06-01T04:00");
+  it("labels each box with the field's current label, custom fields included", async () => {
+    const { res, onChangeField } = await renderDates(
+      { born: 12 },
+      {
+        groups: [
+          {
+            id: "g",
+            label: "Life",
+            fields: [
+              { key: "storyDate", label: "When it happened", type: "date" },
+              { key: "born", label: "Born", type: "date" },
+            ],
+          },
+        ],
+      },
+    );
+    expect(dateBox("When it happened").value).toBe("");
+    const born = dateBox("Born");
+    expect(born.value).toBe("12");
+
+    fireEvent.change(born, { target: { value: "c 1850" } });
+    fireEvent.blur(born);
+    expect(onChangeField).toHaveBeenCalledWith("born", "c. 1850", res.id);
   });
 
   it("renders synopsis input with initial value from userMetadata", async () => {
@@ -379,15 +407,13 @@ describe("MetadataSidebar", () => {
       </Provider>,
     );
 
-    expect(screen.getByLabelText("story-date-input")).toBeInTheDocument();
+    expect(screen.getByLabelText("Event Date")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /timeline/i }));
-    expect(screen.queryByLabelText("story-date-input")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Event Date")).not.toBeInTheDocument();
     expect(
       screen.queryByLabelText("story-duration-quantity"),
     ).not.toBeInTheDocument();
-    expect(
-      screen.queryByLabelText("end-date-override-toggle"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Event End Date")).not.toBeInTheDocument();
   });
 
   it("calls onChangeField for notes and status", async () => {
@@ -1112,7 +1138,7 @@ describe("MetadataSidebar — feature gating (Task 7)", () => {
       features: {},
       userMetadata: { storyDate: "2024-06-01", storyDuration: 90 },
     });
-    expect(screen.queryByLabelText("story-date-input")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Event Date")).not.toBeInTheDocument();
     expect(
       screen.queryByLabelText("story-duration-quantity"),
     ).not.toBeInTheDocument();
@@ -1129,7 +1155,7 @@ describe("MetadataSidebar — feature gating (Task 7)", () => {
     expect(
       screen.getByRole("button", { name: /timeline/i }),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText("story-date-input")).toBeInTheDocument();
+    expect(screen.getByLabelText("Event Date")).toBeInTheDocument();
   });
 
   it("gates each feature independently", async () => {

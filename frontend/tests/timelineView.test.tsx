@@ -1,6 +1,7 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
 let fakeState: any = {
   projects: { selectedProjectId: null, projects: {} },
@@ -137,6 +138,75 @@ describe("TimelineView", () => {
   });
 });
 
+describe("TimelineView — date positions (flexible dates)", () => {
+  const dated = (
+    name: string,
+    userMetadata: Record<string, string | number>,
+    orderIndex = 0,
+  ) => ({
+    ...createTextResource({ name, plainText: "", userMetadata }),
+    orderIndex,
+  });
+
+  const chipNames = (): (string | null)[] =>
+    screen
+      .getAllByRole("listitem")
+      .map((li: HTMLElement) =>
+        li.querySelector("button")!.getAttribute("aria-label"),
+      );
+
+  it("orders equal positions by the resource tree, not the store", () => {
+    fakeState.resources.resources = [
+      dated("Third", { storyDate: "1847" }, 2),
+      dated("First", { storyDate: "1847" }, 0),
+      dated("Second", { storyDate: "c. 1847" }, 1),
+    ];
+    render(<TimelineView />);
+    expect(chipNames()).toEqual([
+      "First, 1847",
+      "Second, c. 1847",
+      "Third, 1847",
+    ]);
+  });
+
+  it("ignores storyTime", () => {
+    fakeState.resources.resources = [
+      dated("Later in tree", { storyDate: "1847-03-04" }, 1),
+      dated(
+        "Earlier in tree",
+        { storyDate: "1847-03-04", storyTime: "23:00" },
+        0,
+      ),
+    ];
+    render(<TimelineView />);
+    expect(chipNames()).toEqual(["Earlier in tree", "Later in tree"]);
+    expect(screen.queryByText(/dates? not understood/)).not.toBeInTheDocument();
+  });
+
+  it("counts kept and non-string dates when nothing is drawn", () => {
+    fakeState.resources.resources = [
+      dated("Kept", { storyDate: "the 1800s" }),
+      dated("Number", { storyDate: 1847 }),
+    ];
+    render(<TimelineView />);
+    expect(screen.getByText("2 dates not understood")).toBeInTheDocument();
+    expect(screen.getByText(/no dated scenes/i)).toBeInTheDocument();
+    expect(screen.getByText(/add an event date/i)).toBeInTheDocument();
+  });
+
+  it("opens with unexpected end and duration values", () => {
+    fakeState.resources.resources = [
+      dated("Odd", {
+        storyDate: "1847-03-04",
+        storyEndDate: "soon",
+        storyDuration: "a while",
+      }),
+    ];
+    render(<TimelineView />);
+    expect(screen.getByRole("button", { name: "Odd" })).toBeInTheDocument();
+  });
+});
+
 describe("TimelineView — POV / Notes feature gating (Task 9)", () => {
   /** Enable the given feature flags on the active project in fakeState. */
   function enableFeatures(features: Record<string, boolean>): void {
@@ -186,6 +256,37 @@ describe("TimelineView — POV / Notes feature gating (Task 9)", () => {
       screen.queryByRole("button", { name: "Alice" }),
     ).not.toBeInTheDocument();
     expect(screen.queryByText("POV")).not.toBeInTheDocument();
+  });
+
+  it("closes the panel when the filter hides its item, keeping focus on the filter", async () => {
+    enableFeatures({ pov: true });
+    fakeState.resources.resources = [
+      createTextResource({
+        name: "Scene A",
+        plainText: "",
+        userMetadata: { storyDate: "2024-01-01", pov: "Alice" },
+      }),
+      createTextResource({
+        name: "Scene B",
+        plainText: "",
+        userMetadata: { storyDate: "2024-02-01", pov: "Bob" },
+      }),
+    ];
+    const user = userEvent.setup();
+    render(<TimelineView />);
+    await user.click(screen.getByRole("button", { name: /^Scene A/ }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    const filter = screen.getByRole("button", { name: "Bob" });
+    await user.click(filter);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(filter).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "ALL" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("renders a plain chronology when POV is enabled but absent (FR4)", () => {

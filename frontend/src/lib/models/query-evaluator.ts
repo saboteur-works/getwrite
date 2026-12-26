@@ -9,6 +9,14 @@
  *   - Intrinsic fields (type, folderId, wordCount, …) → INTRINSIC_FIELDS registry
  *   - Declared schema fields → sidecar lookup
  *
+ * Date fields (`QueryContext.dateFields`,
+ * `specs/features/flexible-dates/`, SR-14 and SR-15):
+ *   - Comparisons are by the value's position and the queried period.
+ *   - A comparison on a stored value that is not understood is neither true
+ *     nor false, and the other nodes combine it in three-valued logic.
+ *   - A queried value that cannot be read, or an unreadable schema, throws
+ *     before any resource is evaluated.
+ *
  * Ref resolution:
  *   - When `EvaluationInput.resolveRef` is provided, `ref` nodes are expanded
  *     (spliced) before evaluation. Cycles throw `QueryCycleError`.
@@ -19,7 +27,9 @@
  *   - Full-text prose delegation via inverted-index.ts is not wired here;
  *     `contains`/`matches` operate on string-valued sidecar/intrinsic fields only.
  */
-import type { QueryAST } from "./query-ast";
+import { calendarToMinutes, parseFlexibleDate } from "./flexible-date";
+import type { FlexibleDate } from "./flexible-date";
+import type { ComparisonNode, InNode, QueryAST } from "./query-ast";
 import { getIntrinsicField } from "./query-intrinsics";
 import type { QueryContext } from "./query-intrinsics";
 import type { ResourceBase, MetadataValue, ResourceRef } from "./types";
@@ -70,6 +80,44 @@ export class QueryCycleError extends Error {
     super(`Cycle detected in saved-query refs: ${cyclePath.join(" → ")}`);
     this.name = "QueryCycleError";
     this.cyclePath = cyclePath;
+  }
+}
+
+/** A failure of a date query; the two subclasses say which (SR-15). */
+export class DateQueryError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "DateQueryError";
+  }
+}
+
+/** Why a queried date value cannot be compared. */
+export type DateQueryValueReason = "empty" | "not-text" | "not-understood";
+
+/** Thrown when a date comparison's queried value cannot be read. */
+export class DateQueryValueError extends DateQueryError {
+  readonly field: string;
+  readonly reason: DateQueryValueReason;
+  constructor(field: string, reason: DateQueryValueReason, detail: string) {
+    super(`Cannot compare the date field "${field}": ${detail}`);
+    this.name = "DateQueryValueError";
+    this.field = field;
+    this.reason = reason;
+  }
+}
+
+/**
+ * Thrown when the project's schema could not be read and the query has a
+ * condition on a field whose type comes from it. `fields` lists those keys.
+ */
+export class QuerySchemaUnreadableError extends DateQueryError {
+  readonly fields: readonly string[];
+  constructor(fields: readonly string[]) {
+    super(
+      `Cannot run the query: the project's metadata schema could not be read, so the type of ${fields.map((f) => `"${f}"`).join(", ")} is unknown.`,
+    );
+    this.name = "QuerySchemaUnreadableError";
+    this.fields = fields;
   }
 }
 
@@ -126,6 +174,7 @@ export async function expandRefs(
  *
  * When `input.resolveRef` is provided, `ref` splice nodes are expanded before
  * the resource loop. Cycles throw `QueryCycleError`; missing refs throw Error.
+ * A date query that cannot be answered throws a `DateQueryError`.
  */
 export async function evaluate(
   ast: QueryAST,
@@ -136,10 +185,17 @@ export async function evaluate(
 
   const resolvedAst = resolveRef ? await expandRefs(ast, resolveRef, []) : ast;
 
+  const scope: Scope = {
+    context,
+    now,
+    dateTests: compileDateTests(resolvedAst, context, now),
+  };
+
   const results: string[] = [];
   for (const resource of resources) {
     const sidecar = sidecars[resource.id] ?? {};
-    if (matchNode(resolvedAst, resource, sidecar, context, now)) {
+    // Unknown (`null`) is not a match.
+    if (matchNode(resolvedAst, resource, sidecar, scope) === true) {
       results.push(resource.id);
     }
   }
@@ -454,6 +510,180 @@ function evalMatches(
   }
 }
 
+// ─── Date fields ───────────────────────────────────────────────────────────
+
+/** True, false, or `null` for neither: a date comparison on kept text. */
+type Truth = boolean | null;
+
+/** A date condition with its queried value already read. */
+type DateTest = (value: MetadataValue | undefined) => Truth;
+
+/** Every date condition of a query, by its node. */
+type DateTests = ReadonlyMap<QueryAST, DateTest>;
+
+/** What every node of one evaluation shares. */
+interface Scope {
+  context: QueryContext;
+  now: Date;
+  dateTests: DateTests;
+}
+
+/** The period a queried value covers. Throws `DateQueryValueError`. */
+function readQueriedPeriod(field: string, value: unknown): FlexibleDate {
+  if (value === null || (typeof value === "string" && value.trim() === "")) {
+    throw new DateQueryValueError(field, "empty", "the value is empty.");
+  }
+  if (typeof value !== "string") {
+    throw new DateQueryValueError(
+      field,
+      "not-text",
+      `the value ${JSON.stringify(value)} is not text.`,
+    );
+  }
+  const period = parseFlexibleDate(value);
+  if (period === null) {
+    throw new DateQueryValueError(
+      field,
+      "not-understood",
+      `${JSON.stringify(value)} is not understood as a date.`,
+    );
+  }
+  return period;
+}
+
+/**
+ * A test of a stored value's position. With no value the answer is `whenEmpty`;
+ * for a value that is not a date it is unknown.
+ */
+function positionTest(
+  matches: (position: number) => boolean,
+  whenEmpty = false,
+): DateTest {
+  return (value) => {
+    if (value === undefined || value === null || value === "") return whenEmpty;
+    const date = parseFlexibleDate(value);
+    return date === null ? null : matches(date.start);
+  };
+}
+
+/** Whether a position is inside a period. */
+function isWithin(position: number, period: FlexibleDate): boolean {
+  return position >= period.start && position < period.end;
+}
+
+/** The local calendar time of an instant, as a position with its seconds. */
+function localPosition(instant: Date): number {
+  const year = instant.getFullYear();
+  const minute = calendarToMinutes({
+    era: year > 0 ? "CE" : "BCE",
+    year: year > 0 ? year : 1 - year,
+    month: instant.getMonth() + 1,
+    day: instant.getDate(),
+    hour: instant.getHours(),
+    minute: instant.getMinutes(),
+  });
+  const millis = instant.getSeconds() * 1000 + instant.getMilliseconds();
+  return minute + millis / 60_000;
+}
+
+/** "In the last": a position from the start of the span to now. */
+function relativeTest(span: Record<string, unknown>, now: Date): DateTest {
+  const start = relativeSpanStart(span, now);
+  // A span longer than `Date` can count reaches back past every date.
+  const from = Number.isNaN(start.getTime()) ? -Infinity : localPosition(start);
+  const to = localPosition(now);
+  return positionTest((position) => position >= from && position <= to);
+}
+
+/** "Is on" any listed value. */
+function inTest(node: InNode): DateTest {
+  const listed: unknown[] = Array.isArray(node.value)
+    ? node.value
+    : [node.value];
+  if (listed.length === 0) {
+    throw new DateQueryValueError(node.field, "empty", "no value is listed.");
+  }
+  const periods = listed.map((v) => readQueriedPeriod(node.field, v));
+  return positionTest((position) =>
+    periods.some((period) => isWithin(position, period)),
+  );
+}
+
+/** Read a date condition's queried value, once for all resources. */
+function compileDateTest(node: ComparisonNode | InNode, now: Date): DateTest {
+  if (node.op === "in") return inTest(node);
+  if (node.op === "gte" && isRelativeDateValue(node.value)) {
+    return relativeTest(node.value, now);
+  }
+  const period = readQueriedPeriod(node.field, node.value);
+  switch (node.op) {
+    case "eq":
+      return positionTest((position) => isWithin(position, period));
+    case "ne":
+      return positionTest((position) => !isWithin(position, period), true);
+    case "lt":
+      return positionTest((position) => position < period.start);
+    case "gt":
+      return positionTest((position) => position >= period.end);
+    case "gte":
+      return positionTest((position) => position >= period.start);
+    case "lte":
+      return positionTest((position) => position < period.end);
+  }
+}
+
+/** True for the nodes that compare a field with a value. */
+function isComparison(node: QueryAST): node is ComparisonNode | InNode {
+  return ["eq", "ne", "lt", "gt", "gte", "lte", "in"].includes(node.op);
+}
+
+/**
+ * Walk the whole query before any resource is read, so that a query that
+ * cannot be answered fails rather than returning no matches.
+ */
+function compileDateTests(
+  ast: QueryAST,
+  context: QueryContext,
+  now: Date,
+): DateTests {
+  const tests = new Map<QueryAST, DateTest>();
+  const untyped = new Set<string>();
+  const visit = (node: QueryAST): void => {
+    if (node.op === "and" || node.op === "or") {
+      node.children.forEach(visit);
+    } else if (node.op === "not") {
+      visit(node.child);
+    } else if ("field" in node && !getIntrinsicField(node.field)) {
+      if (context.dateFields === "schema-unreadable") {
+        untyped.add(node.field);
+      } else if (context.dateFields?.has(node.field) && isComparison(node)) {
+        tests.set(node, compileDateTest(node, now));
+      }
+    }
+  };
+  visit(ast);
+  if (untyped.size > 0) throw new QuerySchemaUnreadableError([...untyped]);
+  return tests;
+}
+
+/**
+ * Three-valued `and` (`decisive` false) and `or` (`decisive` true): one
+ * decisive child settles it, and otherwise one unknown child leaves it unknown.
+ */
+function combine(
+  children: readonly QueryAST[],
+  evaluateChild: (child: QueryAST) => Truth,
+  decisive: boolean,
+): Truth {
+  let isCombined: Truth = !decisive;
+  for (const child of children) {
+    const isChildTrue = evaluateChild(child);
+    if (isChildTrue === decisive) return decisive;
+    if (isChildTrue === null) isCombined = null;
+  }
+  return isCombined;
+}
+
 /**
  * Read an `and` with exactly one `in` child as "holds every listed value"
  * (Feature 86 FR-6): the shape "includes all of" saves. Applies only when the
@@ -485,31 +715,34 @@ function matchNode(
   ast: QueryAST,
   resource: ResourceBase,
   sidecar: Record<string, MetadataValue>,
-  context: QueryContext,
-  now: Date,
-): boolean {
+  scope: Scope,
+): Truth {
+  const { context, now, dateTests } = scope;
+  const dateTest = dateTests.get(ast);
+  if (dateTest && "field" in ast) {
+    return dateTest(resolveFieldValue(ast.field, resource, sidecar, context));
+  }
+  const matchChild = (child: QueryAST): Truth =>
+    matchNode(child, resource, sidecar, scope);
+
   switch (ast.op) {
     // ── Boolean combinators ───────────────────────────────────────────
     case "and": {
-      const shouldHoldEvery = matchAllOfSingleIn(
-        ast.children,
-        resource,
-        sidecar,
-        context,
-      );
+      // A date condition's `in` is "is on any", never "holds every".
+      const shouldHoldEvery = ast.children.some((c) => dateTests.has(c))
+        ? null
+        : matchAllOfSingleIn(ast.children, resource, sidecar, context);
       if (shouldHoldEvery !== null) return shouldHoldEvery;
-      return ast.children.every((c) =>
-        matchNode(c, resource, sidecar, context, now),
-      );
+      return combine(ast.children, matchChild, false);
     }
 
     case "or":
-      return ast.children.some((c) =>
-        matchNode(c, resource, sidecar, context, now),
-      );
+      return combine(ast.children, matchChild, true);
 
-    case "not":
-      return !matchNode(ast.child, resource, sidecar, context, now);
+    case "not": {
+      const isChildTrue = matchChild(ast.child);
+      return isChildTrue === null ? null : !isChildTrue;
+    }
 
     // ── Splice nodes — not implemented in task 5 ──────────────────────
     case "ref":

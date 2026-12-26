@@ -52,6 +52,11 @@ export function normalizeProjectConfig(config?: ProjectConfig): ProjectConfig {
     editorConfig: config?.editorConfig ?? {},
     defaultRevisionName: config?.defaultRevisionName,
     metadataRevision: config?.metadataRevision,
+    // flexible-dates SR-24: omitted when absent, so only a handled schema
+    // ever carries the key.
+    ...(config?.eventDateLabelsRenamed !== undefined
+      ? { eventDateLabelsRenamed: config.eventDateLabelsRenamed }
+      : {}),
     features: config?.features,
     organizerCardBody: config?.organizerCardBody,
     // Feature 109, FR-14: omitted when absent, so a project that never saves

@@ -4,14 +4,20 @@ import * as React from "react";
 import { cn } from "../utils";
 import EditContextMenu from "../ContextMenu/EditContextMenu";
 
-export type InputProps = React.InputHTMLAttributes<HTMLInputElement>;
+export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
+  /**
+   * For an input that commits on blur: opening its own edit menu then does not
+   * blur it, and this is told when the menu opens and closes.
+   */
+  onEditMenuOpenChange?: (isOpen: boolean) => void;
+}
 
 const Input = React.forwardRef<HTMLInputElement, InputProps>(function Input(
-  { className, type = "text", ...props },
+  { className, type = "text", onEditMenuOpenChange, ...props },
   ref,
 ) {
   return (
-    <EditContextMenu>
+    <EditContextMenu onOpenChange={onEditMenuOpenChange}>
       <input
         ref={ref}
         type={type}

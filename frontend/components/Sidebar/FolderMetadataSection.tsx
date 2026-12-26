@@ -29,7 +29,7 @@ import NotesInput from "./controls/NotesInput";
 import NumberInput from "./controls/NumberInput";
 import BooleanToggle from "./controls/BooleanToggle";
 import SelectInput from "./controls/SelectInput";
-import DateTimeInput from "./controls/DateTimeInput";
+import DateBox from "../common/DateBox";
 import Input from "../common/UI/Input/Input";
 import Select from "../common/UI/Select/Select";
 import Button from "../common/UI/Button/Button";
@@ -100,16 +100,21 @@ function errorText(error: unknown, fallback: string): string {
 }
 
 interface FieldControlProps {
+  folderId: string;
   field: MetadataField;
   value: MetadataValue | undefined;
   onChange: (value: MetadataValue) => void;
+  /** A date box holds its text until it commits; this says it may have some. */
+  onDateTyping: (isTyping: boolean) => void;
 }
 
 /** The control for one custom field; a notice for a type not editable here. */
 function FieldControl({
+  folderId,
   field,
   value,
   onChange,
+  onDateTyping,
 }: FieldControlProps): JSX.Element {
   const { label, type, options } = field;
   switch (type) {
@@ -137,12 +142,20 @@ function FieldControl({
       );
     case "date":
       return (
-        <DateTimeInput
-          ariaLabel={label}
-          value={typeof value === "string" ? value : ""}
-          className="mb-4"
-          onChange={onChange}
-        />
+        // The box's change and blur events bubble to this wrapper.
+        <div
+          onChange={() => onDateTyping(true)}
+          onBlur={() => onDateTyping(false)}
+        >
+          <DateBox
+            label={label}
+            value={value}
+            targetKey={`${folderId}:${field.key}`}
+            onCommit={onChange}
+            place="sidebar"
+            className="mb-4"
+          />
+        </div>
       );
     case "boolean":
       return (
@@ -260,6 +273,9 @@ export default function FolderMetadataSection({
   const [load, setLoad] = React.useState<LoadState>({ status: "loading" });
   const [save, setSave] = React.useState<SaveState>({ status: "idle" });
   const [attempt, setAttempt] = React.useState(0);
+  // Keeps Save pressable while a date box has not committed: a disabled button
+  // would take the press that should commit the box and then save.
+  const [isTypingDate, setIsTypingDate] = React.useState(false);
 
   React.useEffect(() => {
     if (!projectId) return;
@@ -371,8 +387,10 @@ export default function FolderMetadataSection({
       {offered.map((field) => (
         <FieldControl
           key={field.key}
+          folderId={folder.id}
           field={field}
           value={draft.fieldValues[field.key]}
+          onDateTyping={setIsTypingDate}
           onChange={(value) =>
             edit({
               ...draft,
@@ -386,7 +404,7 @@ export default function FolderMetadataSection({
           type="button"
           variant="secondary"
           size="sm"
-          disabled={!isDirty || isSaving}
+          disabled={(!isDirty && !isTypingDate) || isSaving}
           onClick={handleSave}
         >
           Save folder metadata

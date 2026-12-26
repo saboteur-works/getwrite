@@ -26,9 +26,9 @@ export const DEFAULT_METADATA_SCHEMA: MetadataSchema = {
       id: "builtin-story-timeline",
       label: "Timeline",
       fields: [
-        { key: "storyDate", label: "Story Date", type: "date" },
+        { key: "storyDate", label: "Event Date", type: "date" },
         { key: "storyDuration", label: "Duration (minutes)", type: "number" },
-        { key: "storyEndDate", label: "Story End Date", type: "date" },
+        { key: "storyEndDate", label: "Event End Date", type: "date" },
       ],
     },
   ],

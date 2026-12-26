@@ -46,6 +46,8 @@ import { readFolderTree } from "./folder-utils";
 import { writeSidecar, readSidecar } from "./sidecar";
 import { withMetaLock } from "./meta-locks";
 import { seedCreatedSource } from "./source-seeding";
+import { toStoredDateValue } from "./flexible-date-format";
+import { getEffectiveDateFieldKeys } from "./metadata-schema";
 import {
   inspectTemplate,
   validateTemplate,
@@ -296,15 +298,17 @@ export async function createResourceFromTemplate(
   assertSupportedTemplateType(tmpl);
   const subtype = resolveTemplateSubtype(tmpl);
   const placement = await resolveTemplatePlacement(projectRoot, tmpl);
+  const userMetadata = await readDateValues(
+    projectRoot,
+    applyVars(tmpl.userMetadata) as Record<string, MetadataValue> | undefined,
+  );
 
   const res = createResourceOfType("text", {
     type: "text",
     name: appliedName,
     folderId: placement.folderId,
     orderIndex: placement.orderIndex,
-    userMetadata: applyVars(tmpl.userMetadata) as
-      | Record<string, MetadataValue>
-      | undefined,
+    userMetadata,
     text: { plainText: (applyVars(tmpl.plainText ?? "") as string) ?? "" },
   }) as TextResource;
   // The factory deliberately ignores a request's subtype, so set it here.
@@ -321,6 +325,46 @@ export async function createResourceFromTemplate(
 
   await writeResourceWithInitialRevision(projectRoot, res);
   return res;
+}
+
+/**
+ * The date field keys, or none when the stored metadata schema is malformed, so
+ * that templates still work. A malformed schema is the only source of a
+ * `TypeError` here; a locked project and an unreadable `project.json` throw.
+ */
+async function readTemplateDateKeys(
+  projectRoot: string,
+): Promise<ReadonlySet<string>> {
+  try {
+    return await getEffectiveDateFieldKeys(projectRoot);
+  } catch (err) {
+    if (!(err instanceof TypeError)) throw err;
+    return new Set();
+  }
+}
+
+/**
+ * Returns the metadata with each string in a date field put through the date
+ * reader: the stored form when understood, or else the text unchanged. The
+ * schema is read only when there is a string to put through it.
+ */
+async function readDateValues(
+  projectRoot: string,
+  metadata: Record<string, MetadataValue> | undefined,
+): Promise<Record<string, MetadataValue> | undefined> {
+  const hasText = Object.values(metadata ?? {}).some(
+    (value) => typeof value === "string",
+  );
+  if (!metadata || !hasText) return metadata;
+  const dateFieldKeys = await readTemplateDateKeys(projectRoot);
+  return Object.fromEntries(
+    Object.entries(metadata).map(([key, value]) => [
+      key,
+      dateFieldKeys.has(key) && typeof value === "string"
+        ? toStoredDateValue(value)
+        : value,
+    ]),
+  );
 }
 
 /**

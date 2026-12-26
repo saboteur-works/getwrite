@@ -34,7 +34,7 @@ import { readFile } from "./io";
 import { classifyGoalReadError, type GoalReadCause } from "./goal-read-error";
 import { PROJECT_FILENAME } from "./project-config";
 import type { QueryAST } from "./query-ast";
-import { evaluate } from "./query-evaluator";
+import { DateQueryError, evaluate } from "./query-evaluator";
 import { getIntrinsicField } from "./query-intrinsics";
 import { isMergedDocument } from "./split-eligibility";
 import { MetadataSchemaSchema } from "./schemas";
@@ -75,13 +75,14 @@ function classifyReadError(err: unknown): GoalMembershipReadCause | null {
 
 interface StoredGoalConfig {
   goalFilter: unknown;
-  schema: MetadataSchema;
+  /** `null` when a schema is persisted but malformed. */
+  schema: MetadataSchema | null;
 }
 
 /**
  * Read `goalFilter` and the effective metadata schema from `project.json`.
  * As elsewhere, a persisted schema is used alone; with none, the built-in
- * default applies. A malformed persisted schema is `corrupt`.
+ * default applies.
  */
 async function readStoredGoalConfig(
   projectRoot: string,
@@ -90,10 +91,11 @@ async function readStoredGoalConfig(
   const parsed = JSON.parse(raw) as { config?: Record<string, unknown> } | null;
   const config = parsed?.config ?? {};
   const persisted = config.metadataSchema;
-  const schema =
-    persisted === undefined
-      ? DEFAULT_METADATA_SCHEMA
-      : (MetadataSchemaSchema.parse(persisted) as MetadataSchema);
+  if (persisted === undefined) {
+    return { goalFilter: config.goalFilter, schema: DEFAULT_METADATA_SCHEMA };
+  }
+  const result = MetadataSchemaSchema.safeParse(persisted);
+  const schema = result.success ? (result.data as MetadataSchema) : null;
   return { goalFilter: config.goalFilter, schema };
 }
 
@@ -148,7 +150,11 @@ export async function evaluateGoalMembership(
 ): Promise<GoalMembershipResult> {
   try {
     const { goalFilter, schema } = await readStoredGoalConfig(projectRoot);
-    if (goalFilter === undefined) return { status: "not-filtered" };
+    if (goalFilter === undefined) {
+      return schema === null
+        ? readFailure("corrupt")
+        : { status: "not-filtered" };
+    }
 
     const validation = validateGoalFilter(goalFilter);
     if (!validation.ok) {
@@ -160,7 +166,10 @@ export async function evaluateGoalMembership(
     }
     const ast = validation.ast as QueryAST;
 
-    const missing = findMissingFields(ast, schema);
+    // With no readable schema, every field that is not built in is in question
+    // (flexible-dates SR-15).
+    const missing = findMissingFields(ast, schema ?? { groups: [] });
+    if (missing.length > 0 && schema === null) return readFailure("corrupt");
     if (missing.length > 0) {
       return { status: "failure", reason: "missing-field", fields: missing };
     }
@@ -178,6 +187,14 @@ export async function evaluateGoalMembership(
       .map((r) => r.id);
     return ids.length > 0 ? { status: "members", ids } : { status: "no-match" };
   } catch (err) {
+    // flexible-dates SR-15: the filter cannot be answered as written.
+    if (err instanceof DateQueryError) {
+      return {
+        status: "failure",
+        reason: "invalid-filter",
+        message: err.message,
+      };
+    }
     const cause = classifyReadError(err);
     if (cause === null) throw err;
     return readFailure(cause);

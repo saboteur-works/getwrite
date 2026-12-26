@@ -36,7 +36,11 @@ async function seedProject(
 async function seedResource(
   fs: ReturnType<typeof createFakeCapacitorFilesystem>,
   projectRoot: string,
-  fields: { type?: string; name?: string },
+  fields: {
+    type?: string;
+    name?: string;
+    userMetadata?: Record<string, string>;
+  },
 ): Promise<string> {
   const adapter = capacitorFsAdapter(fs);
   const id = generateUUID();
@@ -54,6 +58,7 @@ async function seedResource(
       orderIndex: 0,
       createdAt: new Date().toISOString(),
       folderId: null,
+      userMetadata: fields.userMetadata,
     }),
   );
   return id;
@@ -137,6 +142,66 @@ describe("native query transport — in-process backend reuses the shared query 
 
     const afterDelete = await transport.fetchSavedQueryList(context);
     expect(afterDelete.queries).toEqual([]);
+
+    fetchMock.restore();
+  });
+
+  it("matches a custom date field by period, and rejects a bad value or an unreadable schema with a message", async () => {
+    const fetchMock = guardAgainstFetch();
+    const fs = createFakeCapacitorFilesystem();
+    const projectId = generateUUID();
+    const projectRoot = await seedProject(fs, projectId);
+    const adapter = capacitorFsAdapter(fs);
+    const projectFile = path.join(projectRoot, PROJECT_FILENAME);
+    const storeSchema = async (metadataSchema: unknown): Promise<void> => {
+      await adapter.writeFile(
+        projectFile,
+        JSON.stringify({
+          ...createProject({ name: "native-query-test" }),
+          config: { metadataSchema },
+        }),
+      );
+    };
+    await storeSchema({
+      groups: [
+        {
+          id: "g",
+          label: "G",
+          fields: [{ key: "born", label: "Born", type: "date" }],
+        },
+      ],
+    });
+    const inside = await seedResource(fs, projectRoot, {
+      userMetadata: { born: "1850-03-02" },
+    });
+    const outside = await seedResource(fs, projectRoot, {
+      userMetadata: { born: "1900" },
+    });
+    const transport = createNativeQueryTransport({
+      fs,
+      projectsDir: PROJECTS_DIR,
+    });
+    const context: QueryRequestContext = { projectId };
+    const born = (value: string) =>
+      ({ op: "eq", field: "born", value }) as const;
+
+    expect(
+      (await transport.evaluateQueryAst(context, born("1850"))).ids,
+    ).toEqual([inside]);
+    await expect(
+      transport.evaluateQueryAst(context, born("soon")),
+    ).rejects.toThrow(/not understood as a date/);
+
+    await storeSchema({ groups: "nope" });
+    await expect(
+      transport.evaluateQueryAst(context, born("1850")),
+    ).rejects.toThrow(/schema/i);
+    const builtIn = await transport.evaluateQueryAst(context, {
+      op: "eq",
+      field: "type",
+      value: "text",
+    });
+    expect([...builtIn.ids].sort()).toEqual([inside, outside].sort());
 
     fetchMock.restore();
   });

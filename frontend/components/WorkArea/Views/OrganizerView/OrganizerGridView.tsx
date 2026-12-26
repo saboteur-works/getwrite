@@ -291,6 +291,7 @@ export default function OrganizerGridView({
       showBody: isShowingBody,
       body: resolveOrganizerCardBody(card, cardBodyConfig, {
         notesEnabled: isNotesEnabled,
+        metadataSchema,
         textExcerpt: excerpts[id],
       }),
       folderSubtype: folderMetadataById?.[id]?.resourceSubtype,

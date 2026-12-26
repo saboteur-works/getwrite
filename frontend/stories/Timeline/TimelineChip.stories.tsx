@@ -2,6 +2,7 @@ import React from "react";
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import TimelineChip from "../../components/Timeline/TimelineChip";
 import type { TimelineItem } from "../../components/Timeline/types";
+import "../../components/Timeline/timeline.css";
 import { action } from "storybook/actions";
 
 const meta = {
@@ -157,6 +158,36 @@ export const WithTooltip: Story = {
           leftPercent={10}
           widthPercent={40}
           variant="bar"
+          topOffset={0}
+          rowHeight={40}
+        />
+      </Track>
+    </div>
+  ),
+};
+
+export const Vague: Story = {
+  render: () => (
+    <div className="p-4 bg-gw-chrome flex flex-col gap-2">
+      <Track>
+        <TimelineChip
+          item={item("1", "A Decade", { startDate: "c. 1880s" })}
+          leftPercent={5}
+          widthPercent={60}
+          variant="vague"
+          topOffset={0}
+          rowHeight={40}
+        />
+      </Track>
+      <Track>
+        <TimelineChip
+          item={item("2", "A Night", {
+            startDate: "c. 1847-03-04",
+            color: "#3B82F6",
+          })}
+          leftPercent={40}
+          widthPercent={0.1}
+          variant="vague"
           topOffset={0}
           rowHeight={40}
         />

@@ -1,35 +1,19 @@
 import React from "react";
-import {
-  dateToPercent,
-  formatTickAdaptive,
-  getAdaptiveTickStrategy,
-} from "./utils";
+import type { TimeAxisBounds, TimeAxisTick } from "./time-axis";
+import { dateToPercent } from "./utils";
 
 export interface TimelineAxisProps {
-  ticks: number[];
-  axisBounds: { start: number; end: number };
-  zoom: number;
+  /** Labelled marks, from `buildTimeAxisTicks`. */
+  ticks: TimeAxisTick[];
+  axisBounds: TimeAxisBounds;
   labelWidth: number;
-  locale?: string;
-  dateFormat?: Intl.DateTimeFormatOptions;
 }
 
 export default function TimelineAxis({
   ticks,
   axisBounds,
-  zoom,
   labelWidth,
-  locale,
-  dateFormat,
 }: TimelineAxisProps): JSX.Element {
-  const strategy = React.useMemo(() => {
-    if (dateFormat) {
-      return { intervalMs: 0, format: dateFormat, includeTime: false };
-    }
-    const spanMs = axisBounds.end - axisBounds.start;
-    return getAdaptiveTickStrategy(spanMs, zoom);
-  }, [dateFormat, axisBounds, zoom]);
-
   return (
     <div
       data-testid="timeline-axis"
@@ -67,11 +51,15 @@ export default function TimelineAxis({
           fontFamily: "var(--timeline-font-family)",
         }}
       >
-        {ticks.map((tick) => {
-          const left = dateToPercent(tick, axisBounds.start, axisBounds.end);
+        {ticks.map(({ position, label }) => {
+          const left = dateToPercent(
+            position,
+            axisBounds.start,
+            axisBounds.end,
+          );
           return (
             <div
-              key={tick}
+              key={position}
               style={{
                 position: "absolute",
                 left: `${left}%`,
@@ -84,6 +72,7 @@ export default function TimelineAxis({
             >
               {/* Label — sits above the tick mark */}
               <span
+                data-testid="timeline-tick-label"
                 style={{
                   position: "absolute",
                   bottom: "9px",
@@ -97,7 +86,7 @@ export default function TimelineAxis({
                   userSelect: "none",
                 }}
               >
-                {formatTickAdaptive(tick, strategy, locale)}
+                {label}
               </span>
               {/* Tick mark */}
               <span

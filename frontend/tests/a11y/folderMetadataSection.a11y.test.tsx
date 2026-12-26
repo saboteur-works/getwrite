@@ -40,6 +40,7 @@ function mount(): ReturnType<typeof render> {
             label: "G",
             fields: [
               { key: "mood", label: "Mood", type: "text" },
+              { key: "founded", label: "Founded", type: "date" },
               { key: "alive", label: "Alive", type: "boolean" },
               {
                 key: "tone",
@@ -106,6 +107,7 @@ describe("a11y: FolderMetadataSection", () => {
     const steps: Array<[string, string]> = [
       ["combobox", "Subtype"],
       ["textbox", "Mood"],
+      ["textbox", "Founded"],
       ["checkbox", "Alive"],
       ["combobox", "Tone"],
       ["button", "Save folder metadata"],
@@ -114,6 +116,17 @@ describe("a11y: FolderMetadataSection", () => {
       await user.tab();
       expect(document.activeElement).toBe(screen.getByRole(role, { name }));
     }
+  });
+
+  it("axe passes for a date field holding text that is not understood", async () => {
+    getFolderMetadata.mockResolvedValue({
+      notes: "",
+      fieldValues: { founded: "after the war" },
+    });
+    const { container } = mount();
+    const box = await screen.findByRole("textbox", { name: "Founded" });
+    expect(box).toHaveAccessibleDescription(/Not understood\./);
+    await runAxe(container);
   });
 
   it("uses no red class or red brand colour", async () => {

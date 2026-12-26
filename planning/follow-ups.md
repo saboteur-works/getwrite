@@ -1,1 +1,34 @@
-No open follow-ups.
+### FU-13: Give the Timeline and queries a developer page, and start `docs/areas/`
+
+- Feature: flexible-dates
+- What: Create `docs/areas/`, with pages covering the Timeline and queries, which have no developer page today, and move the existing `docs/features/` pages into area pages. The pages flexible-dates changes are `docs/features/data/metadata.md`, `docs/features/word-count-goals.md` and `docs/features/organizer-grid.md`. Update the links to each page that moves.
+- Why deferred: Owner, Gate 6: this feature moves no existing file, so that its diff stays about dates. It updates the existing pages where they are.
+- Raised: 2026-12-25
+
+### FU-15: Do not call an item with a stored end a "Point event"
+
+- Feature: flexible-dates
+- What: The tooltip's Duration row says "Point event" for an exact date that has a stored end and no Duration, although a bar is drawn (`getTooltipDuration` in `frontend/components/Timeline/utils.ts`).
+- Why deferred: Found at close-out; SR-19 bars the words only for a vague date.
+- Raised: 2026-12-26
+
+### FU-16: Say why a worked-out end past the year 9999 is missing
+
+- Feature: flexible-dates
+- What: A Duration that reaches past the year 9999 gives no worked-out end (`out-of-range` in `frontend/src/lib/models/flexible-date-span.ts`).
+- Why deferred: Found at close-out; a stored date cannot hold a later year.
+- Raised: 2026-12-26
+
+### FU-17: Label long Timeline gaps in units above weeks
+
+- Feature: flexible-dates
+- What: The largest unit of a gap label is weeks, however long the gap (`formatDuration` in `frontend/components/Timeline/utils.ts`).
+- Why deferred: Found at close-out; the spec sets when a gap label shows, not its unit.
+- Raised: 2026-12-26
+
+### FU-18: Refuse a bad date value in the goal filter route
+
+- Feature: flexible-dates
+- What: `PUT /api/project/goal-filter` accepts a date condition whose value is empty or not understood; only the settings screen refuses it. The filtered total then reads as unavailable, with a message.
+- Why deferred: Found at close-out; the spec asks the box not to save such a value and the evaluation to fail, and names no route check.
+- Raised: 2026-12-26

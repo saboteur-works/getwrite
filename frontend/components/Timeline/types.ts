@@ -1,13 +1,18 @@
+import type { DateExtent } from "../../src/lib/models/flexible-date-span";
+
 /** A single event or scene placed on the story timeline. */
 export interface TimelineItem {
   /** Stable unique identifier (matches the resource id). */
   id: string;
   /** Display label shown on the item chip. */
   label: string;
-  /** ISO 8601 start date-time: "YYYY-MM-DD" or "YYYY-MM-DDTHH:mm". */
-  startDate: string;
-  /** ISO 8601 end date-time; derived from startDate + duration when present. */
-  endDate?: string;
+  /**
+   * The Event Date as stored, in any form. An item whose value is not
+   * understood is not drawn, and is counted as left out.
+   */
+  startDate: unknown;
+  /** The Event End Date as stored, if any. */
+  endDate?: unknown;
   /** Optional group id linking this item to a TimelineGroup row. */
   groupId?: string;
   /** Fired when the user clicks the item chip. */
@@ -16,8 +21,8 @@ export interface TimelineItem {
   tooltip?: string;
   /** Background color for the chip, derived from POV character or other grouping. */
   color?: string;
-  /** Duration in hours. 0 = point event (pin variant). Undefined = unknown duration. */
-  durationH?: number;
+  /** Duration in minutes. 0 = point event (pin variant). Undefined = unknown. */
+  durationMinutes?: number;
   /** Primary workflow status string: "Final" | "Outline" | "Draft" | undefined. */
   status?: string;
   /** Structured metadata for tooltip display. */
@@ -29,6 +34,12 @@ export interface TimelineItem {
   };
 }
 
+/** An item whose Event Date is understood, with what it covers on the axis. */
+export interface PlacedTimelineItem extends TimelineItem {
+  /** Start, end and vagueness, from `getDateExtent`. */
+  extent: DateExtent;
+}
+
 /** A row-level group shown in the group label column. */
 export interface TimelineGroup {
   /** Stable unique identifier. */
@@ -37,27 +48,8 @@ export interface TimelineGroup {
   label: string;
 }
 
-/** Optional configuration for axis rendering and date formatting. */
-export interface TimelineConfig {
-  /**
-   * Explicit axis start boundary (ISO 8601).
-   * Defaults to the earliest item startDate minus 5% padding.
-   */
-  axisStart?: string;
-  /**
-   * Explicit axis end boundary (ISO 8601).
-   * Defaults to the latest item endDate (or startDate) plus 5% padding.
-   */
-  axisEnd?: string;
-  /** Number of tick marks on the time axis. Defaults to 8. */
-  tickCount?: number;
-  /** Locale string passed to Intl.DateTimeFormat for tick labels. Defaults to browser locale. */
-  locale?: string;
-  /**
-   * Intl.DateTimeFormatOptions for tick labels.
-   * Defaults to { month: "short", day: "numeric" }.
-   */
-  dateFormat?: Intl.DateTimeFormatOptions;
+/** Optional configuration for the timeline. */
+interface TimelineConfig {
   /**
    * Initial zoom level (1 = 100%, maximum 10).
    * Defaults to 1. The user can still zoom in/out via the controls after mount.
@@ -67,6 +59,7 @@ export interface TimelineConfig {
 
 /** Props for the pure <Timeline> component. */
 export interface TimelineProps {
+  /** In resource-tree order, which decides between items in equal positions. */
   items: TimelineItem[];
   groups?: TimelineGroup[];
   config?: TimelineConfig;

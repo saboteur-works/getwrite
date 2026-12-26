@@ -8,6 +8,7 @@ import type {
 } from "../../src/lib/models/query-ast";
 import type { MetadataValue } from "../../src/lib/models/types";
 import { escapeRegExp } from "../../src/lib/models/entity-detection";
+import { getIntrinsicField } from "../../src/lib/models/query-intrinsics";
 import { isRelativeDateValue } from "./operator-utils";
 import type { FilterChipField, FilterChipValue } from "./FilterChip";
 import type { GroupChip, GroupCombinator } from "./FilterGroup";
@@ -57,28 +58,130 @@ function isChipNode(node: QueryAST): node is LeafNode | NotNode | RefNode {
   return false;
 }
 
-/** A group-compatible node is a chip node or and/or([chip-nodes]). */
+/** An `and` of two leaves, narrower than `AndNode` so other `and`s remain. */
+type BetweenNode = AndNode & { children: [LeafNode, LeafNode] };
+
+/**
+ * `and([gte, lte])` on one field is the saved shape of an "is between" chip
+ * (`chipToAst`). With `fields`, only a date field counts (SR-16): a number
+ * pair means the same as two conditions and reopens as those. Without
+ * `fields` the field type is unknown, so the shape alone decides.
+ */
+function isBetweenNode(
+  node: QueryAST,
+  fields?: FilterChipField[],
+): node is BetweenNode {
+  if (node.op !== "and" || node.children.length !== 2) return false;
+  const [from, to] = node.children;
+  if (from.op !== "gte" || to.op !== "lte" || from.field !== to.field) {
+    return false;
+  }
+  if (isRelativeDateValue(from.value) || isRelativeDateValue(to.value)) {
+    return false;
+  }
+  return !fields || fieldFor(from.field, fields)?.type === "date";
+}
+
+/** A node shown as one chip: a chip node, or an "is between" pair. */
+function isSingleChipNode(
+  node: QueryAST,
+  fields?: FilterChipField[],
+): node is LeafNode | NotNode | RefNode | BetweenNode {
+  return isChipNode(node) || isBetweenNode(node, fields);
+}
+
+/** A group-compatible node is one chip or and/or([single chips]). */
 function isGroupNode(
   node: QueryAST,
+  fields?: FilterChipField[],
 ): node is LeafNode | NotNode | AndNode | OrNode {
-  if (isChipNode(node)) return true;
+  if (isSingleChipNode(node, fields)) return true;
   if (node.op === "and" || node.op === "or") {
-    return node.children.length > 0 && node.children.every(isChipNode);
+    return (
+      node.children.length > 0 &&
+      node.children.every((c) => isSingleChipNode(c, fields))
+    );
   }
   return false;
 }
 
 /**
  * Returns true when the AST can be fully represented in the two-level chip
- * UI (groups of chips joined by a single global combinator).
+ * UI (groups of chips joined by a single global combinator). An "is between"
+ * pair counts as one chip; pass `fields` to limit that to date fields.
  */
-export function isTwoLevelCompatible(ast: QueryAST): boolean {
-  if (isChipNode(ast)) return true;
+export function isTwoLevelCompatible(
+  ast: QueryAST,
+  fields?: FilterChipField[],
+): boolean {
+  if (isSingleChipNode(ast, fields)) return true;
   if (ast.op !== "and" && ast.op !== "or") return false;
   // Single group: and/or([chip-nodes])
-  if (ast.children.every(isChipNode)) return true;
+  if (ast.children.every((c) => isSingleChipNode(c, fields))) return true;
   // Multi-group: and/or([group-nodes])
-  return ast.children.length > 0 && ast.children.every(isGroupNode);
+  return (
+    ast.children.length > 0 && ast.children.every((c) => isGroupNode(c, fields))
+  );
+}
+
+const DATE_COMPARISONS = new Set(["eq", "ne", "lt", "gt", "gte", "lte", "in"]);
+
+/**
+ * What kind of date comparison this is when no date chip means the same
+ * (SR-14): `ne`, `in`, a `gte` or `lte` outside an "is between" pair, and a
+ * boolean on a timestamp, whose date picker cannot show it. A relative `gte`
+ * is the "in the last" chip. Null when a chip can show it.
+ */
+function kindWithoutDateChip(
+  node: LeafNode,
+  field: FilterChipField,
+): string | null {
+  if (node.op === "ne") return 'an "is not"';
+  if (node.op === "in") return 'an "is one of"';
+  if (node.op === "lte") return 'an "on or before"';
+  if (node.op === "gte") {
+    return isRelativeDateValue(node.value) ? null : 'an "on or after"';
+  }
+  const isBooleanOnTimestamp =
+    node.op === "eq" &&
+    typeof node.value === "boolean" &&
+    getIntrinsicField(field.key) !== undefined;
+  return isBooleanOnTimestamp ? "a true-or-false" : null;
+}
+
+/** A date comparison that stops a query being shown as chips. */
+export interface UnshowableDate {
+  /** The field's label. */
+  label: string;
+  /** Reads before "date condition", for example `a negated`. */
+  kind: string;
+}
+
+/**
+ * The first date comparison that chips would change, show with no value box,
+ * or drop (a negated one), or null. Such a query stays in advanced mode
+ * (SR-16).
+ */
+export function findUnshowableDate(
+  node: QueryAST,
+  fields: FilterChipField[],
+  isNegated = false,
+): UnshowableDate | null {
+  if (!isNegated && isBetweenNode(node, fields)) return null;
+  if (node.op === "and" || node.op === "or") {
+    for (const child of node.children) {
+      const found = findUnshowableDate(child, fields, isNegated);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (node.op === "not") return findUnshowableDate(node.child, fields, true);
+  if (!isLeaf(node) || !("field" in node)) return null;
+  if (!DATE_COMPARISONS.has(node.op)) return null;
+  const field = fieldFor(node.field, fields);
+  if (field?.type !== "date") return null;
+  const kind = isNegated ? "a negated" : kindWithoutDateChip(node, field);
+  return kind === null ? null : { label: field.label, kind };
 }
 
 // ─── chip → AST ──────────────────────────────────────────────────────────────
@@ -241,10 +344,11 @@ function comparisonToOperator(
   value: MetadataValue,
 ): string {
   if (astOp === "eq") {
+    // A boolean on a date field is a bad value shown in the date box (SR-16).
+    if (fieldType === "date") return "is-on";
     if (value === true) return "is-true";
     if (value === false) return "is-false";
     if (fieldType === "number") return "equals";
-    if (fieldType === "date") return "is-on";
     return "is"; // text, select, resource-ref
   }
   if (astOp === "ne") {
@@ -412,24 +516,57 @@ function allOfChip(
   };
 }
 
+/** The "is between" chip for a node `isBetweenNode` accepted. */
+function betweenChip(
+  node: BetweenNode,
+  fields: FilterChipField[],
+): GroupChip | null {
+  const [from, to] = node.children;
+  if (from.op !== "gte" || to.op !== "lte") return null;
+  return {
+    id: nextChipId(),
+    field: fieldFor(from.field, fields),
+    operator: "is-between",
+    value: { from: from.value, to: to.value } as FilterChipValue,
+  };
+}
+
+function singleChip(
+  node: LeafNode | NotNode | RefNode | BetweenNode,
+  fields: FilterChipField[],
+  savedQueries?: Array<{ id: string; name: string }>,
+): GroupChip | null {
+  return node.op === "and"
+    ? betweenChip(node, fields)
+    : astNodeToChip(node, fields, savedQueries);
+}
+
+function childChips(
+  node: AndNode | OrNode,
+  fields: FilterChipField[],
+  savedQueries?: Array<{ id: string; name: string }>,
+): GroupChip[] {
+  return node.children
+    .filter((c) => isSingleChipNode(c, fields))
+    .map((c) => singleChip(c, fields, savedQueries))
+    .filter((c): c is GroupChip => c !== null);
+}
+
 function astNodeToGroup(
   node: LeafNode | NotNode | AndNode | OrNode | RefNode,
   fields: FilterChipField[],
   savedQueries?: Array<{ id: string; name: string }>,
 ): QueryGroup | null {
   const id = nextGroupId();
-  if (isChipNode(node)) {
-    const chip = astNodeToChip(node, fields, savedQueries);
+  if (isSingleChipNode(node, fields)) {
+    const chip = singleChip(node, fields, savedQueries);
     if (!chip) return null;
     return { id, combinator: "and", chips: [chip] };
   }
   const allOf = allOfChip(node, fields);
   if (allOf) return { id, combinator: "and", chips: [allOf] };
   if (node.op === "and" || node.op === "or") {
-    const chips = node.children
-      .filter(isChipNode)
-      .map((c) => astNodeToChip(c, fields, savedQueries))
-      .filter((c): c is GroupChip => c !== null);
+    const chips = childChips(node, fields, savedQueries);
     return { id, combinator: node.op as GroupCombinator, chips };
   }
   return null;
@@ -437,7 +574,8 @@ function astNodeToGroup(
 
 /**
  * Converts a QueryAST back to chip groups. Returns null if the AST is not
- * two-level compatible (use `isTwoLevelCompatible` to check first).
+ * two-level compatible (use `isTwoLevelCompatible` to check first) or has a
+ * date condition no chip can show.
  *
  * Pass `savedQueries` to resolve `ref` node IDs to human-readable names on
  * the resulting ref chips.
@@ -447,11 +585,12 @@ export function astToGroups(
   fields: FilterChipField[],
   savedQueries?: Array<{ id: string; name: string }>,
 ): { groups: QueryGroup[]; globalCombinator: GlobalCombinator } | null {
-  if (!isTwoLevelCompatible(ast)) return null;
+  if (!isTwoLevelCompatible(ast, fields)) return null;
+  if (findUnshowableDate(ast, fields)) return null;
 
   // Single chip node
-  if (isChipNode(ast)) {
-    const chip = astNodeToChip(ast, fields, savedQueries);
+  if (isSingleChipNode(ast, fields)) {
+    const chip = singleChip(ast, fields, savedQueries);
     if (!chip) return null;
     return {
       groups: [{ id: nextGroupId(), combinator: "and", chips: [chip] }],
@@ -469,14 +608,13 @@ export function astToGroups(
     };
   }
 
-  const hasOnlyChipChildren = ast.children.every(isChipNode);
+  const hasOnlyChipChildren = ast.children.every((c) =>
+    isSingleChipNode(c, fields),
+  );
 
   if (hasOnlyChipChildren) {
     // Single group: the and/or IS the group combinator
-    const chips = ast.children
-      .filter(isChipNode)
-      .map((c) => astNodeToChip(c, fields, savedQueries))
-      .filter((c): c is GroupChip => c !== null);
+    const chips = childChips(ast, fields, savedQueries);
     return {
       groups: [
         { id: nextGroupId(), combinator: ast.op as GroupCombinator, chips },
@@ -488,7 +626,7 @@ export function astToGroups(
   // Multiple groups: the and/or IS the global combinator
   const groups: QueryGroup[] = [];
   for (const child of ast.children) {
-    if (!isGroupNode(child)) return null;
+    if (!isGroupNode(child, fields)) return null;
     const group = astNodeToGroup(child, fields, savedQueries);
     if (!group) return null;
     groups.push(group);

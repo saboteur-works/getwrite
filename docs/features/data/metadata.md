@@ -105,9 +105,41 @@ Apart from `status`, the built-in fields are optional and gated by the per-proje
 
 ✏️ **pov** \[String]: Point-of-view character name for the resource.
 
-✏️ **timeframe** \[Object]: Time period associated with the resource. Used by the Timeline view to sort and position resources chronologically. Format: `{ start: string, end: string }` where each value is a date/time string in `YYYY/MM/DD` or `YYYY/MM/DD HH:MM` format. Edit through the Timeframe section in the Metadata sidebar.
+✏️ **storyDate** (date): Labelled "Event Date". When the thing happens; the Timeline places the resource by it. See [Date values](#date-values).
+
+✏️ **storyDuration** \[Number]: Labelled "Duration (minutes)" in the schema.
+
+✏️ **storyEndDate** (date): Labelled "Event End Date". Absent, `null` or empty means the end is worked out from `storyDuration` and not stored.
+
+A `timeframe` or `storyTime` key left in a sidecar is not read or removed by GetWrite; the Timeline does not use either.
 
 **orderIndex** \[Number]: The resource's position in tree views. Sourced from this key by the persistence layer when writing the top-level `orderIndex` sidecar field. Use the UI to reorder.
+
+##### Date values
+
+A **date field** is `storyDate`, `storyEndDate` or a custom field of type `date`. Its value is a string. It is a date only if `parseFlexibleDate` (`frontend/src/lib/models/flexible-date.ts`) accepts it; nothing else on disk marks the difference. An accepted date has a **precision** (decade, year, month, day, or day with a time), may be approximate, and is BCE or CE. There is no time zone.
+
+The stored form of an understood date is the following, prefixed `c. ` when approximate. A CE year or decade under 1000 carries `CE` in every form except the ISO ones.
+
+| Precision | CE                                 | BCE                           |
+| --------- | ---------------------------------- | ----------------------------- |
+| Decade    | `1880s`, `1800s decade`, `850s CE` | `480s BCE`, `400s decade BCE` |
+| Year      | `1847`, `850 CE`                   | `200 BCE`                     |
+| Month     | `March 1847`, `March 850 CE`       | `March 44 BCE`                |
+| Day       | `1847-03-04`, `0850-03-04`         | `15 March 44 BCE`             |
+| Time      | `1847-03-04T21:30`                 | `15 March 44 BCE 21:30`       |
+
+Days and times stored as `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm` before this format are read at that precision and are not rewritten. The display form writes days in words (`12 March 1847`, `12 March 1847, 21:30`).
+
+**Kept text** is any other stored value, including a non-string. It is shown as stored, is not placed on the Timeline, and is neither true nor false in a date comparison. Loading, viewing or leaving a date box unchanged does not rewrite it. The Scrivener import's date forms (with seconds or a time zone) are kept text.
+
+The reader is applied to text committed in a date box (resource and folder sidebars), to template values placed in a date field, and to replacement values when a field's type is changed to `date`: understood text is stored in the form above, other text exactly as given. A value written by hand or by an import is stored as given.
+
+An Event End Date worked out from a Duration (`flexible-date-span.ts`) is shown under the empty box and is not stored. It needs a start that is a day or a day with a time.
+
+##### Event date labels
+
+The default labels of `storyDate` and `storyEndDate` are "Event Date" and "Event End Date" (formerly "Story Date" and "Story End Date"). When a project's stored schema is loaded, a label exactly equal to the old default is renamed, once; any other label is left alone. 🤖 `config.eventDateLabelsRenamed` in `project.json` records that this ran, or that the schema was created with the new labels. A project with no stored schema has no record. Field keys and values are unchanged.
 
 #### Text resource fields
 

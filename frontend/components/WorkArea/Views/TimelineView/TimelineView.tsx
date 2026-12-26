@@ -7,6 +7,8 @@ import {
 } from "../../../../src/store/projectsSlice";
 import { Timeline } from "../../../Timeline";
 import type { TimelineItem, TimelineGroup } from "../../../Timeline";
+import { hasStoredDate } from "../../../Timeline/utils";
+import { resolveSmartFolderSource } from "../OrganizerView/organizerSource";
 
 export interface TimelineViewProps {
   className?: string;
@@ -19,6 +21,11 @@ export interface TimelineViewProps {
    * without the host CSS loaded).
    */
   colors?: string[];
+  /**
+   * Called with a resource's id just before activating its item selects it,
+   * so the host can tell this selection from one made elsewhere.
+   */
+  onSelectItem?: (id: string) => void;
 }
 
 function resolvePovDisplay(pov: unknown): string | undefined {
@@ -28,6 +35,14 @@ function resolvePovDisplay(pov: unknown): string | undefined {
     return (pov as { name: string }).name || undefined;
   }
   return undefined;
+}
+
+/** A stored Duration, held as a number or as numeric text. */
+function readDurationMinutes(value: unknown): number | undefined {
+  const isText = typeof value === "string" && value.trim() !== "";
+  if (!isText && typeof value !== "number") return undefined;
+  const minutes = Number(value);
+  return Number.isFinite(minutes) ? minutes : undefined;
 }
 
 const DEFAULT_POV_PALETTE = [
@@ -44,6 +59,7 @@ const DEFAULT_POV_PALETTE = [
 export default function TimelineView({
   className = "",
   colors = DEFAULT_POV_PALETTE,
+  onSelectItem,
 }: TimelineViewProps) {
   const dispatch = useAppDispatch();
 
@@ -71,33 +87,14 @@ export default function TimelineView({
   }, [resources, colors, isPovEnabled]);
 
   const items = React.useMemo((): TimelineItem[] => {
-    return resources
-      .filter(
-        (r) =>
-          typeof r.userMetadata?.storyDate === "string" &&
-          r.userMetadata.storyDate !== "",
-      )
+    // Tree order decides between items in equal positions (SR-17).
+    const inTreeOrder = resolveSmartFolderSource(
+      resources.map((r) => r.id),
+      [...folders, ...resources],
+    ).cards;
+    return inTreeOrder
+      .filter((r) => hasStoredDate(r.userMetadata?.storyDate))
       .map((r) => {
-        const storyDate = r.userMetadata!.storyDate as string;
-        const storyTime = r.userMetadata?.storyTime as string | undefined;
-        const storyDuration = r.userMetadata?.storyDuration as
-          | number
-          | undefined;
-        const storyEndDate = r.userMetadata?.storyEndDate as string | undefined;
-
-        const startDate = storyTime ? `${storyDate}T${storyTime}` : storyDate;
-
-        const endDate =
-          storyEndDate ??
-          (storyDuration != null
-            ? new Date(
-                Date.parse(startDate) + storyDuration * 60000,
-              ).toISOString()
-            : undefined);
-
-        const durationH =
-          storyDuration != null ? storyDuration / 60 : undefined;
-
         const pov = isPovEnabled
           ? resolvePovDisplay(r.userMetadata?.pov)
           : undefined;
@@ -117,17 +114,28 @@ export default function TimelineView({
         return {
           id: r.id,
           label: r.name ?? r.id,
-          startDate,
-          endDate,
+          startDate: r.userMetadata?.storyDate,
+          endDate: r.userMetadata?.storyEndDate,
           groupId: r.folderId ?? undefined,
           color: pov ? povColorMap[pov] : undefined,
-          durationH,
+          durationMinutes: readDurationMinutes(r.userMetadata?.storyDuration),
           status,
-          onClick: (id: string) => dispatch(setSelectedResourceId(id)),
+          onClick: (id: string) => {
+            onSelectItem?.(id);
+            dispatch(setSelectedResourceId(id));
+          },
           metadata: { pov, status: statusArr, folder, notes },
         };
       });
-  }, [resources, povColorMap, folders, dispatch, isPovEnabled, isNotesEnabled]);
+  }, [
+    resources,
+    povColorMap,
+    folders,
+    dispatch,
+    onSelectItem,
+    isPovEnabled,
+    isNotesEnabled,
+  ]);
 
   const groups = React.useMemo((): TimelineGroup[] => {
     const groupIds = new Set(

@@ -30,6 +30,13 @@ export interface QueryContext {
   config: ProjectConfig;
   backlinks: BacklinkIndex;
   mentions: Record<string, string[]>;
+  /**
+   * The schema field keys typed `date`, or `"schema-unreadable"` when the
+   * project's schema could not be read, which fails a query with a condition on
+   * any field that is not intrinsic. When omitted, no field is compared as a
+   * date (`specs/features/flexible-dates/`, SR-14 and SR-15).
+   */
+  dateFields?: ReadonlySet<string> | "schema-unreadable";
 }
 
 /** A single synthetic field entry in the intrinsic field registry. */

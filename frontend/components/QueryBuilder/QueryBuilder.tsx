@@ -10,6 +10,12 @@ import type { ResourceOption } from "../Sidebar/controls/ResourceRefInput";
 import type { QueryAST } from "../../src/lib/models/query-ast";
 import AdvancedModeToggle from "./AdvancedModeToggle";
 import { groupsToAst } from "./ast-chip-bridge";
+import {
+  dateFieldsOf,
+  describeDateConditionProblems,
+  findDateConditionProblems,
+  withEmptyDateRanges,
+} from "../../src/lib/date-condition-validity";
 import "./query-builder.css";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -84,11 +90,37 @@ export interface QueryBuilderProps {
     groups: QueryGroup[],
     globalCombinator: GlobalCombinator,
   ) => void;
-  /** When provided, a "Save query" button appears in the footer. */
+  /**
+   * When provided, a "Save query" button appears in the footer. It is not
+   * called while a date condition is empty or not understood; the builder
+   * says why instead.
+   */
   onSaveRequest?: () => void;
 }
 
 // ─── QueryBuilder ─────────────────────────────────────────────────────────────
+
+/** Enough of a query to tell it from another one loaded into the builder. */
+interface QueryIdentity {
+  groupIds: string[];
+  rawAst: QueryAST | undefined;
+}
+
+/**
+ * Editing keeps at least one group id; loading a query makes all of them new,
+ * or, in advanced mode, brings another AST.
+ */
+function isSameQuery(
+  query: QueryIdentity,
+  groups: QueryGroup[],
+  rawAst: QueryAST | undefined,
+): boolean {
+  if (query.rawAst !== rawAst) return false;
+  return (
+    query.groupIds.length === 0 ||
+    groups.some((g) => query.groupIds.includes(g.id))
+  );
+}
 
 export default function QueryBuilder({
   groups,
@@ -113,6 +145,31 @@ export default function QueryBuilder({
   onSaveRequest,
 }: QueryBuilderProps): JSX.Element {
   const [isEditorOpen, setIsEditorOpen] = useState(false);
+  // The query a save was refused for, until it is put right or replaced.
+  const [refused, setRefused] = useState<QueryIdentity | null>(null);
+
+  const savedAst =
+    isAdvanced && rawAst
+      ? rawAst
+      : groupsToAst(withEmptyDateRanges(groups), globalCombinator);
+  const dateRefusal = savedAst
+    ? describeDateConditionProblems(
+        findDateConditionProblems(
+          savedAst,
+          dateFieldsOf(availableFields ?? []),
+        ),
+      )
+    : null;
+
+  // Adjusted during render, so a stale refusal is never drawn.
+  if (refused && (!dateRefusal || !isSameQuery(refused, groups, rawAst))) {
+    setRefused(null);
+  }
+
+  const handleSaveClick = (): void => {
+    if (dateRefusal === null) onSaveRequest?.();
+    else setRefused({ groupIds: groups.map((g) => g.id), rawAst });
+  };
 
   const shouldShowGroupDelete =
     Boolean(onGroupDelete) && groups.length > 1 && !isAdvanced;
@@ -243,6 +300,12 @@ export default function QueryBuilder({
         )}
       </div>
 
+      {refused && dateRefusal && (
+        <p className="font-mono text-[10px] text-gw-secondary" role="alert">
+          {dateRefusal}
+        </p>
+      )}
+
       {/* ── Footer: add group + overall match count + save ── */}
       <div className="query-builder__footer">
         <button
@@ -263,7 +326,7 @@ export default function QueryBuilder({
             <button
               type="button"
               className="query-builder__save"
-              onClick={onSaveRequest}
+              onClick={handleSaveClick}
             >
               Save query
             </button>

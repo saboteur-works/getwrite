@@ -34,6 +34,13 @@ import {
   MERGE_REFUSAL_REASONS,
   type MergeCarryOverChoice,
 } from "../../src/lib/models/merge-types";
+import type { MetadataValue } from "../../src/lib/models/types";
+import { Provider } from "react-redux";
+import { makeStore } from "../../src/store/store";
+import {
+  setProject,
+  setSelectedProjectId,
+} from "../../src/store/projectsSlice";
 
 const T = "11111111-1111-4111-8111-111111111111";
 const A = "22222222-2222-4222-8222-222222222222";
@@ -278,6 +285,99 @@ describe("MergeDialog defaults", () => {
     await user.click(screen.getByRole("button", { name: "Merge" }));
     expect(setItem).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("MergeDialog date fields (SR-7)", () => {
+  function offering(field: string, ...values: MetadataValue[]) {
+    return {
+      ...PREVIEW,
+      metadata: [
+        {
+          field,
+          values: values.map((value, index) => ({
+            documentId: index === 0 ? A : B,
+            value,
+          })),
+        },
+      ],
+    };
+  }
+
+  function optionTexts(name: RegExp): (string | null)[] {
+    return within(screen.getByRole("combobox", { name }))
+      .getAllByRole("option")
+      .map((o: HTMLElement) => o.textContent);
+  }
+
+  /** A store whose open project has one custom date and one text field. */
+  function projectStore(): ReturnType<typeof makeStore> {
+    const store = makeStore();
+    store.dispatch(
+      setProject({
+        id: T,
+        rootPath: "/p",
+        metadataSchema: {
+          groups: [
+            {
+              id: "g",
+              label: "G",
+              fields: [
+                { key: "founded", label: "Founded", type: "date" },
+                { key: "note", label: "Note", type: "text" },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    store.dispatch(setSelectedProjectId(T));
+    return store;
+  }
+
+  it("shows a stored date in display form and keeps text that is not a date", () => {
+    render(
+      dialog({ preview: offering("storyDate", "1847-03-12", "the 1800s") }),
+    );
+    const options = optionTexts(/storyDate/);
+    expect(options[1]).toBe("Chapter 2: 12 March 1847");
+    expect(options[2]).toBe("Chapter 3: the 1800s");
+  });
+
+  it("uses the open project's schema to tell date fields from others", () => {
+    const store = projectStore();
+    const { rerender } = render(
+      <Provider store={store}>
+        {dialog({ preview: offering("founded", "c. 1847-03-04T21:30") })}
+      </Provider>,
+    );
+    expect(optionTexts(/founded/)[1]).toBe("Chapter 2: c. 4 March 1847, 21:30");
+    rerender(
+      <Provider store={store}>
+        {dialog({ preview: offering("note", "1847-03-12") })}
+      </Provider>,
+    );
+    expect(optionTexts(/note/)[1]).toBe("Chapter 2: 1847-03-12");
+  });
+
+  it("shows a value that is not a string as before", () => {
+    render(dialog({ preview: offering("storyDate", 1847) }));
+    expect(optionTexts(/storyDate/)[1]).toBe("Chapter 2: 1847");
+  });
+
+  it("confirms with the source of the chosen value, so the stored value is what is kept", async () => {
+    const user = userEvent.setup();
+    const preview = offering("storyDate", "1847-03-12");
+    render(dialog({ preview }));
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: /storyDate/ }),
+      A,
+    );
+    await user.click(screen.getByRole("button", { name: "Merge" }));
+    expect(onConfirm.mock.calls[0][0].fields).toEqual([
+      { field: "storyDate", sourceDocumentId: A },
+    ]);
+    expect(preview.metadata[0].values[0].value).toBe("1847-03-12");
   });
 });
 

@@ -1,14 +1,17 @@
 import React from "react";
 import "./timeline.css";
-import type { TimelineProps, TimelineGroup, TimelineItem } from "./types";
-import {
-  computeAxisBounds,
-  buildAdaptiveTicks,
-  getAdaptiveTickStrategy,
-} from "./utils";
+import type {
+  TimelineProps,
+  TimelineGroup,
+  TimelineItem,
+  PlacedTimelineItem,
+} from "./types";
+import { computeTimeAxisBounds, buildTimeAxisTicks } from "./time-axis";
+import { formatLeftOutCount, getDrawnEnd, placeTimelineItems } from "./utils";
 import TimelineAxis from "./TimelineAxis";
 import TimelineRow from "./TimelineRow";
 import TimelineTooltip from "./TimelineTooltip";
+import TimelinePanel from "./TimelinePanel";
 
 const ZOOM_STEPS = [1, 1.5, 2, 3, 4, 6, 8, 10];
 const DEFAULT_ZOOM = 2;
@@ -45,6 +48,14 @@ export default function Timeline({
     null,
   );
   const [tooltipPos, setTooltipPos] = React.useState({ x: 0, y: 0 });
+
+  // The item last asked about. The count tells a repeat activation apart.
+  const [opened, setOpened] = React.useState<{
+    id: string;
+    count: number;
+  } | null>(null);
+  const openedIdRef = React.useRef<string | null>(null);
+  const isPanelOpenRef = React.useRef(false);
 
   const scrollRef = React.useRef<HTMLDivElement>(null);
   const rootRef = React.useRef<HTMLDivElement>(null);
@@ -125,22 +136,69 @@ export default function Timeline({
     return () => document.removeEventListener("keydown", handler);
   }, [zoomIn, zoomOut, resetZoom]);
 
-  const axisBounds = React.useMemo(
-    () => computeAxisBounds(items, config),
-    [items, config],
+  // The left-out count covers every item, whatever the POV filter (SR-20).
+  const { placed, leftOutCount } = React.useMemo(
+    () => placeTimelineItems(items),
+    [items],
   );
 
-  const ticks = React.useMemo(() => {
-    const spanMs = axisBounds.end - axisBounds.start;
-    const strategy = getAdaptiveTickStrategy(spanMs, zoom);
-    return buildAdaptiveTicks(axisBounds.start, axisBounds.end, strategy, zoom);
-  }, [axisBounds, zoom]);
+  // Activating a chip also opens the panel (SR-21).
+  const activatable = React.useMemo(
+    (): PlacedTimelineItem[] =>
+      placed.map((item) => ({
+        ...item,
+        onClick: (id: string) => {
+          item.onClick?.(id);
+          openedIdRef.current = id;
+          setHoveredItem(null);
+          setOpened((last) => ({ id, count: (last?.count ?? 0) + 1 }));
+        },
+      })),
+    [placed],
+  );
 
   // Filter items by active POV
-  const filteredItems = React.useMemo((): TimelineItem[] => {
-    if (!activePoV) return items;
-    return items.filter((i) => i.metadata?.pov === activePoV);
-  }, [items, activePoV]);
+  const filteredItems = React.useMemo((): PlacedTimelineItem[] => {
+    if (!activePoV) return activatable;
+    return activatable.filter((i) => i.metadata?.pov === activePoV);
+  }, [activatable, activePoV]);
+
+  const openedItem =
+    filteredItems.find((item) => item.id === opened?.id) ?? null;
+  isPanelOpenRef.current = openedItem !== null;
+
+  // An item that is filtered out, or can no longer be placed, takes its panel
+  // with it, for good.
+  React.useEffect(() => {
+    if (opened && !openedItem) setOpened(null);
+  }, [opened, openedItem]);
+
+  const focusOpenedItem = React.useCallback(() => {
+    // Development's double-run of effects reports a close that did not happen.
+    if (isPanelOpenRef.current) return;
+    const chips =
+      rootRef.current?.querySelectorAll<HTMLElement>("[data-item-id]");
+    Array.from(chips ?? [])
+      .find((chip) => chip.dataset.itemId === openedIdRef.current)
+      ?.focus();
+  }, []);
+
+  const axisBounds = React.useMemo(
+    () =>
+      computeTimeAxisBounds(
+        placed.map(({ extent }) => ({
+          start: extent.start,
+          end: getDrawnEnd(extent),
+        })),
+      ),
+    [placed],
+  );
+
+  // With nothing placed the bounds are a stand-in, so they are not labelled.
+  const ticks = React.useMemo(
+    () => (placed.length > 0 ? buildTimeAxisTicks(axisBounds, trackWidth) : []),
+    [placed, axisBounds, trackWidth],
+  );
 
   const rows = React.useMemo(() => {
     if (!groups || groups.length === 0) {
@@ -151,7 +209,7 @@ export default function Timeline({
     const ungrouped = filteredItems.filter((i) => !i.groupId);
     const grouped: Array<{
       group: TimelineGroup | undefined;
-      items: TimelineItem[];
+      items: PlacedTimelineItem[];
     }> = groups.map((g) => ({
       group: g,
       items: filteredItems.filter((i) => i.groupId === g.id),
@@ -160,8 +218,12 @@ export default function Timeline({
     if (ungrouped.length > 0) {
       result.push({ group: undefined, items: ungrouped });
     }
-    return result;
-  }, [groups, filteredItems]);
+    // Rows follow the tree order of their first item, so that items in equal
+    // positions in different rows are also drawn and tabbed in that order.
+    const firstIndex = (group: TimelineGroup | undefined): number =>
+      items.findIndex((i) => (group ? i.groupId === group.id : !i.groupId));
+    return result.sort((a, b) => firstIndex(a.group) - firstIndex(b.group));
+  }, [groups, filteredItems, items]);
 
   // Label column width: fit longest group label, clamped 84–120px
   const labelWidth = React.useMemo(() => {
@@ -191,6 +253,9 @@ export default function Timeline({
   const shouldShowLegend =
     povNamesResolved.length > 0 &&
     (povNamesResolved.length > 1 || hasUnassigned);
+
+  // The dashed bar is explained whenever one is drawn, POV or not.
+  const hasVagueBar = filteredItems.some((i) => i.extent.isVague);
 
   // Tooltip: use item's POV color for the dot in the legend via CSS var
   const handleChipHover = React.useCallback(
@@ -243,7 +308,7 @@ export default function Timeline({
       >
         {activePoV
           ? "Set POV in the metadata sidebar"
-          : "Add story dates in the metadata sidebar"}
+          : "Add an Event Date in the metadata sidebar"}
       </span>
     </div>
   );
@@ -329,8 +394,23 @@ export default function Timeline({
         </div>
       </div>
 
+      {leftOutCount > 0 && (
+        <div
+          style={{
+            flexShrink: 0,
+            padding: "4px 0",
+            fontFamily: "var(--timeline-font-family)",
+            fontSize: 9,
+            letterSpacing: "0.08em",
+            color: "var(--color-gw-secondary)",
+          }}
+        >
+          {formatLeftOutCount(leftOutCount)}
+        </div>
+      )}
+
       {/* ── POV legend ── */}
-      {shouldShowLegend && (
+      {(shouldShowLegend || hasVagueBar) && (
         <div className="timeline-legend">
           <div
             style={{
@@ -339,39 +419,50 @@ export default function Timeline({
               flexShrink: 0,
             }}
           />
-          <span className="timeline-legend-header">POV</span>
-          {povNamesResolved.map((pov) => {
-            const color = items.find((i) => i.metadata?.pov === pov)?.color;
-            return (
-              <span key={pov} className="timeline-legend-entry">
-                <span
-                  style={{
-                    width: 7,
-                    height: 7,
-                    borderRadius: "50%",
-                    backgroundColor: color ?? "var(--timeline-item-bg)",
-                    flexShrink: 0,
-                  }}
-                />
-                {pov}
-              </span>
-            );
-          })}
+          {shouldShowLegend && (
+            <span className="timeline-legend-header">POV</span>
+          )}
+          {shouldShowLegend &&
+            povNamesResolved.map((pov) => {
+              const color = items.find((i) => i.metadata?.pov === pov)?.color;
+              return (
+                <span key={pov} className="timeline-legend-entry">
+                  <span
+                    style={{
+                      width: 7,
+                      height: 7,
+                      borderRadius: "50%",
+                      backgroundColor: color ?? "var(--timeline-item-bg)",
+                      flexShrink: 0,
+                    }}
+                  />
+                  {pov}
+                </span>
+              );
+            })}
           {/* Outline status swatch */}
-          <span className="timeline-legend-entry" style={{ marginLeft: 8 }}>
-            <span
-              style={{
-                width: 22,
-                height: 9,
-                borderRadius: 2,
-                flexShrink: 0,
-                background:
-                  "repeating-linear-gradient(45deg, var(--timeline-outline-stripe) 0px, var(--timeline-outline-stripe) 1.5px, transparent 1.5px, transparent 5px)",
-                border: "0.5px solid var(--timeline-axis-color)",
-              }}
-            />
-            Outline
-          </span>
+          {shouldShowLegend && (
+            <span className="timeline-legend-entry" style={{ marginLeft: 8 }}>
+              <span
+                style={{
+                  width: 22,
+                  height: 9,
+                  borderRadius: 2,
+                  flexShrink: 0,
+                  background:
+                    "repeating-linear-gradient(45deg, var(--timeline-outline-stripe) 0px, var(--timeline-outline-stripe) 1.5px, transparent 1.5px, transparent 5px)",
+                  border: "0.5px solid var(--timeline-axis-color)",
+                }}
+              />
+              Outline
+            </span>
+          )}
+          {hasVagueBar && (
+            <span className="timeline-legend-entry">
+              <span aria-hidden="true" className="timeline-vague-swatch" />
+              Approximate or broad date
+            </span>
+          )}
         </div>
       )}
 
@@ -396,10 +487,7 @@ export default function Timeline({
           <TimelineAxis
             ticks={ticks}
             axisBounds={axisBounds}
-            zoom={zoom}
             labelWidth={labelWidth}
-            locale={config?.locale}
-            dateFormat={config?.dateFormat}
           />
 
           {/* Empty state */}
@@ -421,6 +509,13 @@ export default function Timeline({
           ))}
         </div>
       </div>
+
+      <TimelinePanel
+        item={openedItem}
+        activation={opened?.count ?? 0}
+        onClose={() => setOpened(null)}
+        onReturnFocus={focusOpenedItem}
+      />
 
       {/* Tooltip — absolutely positioned within .timeline-root */}
       <TimelineTooltip

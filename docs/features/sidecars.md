@@ -31,7 +31,7 @@
 **`metadata` vs `userMetadata`**
 
 - `metadata` is written by the system or developer extensions. Users do not edit it directly.
-- `userMetadata` is the primary container for user-controlled properties — notes, status, characters, locations, items, POV, timeframe, and `orderIndex`. The Metadata sidebar reads and writes this field.
+- `userMetadata` is the primary container for user-controlled properties — notes, status, characters, locations, items, POV, event dates and duration, and `orderIndex`. The Metadata sidebar reads and writes this field.
 
 ## Example sidecar (`resource-<id>.meta.json`)
 

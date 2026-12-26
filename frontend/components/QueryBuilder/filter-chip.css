@@ -43,6 +43,18 @@
   flex-shrink: 0;
 }
 
+/* The two date boxes of "is between" are wider than a narrow builder. Their
+   slot must be able to shrink, or the boxes keep their full width and overflow
+   the chip instead of wrapping (SR-16). */
+.filter-chip__slot--value:has(.picker-date-range) {
+  flex-shrink: 1;
+  min-width: 0;
+}
+
+.filter-chip__slot--value:has(.picker-date-range) .value-picker {
+  min-width: 0;
+}
+
 .filter-chip__select {
   appearance: none;
   background: transparent;

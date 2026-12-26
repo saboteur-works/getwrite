@@ -51,6 +51,8 @@ import { dispatchSavedQueryAction } from "../../src/lib/models/saved-query-dispa
 import type { SavedQuery } from "../../src/lib/models/saved-queries";
 import { writeQuery } from "../../src/lib/models/saved-queries";
 import type { QueryAST } from "../../src/lib/models/query-ast";
+import { QuerySchemaUnreadableError } from "../../src/lib/models/query-evaluator";
+import { httpQueryTransport } from "../../src/store/query-transport-service";
 
 // ─── Test project helpers ─────────────────────────────────────────────────────
 
@@ -719,6 +721,175 @@ describe("POST /api/project/query/evaluate — validation", () => {
       const res = await evaluatePOST(req);
       expect(res.status).toBe(401);
     });
+  });
+});
+
+// ─── date fields (flexible-dates, SR-14 and SR-15) ───────────────────────────
+
+/** Replaces the project's stored `config.metadataSchema` with `schema`. */
+async function storeSchema(root: string, schema: unknown): Promise<void> {
+  const file = path.join(root, PROJECT_FILENAME);
+  const project = JSON.parse(await fs.readFile(file, "utf8")) as {
+    config?: Record<string, unknown>;
+  };
+  project.config = { ...project.config, metadataSchema: schema };
+  await fs.writeFile(file, JSON.stringify(project), "utf8");
+}
+
+const BORN_SCHEMA = {
+  groups: [
+    {
+      id: "g",
+      label: "G",
+      fields: [{ key: "born", label: "Born", type: "date" }],
+    },
+  ],
+};
+
+const bornIn1850: QueryAST = { op: "eq", field: "born", value: "1850" };
+const isText: QueryAST = { op: "eq", field: "type", value: "text" };
+
+async function postEvaluate(
+  projectId: string,
+  definition: QueryAST,
+): Promise<Response> {
+  return evaluatePOST(
+    new NextRequest("http://localhost/api/project/query/evaluate", {
+      method: "POST",
+      body: JSON.stringify({ projectId, definition }),
+      headers: { "content-type": "application/json" },
+    }),
+  );
+}
+
+describe("executeEvaluate — date fields", () => {
+  it("matches a custom date field by period", async () => {
+    const root = await makeTmpProject();
+    await storeSchema(root, BORN_SCHEMA);
+    const inside = await addResource(root, {
+      userMetadata: { born: "1850-03-02" },
+    });
+    await addResource(root, { userMetadata: { born: "1900" } });
+
+    expect(await executeEvaluate(root, bornIn1850)).toEqual([inside]);
+  });
+
+  it("types the default schema's date fields when none is stored", async () => {
+    const root = await makeTmpProject();
+    const inside = await addResource(root, {
+      userMetadata: { storyDate: "1850-03-02" },
+    });
+
+    expect(
+      await executeEvaluate(root, {
+        op: "eq",
+        field: "storyDate",
+        value: "1850",
+      }),
+    ).toEqual([inside]);
+  });
+
+  it("does not treat a default date key as a date under a stored schema without it", async () => {
+    const root = await makeTmpProject();
+    await storeSchema(root, BORN_SCHEMA);
+    await addResource(root, { userMetadata: { storyDate: "1850-03-02" } });
+
+    expect(
+      await executeEvaluate(root, {
+        op: "eq",
+        field: "storyDate",
+        value: "1850",
+      }),
+    ).toEqual([]);
+  });
+
+  it.each([
+    ["a malformed stored schema", { groups: "nope" }],
+    ["a stored schema with no groups", {}],
+  ])(
+    "fails a custom-field query and not a built-in one with %s",
+    async (_name, schema) => {
+      const root = await makeTmpProject();
+      await storeSchema(root, schema);
+      const id = await addResource(root, { userMetadata: { born: "1850" } });
+
+      await expect(executeEvaluate(root, bornIn1850)).rejects.toBeInstanceOf(
+        QuerySchemaUnreadableError,
+      );
+      expect(await executeEvaluate(root, isText)).toEqual([id]);
+    },
+  );
+
+  it("fails a custom-field query and not a built-in one when project.json does not parse", async () => {
+    const root = await makeTmpProject();
+    const id = await addResource(root, { userMetadata: { born: "1850" } });
+    await fs.writeFile(path.join(root, PROJECT_FILENAME), "{nope", "utf8");
+
+    await expect(executeEvaluate(root, bornIn1850)).rejects.toBeInstanceOf(
+      QuerySchemaUnreadableError,
+    );
+    expect(await executeEvaluate(root, isText)).toEqual([id]);
+  });
+});
+
+describe("POST /api/project/query/evaluate — date failures", () => {
+  it("matches a custom date field by period", async () => {
+    const { projectsDir, projectId, root } = await makeTmpProjectsDirProject();
+    await storeSchema(root, BORN_SCHEMA);
+    const inside = await addResource(root, {
+      userMetadata: { born: "1850-03-02" },
+    });
+    await addResource(root, { userMetadata: { born: "1900" } });
+
+    await withProjectsDirEnv(projectsDir, async () => {
+      const res = await postEvaluate(projectId, bornIn1850);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ ids: [inside] });
+    });
+  });
+
+  it("answers a bad queried value with an error carrying the message, not ids", async () => {
+    const { projectsDir, projectId, root } = await makeTmpProjectsDirProject();
+    await storeSchema(root, BORN_SCHEMA);
+
+    await withProjectsDirEnv(projectsDir, async () => {
+      const res = await postEvaluate(projectId, {
+        op: "eq",
+        field: "born",
+        value: "soon",
+      });
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as { error: string; ids?: string[] };
+      expect(body.error).toContain("not understood as a date");
+      expect(body.ids).toBeUndefined();
+    });
+  });
+
+  it("reaches the writer as the message the client throws", async () => {
+    const { projectsDir, projectId, root } = await makeTmpProjectsDirProject();
+    await storeSchema(root, BORN_SCHEMA);
+    vi.stubGlobal("fetch", (_url: string, init: { body: string }) =>
+      evaluatePOST(
+        new NextRequest("http://localhost/api/project/query/evaluate", {
+          method: "POST",
+          body: init.body,
+          headers: { "content-type": "application/json" },
+        }),
+      ),
+    );
+
+    try {
+      await withProjectsDirEnv(projectsDir, async () => {
+        await expect(
+          httpQueryTransport.evaluateQueryAst(
+            { projectId },
+            { op: "eq", field: "born", value: "soon" },
+          ),
+        ).rejects.toThrow("not understood as a date");
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

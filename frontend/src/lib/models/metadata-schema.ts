@@ -17,6 +17,7 @@ import { SIDECAR_UNCHANGED, mutateSidecar, readSidecar } from "./sidecar";
 import { canonicalValueKey } from "./field-values";
 import { DEFAULT_METADATA_SCHEMA } from "./default-metadata-schema";
 import { dedupeSubtypeLabels } from "./field-subtype-scope";
+import { toStoredDateValue } from "./flexible-date-format";
 import type {
   Project,
   MetadataSchema,
@@ -24,6 +25,7 @@ import type {
   MetadataField,
   MetadataFieldType,
   MetadataValue,
+  ProjectConfig,
   ProjectFeatureFlags,
   UUID,
 } from "./types";
@@ -69,6 +71,8 @@ function getOrInitSchema(project: Project): MetadataSchema {
   if (!project.config.metadataSchema) {
     // Deep-clone so mutations in this function don't corrupt the constant.
     project.config.metadataSchema = structuredClone(DEFAULT_METADATA_SCHEMA);
+    // A schema created here has no old labels to rename (SR-24).
+    project.config.eventDateLabelsRenamed = true;
   }
   return project.config.metadataSchema;
 }
@@ -256,6 +260,50 @@ function applySchemaMigrations(schema: MetadataSchema): {
   };
 }
 
+/** Old default label and its replacement, per date field key (SR-24). */
+const EVENT_DATE_LABELS = new Map<string, { from: string; to: string }>([
+  ["storyDate", { from: "Story Date", to: "Event Date" }],
+  ["storyEndDate", { from: "Story End Date", to: "Event End Date" }],
+]);
+
+/**
+ * Renames a date field whose label is exactly the old default. Keys, values and
+ * any other label are left as stored.
+ */
+function renameEventDateLabels(schema: MetadataSchema): MetadataSchema {
+  return {
+    ...schema,
+    groups: schema.groups.map((group) => ({
+      ...group,
+      fields: group.fields.map((field) => {
+        const rename = EVENT_DATE_LABELS.get(field.key);
+        return rename && field.label === rename.from
+          ? { ...field, label: rename.to }
+          : field;
+      }),
+    })),
+  };
+}
+
+/**
+ * Brings a project's stored schema up to date in place: the idempotent
+ * migrations, then the one-time label rename, which is recorded in
+ * `config.eventDateLabelsRenamed`. A project with no stored schema is left
+ * alone and nothing is recorded.
+ *
+ * @returns Whether `config` changed and needs writing.
+ */
+function migrateStoredSchema(config: ProjectConfig): boolean {
+  if (!config.metadataSchema) return false;
+  const migrated = applySchemaMigrations(config.metadataSchema);
+  const isRenameDue = config.eventDateLabelsRenamed !== true;
+  config.metadataSchema = isRenameDue
+    ? renameEventDateLabels(migrated.schema)
+    : migrated.schema;
+  if (isRenameDue) config.eventDateLabelsRenamed = true;
+  return migrated.changed || isRenameDue;
+}
+
 /**
  * Treats `undefined`, `null`, blank strings, and empty arrays as "no value".
  * Numbers (including 0), booleans, ref objects, and non-empty collections count.
@@ -385,7 +433,8 @@ async function detectFeatureDataFromSidecars(
  *
  * 1. Unlocks the previously-locked built-in fields and renames the story-timeline
  *    group label to "Timeline" (when a schema is persisted; never materializes a
- *    default schema for projects that rely on `DEFAULT_METADATA_SCHEMA`).
+ *    default schema for projects that rely on `DEFAULT_METADATA_SCHEMA`), and
+ *    renames the old default date labels once (SR-24).
  * 2. Seeds `config.features` exactly once — when it is absent — turning each
  *    toggle on for any feature whose field keys already hold stored values.
  *
@@ -409,15 +458,7 @@ export async function migrateProjectOnLoad(
     // read above only decided whether to scan.
     return await updateProjectJson(projectRoot, (project) => {
       if (!project.config) project.config = { editorConfig: {} };
-      let hasChanged = false;
-
-      if (project.config.metadataSchema) {
-        const result = applySchemaMigrations(project.config.metadataSchema);
-        if (result.changed) {
-          project.config.metadataSchema = result.schema;
-          hasChanged = true;
-        }
-      }
+      let hasChanged = migrateStoredSchema(project.config);
 
       if (project.config.features === undefined && seeded !== undefined) {
         project.config.features = seeded;
@@ -473,19 +514,43 @@ export async function getEffectiveResourceRefFieldKeys(
 }
 
 /**
+ * Returns the keys of every `date` field in effect for a project: those of the
+ * persisted schema alone, or of `DEFAULT_METADATA_SCHEMA` when none is
+ * persisted, which includes a directory with no `project.json`.
+ *
+ * Read-only. Throws if an existing `project.json` cannot be read or parsed.
+ */
+export async function getEffectiveDateFieldKeys(
+  projectRoot: string,
+): Promise<ReadonlySet<string>> {
+  let persisted: MetadataSchema | undefined;
+  try {
+    persisted = (await readProject(projectRoot)).config?.metadataSchema;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+  }
+  const fields = (persisted ?? DEFAULT_METADATA_SCHEMA).groups.flatMap(
+    (g) => g.fields,
+  );
+  return new Set(fields.filter((f) => f.type === "date").map((f) => f.key));
+}
+
+/**
  * Returns the current metadata schema for a project, or `{ groups: [] }` if
  * none has been stored yet.
  *
  * Automatically applies the idempotent schema migrations (legacy `resource-ref`
  * `multiple: true` → `multi-resource-ref`, plus the locked-builtin unlock and
- * group rename) and persists the change — under the project lock — so subsequent
- * reads see the canonical form.
+ * group rename) and the one-time date label rename (SR-24), and persists the
+ * change — under the project lock — so subsequent reads see the canonical form.
  */
 export async function getSchema(projectRoot: string): Promise<MetadataSchema> {
-  const project = await readProject(projectRoot);
-  const raw = project.config?.metadataSchema ?? { groups: [] };
-  const first = applySchemaMigrations(raw);
-  if (!first.changed) return first.schema;
+  const { config } = await readProject(projectRoot);
+  if (!config?.metadataSchema) return { groups: [] };
+  // Runs on the unwritten copy first, to decide whether a write is needed.
+  const isMigrationDue = migrateStoredSchema(config);
+  const migrated = config.metadataSchema;
+  if (!isMigrationDue) return migrated;
 
   // A migration is needed — persist it under the project lock. Re-read inside
   // the lock so a concurrent writer is not clobbered, then re-apply.
@@ -493,14 +558,11 @@ export async function getSchema(projectRoot: string): Promise<MetadataSchema> {
   try {
     return await updateProjectJson(projectRoot, (fresh) => {
       if (!fresh.config?.metadataSchema) {
-        return { result: first.schema, shouldWrite: false };
+        return { result: migrated, shouldWrite: false };
       }
-      const result = applySchemaMigrations(fresh.config.metadataSchema);
-      if (result.changed) {
-        fresh.config.metadataSchema = result.schema;
-        bumpMetadataRevision(fresh);
-      }
-      return { result: result.schema, shouldWrite: result.changed };
+      const hasChanged = migrateStoredSchema(fresh.config);
+      if (hasChanged) bumpMetadataRevision(fresh);
+      return { result: fresh.config.metadataSchema, shouldWrite: hasChanged };
     });
   } finally {
     release();
@@ -916,6 +978,7 @@ export async function changeFieldType(
 async function migrateFieldTypeInSidecars(
   projectRoot: string,
   fieldKey: string,
+  newType: MetadataFieldType,
   migrations: Record<string, TypeMigrationEntry>,
 ): Promise<void> {
   if (Object.keys(migrations).length === 0) return;
@@ -932,7 +995,10 @@ async function migrateFieldTypeInSidecars(
       migration.action === "normalize" &&
       migration.normalizedTo !== undefined
     ) {
-      meta[fieldKey] = migration.normalizedTo;
+      meta[fieldKey] =
+        newType === "date"
+          ? toStoredDateValue(migration.normalizedTo)
+          : migration.normalizedTo;
       return true;
     }
     return false;
@@ -950,7 +1016,8 @@ async function migrateFieldTypeInSidecars(
  * Each entry in `migrations` is keyed by `canonicalValueKey(value)`:
  * - `"keep"` — leave the sidecar value unchanged
  * - `"clear"` — delete the field key from the sidecar
- * - `"normalize"` — replace the value with `entry.normalizedTo`
+ * - `"normalize"` — replace the value with `entry.normalizedTo`, which is read
+ *   as a date when `newType` is `date` (`toStoredDateValue`)
  *
  * Throws if the group or field does not exist, or if the field is locked.
  */
@@ -975,7 +1042,7 @@ export async function changeFieldTypeWithMigration(
       delete field.options;
     }
   });
-  await migrateFieldTypeInSidecars(projectRoot, fieldKey, migrations);
+  await migrateFieldTypeInSidecars(projectRoot, fieldKey, newType, migrations);
   return schema;
 }
 

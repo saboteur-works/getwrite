@@ -540,6 +540,47 @@ describe("goal filtered total parity: core, route, native (FR-35)", () => {
     });
   });
 
+  const bornConfig = (value: string): Record<string, unknown> => ({
+    goalFilter: { op: "eq", field: "born", value },
+    metadataSchema: {
+      groups: [
+        {
+          id: "g",
+          label: "G",
+          fields: [{ key: "born", label: "Born", type: "date" }],
+        },
+      ],
+    },
+  });
+  const born = (date: string, wordCount: number): Record<string, unknown> => ({
+    wordCount,
+    userMetadata: { born: date },
+  });
+
+  it("matches a custom date field by period identically", async () => {
+    const outcome = await runTotal({
+      config: bornConfig("1850"),
+      resources: [
+        { id: "a", sidecar: born("1850-03-02", 4) },
+        { id: "b", sidecar: born("1900", 100) },
+      ],
+    });
+    expectIdentical(outcome, { status: "total", total: 4 });
+  });
+
+  it("reports a bad queried date as unavailable with the message identically", async () => {
+    const outcome = await runTotal({
+      config: bornConfig("soon"),
+      resources: [{ id: "a", sidecar: born("1850", 8) }],
+    });
+    expectIdentical(outcome, {
+      status: "unavailable",
+      reason: "invalid-filter",
+      message:
+        'Cannot compare the date field "born": "soon" is not understood as a date.',
+    });
+  });
+
   it("reports unavailable/read-failed (corrupt sidecar) identically", async () => {
     const outcome = await runTotal({
       config: { goalFilter: VALID },

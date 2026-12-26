@@ -5,6 +5,7 @@ import {
   DEFAULT_CARD_EXCERPT_LENGTH,
 } from "../components/WorkArea/Views/OrganizerView/cardBody";
 import { createTextResource } from "../src/lib/models/resource";
+import type { MetadataSchema, MetadataValue } from "../src/lib/models/types";
 
 describe("makeTextExcerpt", () => {
   it("returns trimmed text unchanged when within the cap", () => {
@@ -122,6 +123,64 @@ describe("resolveOrganizerCardBody — source: field", () => {
         { notesEnabled: false },
       ),
     ).toBeUndefined();
+  });
+});
+
+describe("resolveOrganizerCardBody — date fields (SR-22)", () => {
+  const schema: MetadataSchema = {
+    groups: [
+      {
+        id: "g",
+        label: "G",
+        fields: [
+          { key: "storyDate", label: "Event Date", type: "date" },
+          { key: "born", label: "Born", type: "date" },
+          { key: "synopsis", label: "Synopsis", type: "text" },
+        ],
+      },
+    ],
+  };
+
+  const bodyFor = (
+    fieldKey: string,
+    value: MetadataValue,
+  ): string | undefined =>
+    resolveOrganizerCardBody(
+      // Set after creation: a stored sidecar can hold values the factory rejects.
+      {
+        ...createTextResource({ name: "R" }),
+        userMetadata: { [fieldKey]: value },
+      },
+      { source: "field", fieldKey },
+      { notesEnabled: false, metadataSchema: schema },
+    );
+
+  it.each([
+    ["storyDate", "1847-03-12", "12 March 1847"],
+    ["storyDate", "1847-03-12T21:30", "12 March 1847, 21:30"],
+    ["born", "c. 1880s", "c. 1880s"],
+    ["born", "about 850 ce", "c. 850 CE"],
+  ])("shows %s value %s in the display form", (key, value, expected) => {
+    expect(bodyFor(key, value)).toBe(expected);
+  });
+
+  it("shows text that is not understood as kept", () => {
+    expect(bodyFor("storyDate", "the winter after the flood")).toBe(
+      "the winter after the flood",
+    );
+    expect(bodyFor("born", "03/04/1850")).toBe("03/04/1850");
+  });
+
+  it("shows a non-string value as other fields do, never as a date", () => {
+    expect(bodyFor("storyDate", 1847)).toBe("1847");
+    expect(bodyFor("storyDate", false)).toBe("false");
+    expect(bodyFor("storyDate", ["1847-03-12", "x"])).toBe("1847-03-12, x");
+    expect(bodyFor("storyDate", { id: "x" })).toBeUndefined();
+    expect(bodyFor("storyDate", null)).toBeUndefined();
+  });
+
+  it("leaves a Text field holding a date unchanged", () => {
+    expect(bodyFor("synopsis", "1847-03-12")).toBe("1847-03-12");
   });
 });
 

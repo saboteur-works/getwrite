@@ -182,12 +182,13 @@ Every feature, by area. The entries up to 2026-12-22 were converted from the num
 
 ### flexible-dates
 
-- Status: planned
+- Status: shipped
 - Milestone: Current
-- Areas: metadata, search, writing-goals
-- Summary: A writer whose material has partial or uncertain dates can enter what they know (a year, a month, a day or a time, approximate or not, before the common era or not), in the Timeline fields and in fields of their own. The Timeline, queries, smart folders and the goal filter then order them by one stated rule, and dates already stored keep working unchanged. From `specs/concepts/chronology.md` (its MVP).
+- Areas: metadata, search, work-area, writing-goals
+- Summary: A writer whose material has partial or uncertain dates can enter what they know (a decade, a year, a month, a day or a time, approximate or not, before the common era or not), in the Timeline fields and in fields of their own. The Timeline, queries, smart folders and the goal filter then order them by one stated rule, and dates already stored keep working unchanged. From `specs/concepts/chronology.md` (its MVP).
 - Depends on: typed-resource-metadata, smart-folders
-- Owns: none
+- Owns: US-57, US-58, FR-268, FR-269, FR-270, FR-271, FR-272, FR-273, FR-274, FR-276, FR-277, FR-278, FR-279, FR-280, FR-281, FR-282
+- Documents: [pitch](../specs/features/flexible-dates/flexible-dates.pitch.md), [requirements](../specs/features/flexible-dates/flexible-dates.requirements.md), [spec](../specs/features/flexible-dates/flexible-dates.spec.md), [tasks](../specs/features/flexible-dates/flexible-dates.tasks.md), [AMD-2](../specs/amendments/2-timeline-equal-dates-follow-tree-order-within-a-row.md)
 
 ## search
 

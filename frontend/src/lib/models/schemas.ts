@@ -427,6 +427,11 @@ export const ProjectConfigSchema = z.object({
   defaultRevisionName: z.string().optional(),
   metadataSchema: MetadataSchemaSchema.optional(),
   metadataRevision: z.number().int().nonnegative().optional(),
+  /**
+   * Set once the "Story Date" default labels have been handled for a stored
+   * metadata schema (flexible-dates SR-24), so a later rename is kept.
+   */
+  eventDateLabelsRenamed: z.boolean().optional(),
   features: ProjectFeatureFlagsSchema.optional(),
   /**
    * Per-project module on/off flags keyed by module id (sources-module-seam,

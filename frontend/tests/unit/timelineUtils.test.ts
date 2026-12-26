@@ -1,38 +1,109 @@
 import { describe, it, expect } from "vitest";
 import {
-  parseDateString,
-  computeAxisBounds,
   dateToPercent,
-  buildTicks,
-  formatTick,
   formatDuration,
   formatGapLabel,
-  formatTooltipDate,
+  formatLeftOutCount,
   formatTooltipDuration,
-  getAdaptiveTickStrategy,
-  buildAdaptiveTicks,
+  getDrawnEnd,
+  placeTimelineItems,
 } from "../../components/Timeline/utils";
 import type { TimelineItem } from "../../components/Timeline/types";
 
-const item = (startDate: string, endDate?: string): TimelineItem => ({
-  id: "1",
-  label: "Test",
-  startDate,
-  endDate,
-});
+const item = (
+  id: string,
+  startDate: unknown,
+  overrides: Partial<TimelineItem> = {},
+): TimelineItem => ({ id, label: id, startDate, ...overrides });
 
-const DAY = 86_400_000;
-const HOUR = 3_600_000;
+const DAY = 1440;
+const HOUR = 60;
 
-describe("parseDateString", () => {
-  it("parses a YYYY-MM-DD date", () => {
-    const ms = parseDateString("2024-03-15");
-    expect(ms).toBe(Date.parse("2024-03-15"));
+const ids = (items: TimelineItem[]): string[] =>
+  placeTimelineItems(items).placed.map((i) => i.id);
+
+describe("placeTimelineItems", () => {
+  it("orders BCE before CE and by position across millennia", () => {
+    expect(
+      ids([
+        item("ce", "1847-03-04"),
+        item("late-bce", "15 March 44 BCE"),
+        item("early-bce", "3000 BCE"),
+      ]),
+    ).toEqual(["early-bce", "late-bce", "ce"]);
   });
 
-  it("parses a datetime string", () => {
-    const ms = parseDateString("2024-03-15T10:30");
-    expect(ms).toBe(Date.parse("2024-03-15T10:30"));
+  it("puts the broader date first on equal starts", () => {
+    expect(
+      ids([
+        item("time", "1847-01-01T00:00"),
+        item("day", "1847-01-01"),
+        item("year", "1847"),
+      ]),
+    ).toEqual(["year", "day", "time"]);
+  });
+
+  it("keeps the given order for equal positions, ignoring approximate marks", () => {
+    expect(
+      ids([item("b", "c. 1847"), item("a", "1847"), item("c", "1847")]),
+    ).toEqual(["b", "a", "c"]);
+  });
+
+  it("counts kept text and non-strings, but not absent dates", () => {
+    const result = placeTimelineItems([
+      item("kept", "the 1800s"),
+      item("number", 1847),
+      item("object", { year: 1847 }),
+      item("empty", ""),
+      item("absent", undefined),
+      item("ok", "1847"),
+    ]);
+    expect(result.leftOutCount).toBe(3);
+    expect(result.placed.map((i) => i.id)).toEqual(["ok"]);
+  });
+
+  it("flags vague items for drawing", () => {
+    const [exact, vague] = placeTimelineItems([
+      item("exact", "1847-03-04"),
+      item("vague", "c. 1847-03-05"),
+    ]).placed;
+    expect(exact.extent.isVague).toBe(false);
+    expect(vague.extent.isVague).toBe(true);
+  });
+});
+
+describe("getDrawnEnd", () => {
+  const drawn = (
+    startDate: string,
+    overrides: Partial<TimelineItem> = {},
+  ): number => {
+    const [placed] = placeTimelineItems([
+      item("a", startDate, overrides),
+    ]).placed;
+    return getDrawnEnd(placed.extent) - placed.extent.start;
+  };
+
+  it("is a point for an exact day with no end", () => {
+    expect(drawn("1847-03-04")).toBe(0);
+  });
+
+  it("covers the period of a vague date with no end", () => {
+    expect(drawn("March 1847")).toBe(31 * DAY);
+  });
+
+  it("is the Duration long with a worked-out end", () => {
+    expect(drawn("1847-03-04", { durationMinutes: DAY })).toBe(DAY);
+  });
+
+  it("includes the whole of a stored end day", () => {
+    expect(drawn("1847-03-04", { endDate: "1847-03-05" })).toBe(2 * DAY);
+  });
+});
+
+describe("formatLeftOutCount", () => {
+  it("is singular for one and plural otherwise", () => {
+    expect(formatLeftOutCount(1)).toBe("1 date not understood");
+    expect(formatLeftOutCount(2)).toBe("2 dates not understood");
   });
 });
 
@@ -65,82 +136,9 @@ describe("dateToPercent", () => {
   });
 });
 
-describe("computeAxisBounds", () => {
-  it("uses explicit config overrides when both are provided", () => {
-    const bounds = computeAxisBounds([item("2024-06-01")], {
-      axisStart: "2024-01-01",
-      axisEnd: "2024-12-31",
-    });
-    expect(bounds.start).toBe(parseDateString("2024-01-01"));
-    expect(bounds.end).toBe(parseDateString("2024-12-31"));
-  });
-
-  it("derives bounds from items with 5% padding", () => {
-    const a = parseDateString("2024-01-01");
-    const b = parseDateString("2024-12-31");
-    const span = b - a;
-    const pad = span * 0.05;
-    const bounds = computeAxisBounds([item("2024-01-01"), item("2024-12-31")]);
-    expect(bounds.start).toBeCloseTo(a - pad, -3);
-    expect(bounds.end).toBeCloseTo(b + pad, -3);
-  });
-
-  it("uses item endDate when computing max", () => {
-    const bounds = computeAxisBounds([item("2024-01-01", "2024-06-01")]);
-    const endMs = parseDateString("2024-06-01");
-    expect(bounds.end).toBeGreaterThan(endMs);
-  });
-
-  it("returns a fallback range when items is empty", () => {
-    const { start, end } = computeAxisBounds([]);
-    expect(end).toBeGreaterThan(start);
-  });
-});
-
-describe("buildTicks (deprecated)", () => {
-  it("returns exactly tickCount values", () => {
-    const ticks = buildTicks(0, 1000, 8);
-    expect(ticks).toHaveLength(8);
-  });
-
-  it("first tick equals start", () => {
-    const ticks = buildTicks(100, 900, 5);
-    expect(ticks[0]).toBe(100);
-  });
-
-  it("last tick equals end", () => {
-    const ticks = buildTicks(100, 900, 5);
-    expect(ticks[ticks.length - 1]).toBe(900);
-  });
-
-  it("returns [start] when count is 1", () => {
-    expect(buildTicks(100, 900, 1)).toEqual([100]);
-  });
-
-  it("ticks are evenly spaced", () => {
-    const ticks = buildTicks(0, 400, 5);
-    const gaps = ticks.slice(1).map((t, i) => t - ticks[i]);
-    expect(new Set(gaps).size).toBe(1);
-  });
-});
-
-describe("formatTick", () => {
-  it("formats a timestamp using default options", () => {
-    const ms = parseDateString("2024-07-04");
-    const label = formatTick(ms, "en-US");
-    expect(label).toMatch(/Jul/);
-  });
-
-  it("respects custom dateFormat options", () => {
-    const ms = parseDateString("2024-07-04");
-    const label = formatTick(ms, "en-US", { year: "numeric" });
-    expect(label).toContain("2024");
-  });
-});
-
 describe("formatDuration", () => {
   it("returns minutes for durations under 1 hour", () => {
-    expect(formatDuration(30 * 60_000)).toBe("30m");
+    expect(formatDuration(30)).toBe("30m");
   });
 
   it("returns hours for durations under 1 day", () => {
@@ -163,27 +161,7 @@ describe("formatDuration", () => {
 
 describe("formatGapLabel", () => {
   it("wraps duration in middle-dot separators", () => {
-    const label = formatGapLabel(DAY);
-    expect(label).toMatch(/·.*1d.*·/);
-  });
-
-  it("uses thin-space around the duration", () => {
-    const label = formatGapLabel(2 * DAY);
-    expect(label).toContain("2d");
-  });
-});
-
-describe("formatTooltipDate", () => {
-  it("returns Mon DD  HH:MM format", () => {
-    const d = new Date("2024-03-05T08:00:00");
-    const result = formatTooltipDate(d.getTime());
-    expect(result).toMatch(/Mar 5\s{2}0[89]:\d{2}/);
-  });
-
-  it("always includes time component (shows 00:00 for date-only inputs)", () => {
-    const d = new Date("2024-03-05");
-    const result = formatTooltipDate(d.getTime());
-    expect(result).toMatch(/\d{2}:\d{2}$/);
+    expect(formatGapLabel(DAY)).toMatch(/·.*1d.*·/);
   });
 });
 
@@ -199,83 +177,5 @@ describe("formatTooltipDuration", () => {
   it("returns hours when 1 or more", () => {
     expect(formatTooltipDuration(2)).toBe("2h");
     expect(formatTooltipDuration(1)).toBe("1h");
-  });
-});
-
-describe("getAdaptiveTickStrategy", () => {
-  const week = 7 * DAY;
-
-  it("uses 24h interval for spans > 7 days", () => {
-    const { intervalMs, includeTime: shouldIncludeTime } =
-      getAdaptiveTickStrategy(8 * DAY, 2);
-    expect(intervalMs).toBe(DAY);
-    expect(shouldIncludeTime).toBe(false);
-  });
-
-  it("uses 12h interval for 2-7 day spans at zoom < 4", () => {
-    const { intervalMs, includeTime: shouldIncludeTime } =
-      getAdaptiveTickStrategy(3 * DAY, 2);
-    expect(intervalMs).toBe(12 * HOUR);
-    expect(shouldIncludeTime).toBe(false);
-  });
-
-  it("uses 3h interval for 2-7 day spans at zoom ≥ 4", () => {
-    const { intervalMs, includeTime: shouldIncludeTime } =
-      getAdaptiveTickStrategy(3 * DAY, 4);
-    expect(intervalMs).toBe(3 * HOUR);
-    expect(shouldIncludeTime).toBe(true);
-  });
-
-  it("uses 1h interval for spans ≤ 12 hours", () => {
-    const { intervalMs, includeTime: shouldIncludeTime } =
-      getAdaptiveTickStrategy(6 * HOUR, 2);
-    expect(intervalMs).toBe(HOUR);
-    expect(shouldIncludeTime).toBe(true);
-  });
-
-  it("uses 3h without time for ≤2 day spans at zoom < 2", () => {
-    const { intervalMs, includeTime: shouldIncludeTime } =
-      getAdaptiveTickStrategy(1.5 * DAY, 1);
-    expect(intervalMs).toBe(3 * HOUR);
-    expect(shouldIncludeTime).toBe(false);
-  });
-
-  it("uses 1h with time for ≤2 day spans at zoom ≥ 2", () => {
-    const { intervalMs, includeTime: shouldIncludeTime } =
-      getAdaptiveTickStrategy(1.5 * DAY, 2);
-    expect(intervalMs).toBe(HOUR);
-    expect(shouldIncludeTime).toBe(true);
-  });
-});
-
-describe("buildAdaptiveTicks", () => {
-  const start = Date.parse("2024-03-01T00:00:00");
-  const end = Date.parse("2024-03-10T00:00:00"); // 9 days
-
-  it("returns at most 10 ticks at zoom < 4", () => {
-    const strategy = getAdaptiveTickStrategy(end - start, 2);
-    const ticks = buildAdaptiveTicks(start, end, strategy, 2);
-    expect(ticks.length).toBeLessThanOrEqual(10);
-  });
-
-  it("returns at most 20 ticks at zoom ≥ 4", () => {
-    const strategy = getAdaptiveTickStrategy(end - start, 4);
-    const ticks = buildAdaptiveTicks(start, end, strategy, 4);
-    expect(ticks.length).toBeLessThanOrEqual(20);
-  });
-
-  it("returns at least 2 ticks", () => {
-    const strategy = getAdaptiveTickStrategy(end - start, 2);
-    const ticks = buildAdaptiveTicks(start, end, strategy, 2);
-    expect(ticks.length).toBeGreaterThanOrEqual(2);
-  });
-
-  it("all ticks fall within [start, end]", () => {
-    const strategy = getAdaptiveTickStrategy(end - start, 2);
-    const ticks = buildAdaptiveTicks(start, end, strategy, 2);
-    for (const t of ticks) {
-      expect(t).toBeGreaterThanOrEqual(start);
-      expect(t).toBeLessThanOrEqual(end);
-    }
   });
 });

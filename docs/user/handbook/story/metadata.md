@@ -6,14 +6,14 @@ summary: What the Metadata sidebar holds for each resource: built-in and custom 
 
 # Metadata
 
-Metadata is the extra information attached to each resource in your project — status, synopsis, notes, point of view, story dates and any custom fields you want to track. You edit it through the **Metadata sidebar**, on the right of the Work Area when a resource is selected.
+Metadata is the extra information attached to each resource in your project — status, synopsis, notes, point of view, event dates and any custom fields you want to track. You edit it through the **Metadata sidebar**, on the right of the Work Area when a resource is selected.
 
 ## System vs. user metadata
 
 GetWrite keeps two kinds of metadata:
 
 - **System metadata** is created and kept up to date by the app: the resource's ID, creation date, folder and word count. The sidebar has no control for these; the word count is shown in the footer as `Words: N`.
-- **User metadata** is the information you add — status, synopsis, notes, point of view, story dates, and any custom fields. This is what the Metadata sidebar is for.
+- **User metadata** is the information you add — status, synopsis, notes, point of view, event dates, and any custom fields. This is what the Metadata sidebar is for.
 
 Each resource's user metadata is kept in its own metadata file. A synopsis edited in that file by hand showed in the sidebar's Synopsis box after a reload (only that key was tried).
 
@@ -25,7 +25,7 @@ Every project has a **Status** field. Four optional built-in fields can be switc
 - **Synopsis** — a text box for a short summary. _(optional)_
 - **Notes** — a text box for free-text notes. _(optional)_
 - **Point of View** — the POV character: type a name and pick a resource, such as a character document. The Timeline view uses it to colour-code scenes: it shows a legend with a coloured dot per POV and a filter button for each. _(optional)_
-- **Story Date / Time**, **Duration** and **End Date / Time** — the in-story timing of the resource, grouped under the **Timeline** section of the sidebar (the settings list them as Story Date, Duration (minutes) and Story End Date). With the Timeline view switched on (Project Settings → **Timeline** tab → **Enable Timeline view**), adding a Story Date places the resource on the [Timeline](../views/timeline.md): the view showed "0 scenes" and "No dated scenes" before any story date was set, and "2 scenes" after two were. _(optional)_
+- **Event Date**, **Duration** and **Event End Date** — the in-story timing of the resource, grouped under the **Timeline** section of the sidebar (the settings list Duration as Duration (minutes)). With the Timeline view switched on (Project Settings → **Timeline** tab → **Enable Timeline view**), an understood Event Date places the resource on the [Timeline](../views/timeline.md). How to type the two dates is described under [Dates](#dates). _(optional)_
 
   Not yet in a release (merged after 2.2.0).
 
@@ -42,6 +42,39 @@ Not yet in a release: in the Metadata Fields manager, click a group's name to re
 Fields that link to other resources suggest resources by name. A **Ref** field suggests resources from the whole project. A **Multi Ref** field has a **Folder scope** setting in the Metadata Fields manager — **Any folder** by default, or one folder, with an **Include subfolders** option. With the scope set to a Characters folder, typing `a` offered only the resources in that folder (Elena and Mara); a Ref field has no such setting.
 
 Image and audio resources carry the same editable fields and tags as text documents, with a read-only technical section shown above them: for an image its dimensions and EXIF data (a test file with the EXIF tags Make and Model showed `64 × 48 px`, `Canon` and `TestCam`), and for audio its format and duration (an MP3 of two seconds showed `MP3` and `2s`).
+
+## Dates
+
+Not yet in a release.
+
+Event Date, Event End Date and every custom **Date** field are one text box, in the resource sidebar and in a folder's details. The box is labeled with the field's current name. There is no calendar picker.
+
+Type a date in one of these forms:
+
+| Precision    | Examples                                        |
+| ------------ | ----------------------------------------------- |
+| Decade       | `1880s`, `the 1880s`, `the 1800s decade`        |
+| Year         | `1847`, `850 CE`, `200 BCE`                     |
+| Month        | `March 1847`, `Mar 1847`                        |
+| Day          | `12 March 1847`, `March 12, 1847`, `1847-03-12` |
+| Day and time | `12 March 1847 21:30`, `12 March 1847, 9:30 pm` |
+
+- **Approximate:** put `c.`, `ca.`, `circa`, `about`, `approx.`, `approximately` or `~` first, such as `c. 1850`.
+- **Era:** `BCE` or `BC`, `CE` or `AD`, after the year (`AD` may also go before it). With no era a date is CE. A year or decade under 1000 needs an era, except in the `1847-03-12` style of day, written with four digits (`0850-03-04`). There is no year 0.
+- **Months** are in English. Capitals don't matter.
+- **Not understood:** a century such as `the 1800s`, all-number dates such as `03/04/1850`, a month written `1847-03`, seconds, time zones, and days a month doesn't have.
+
+While you type, a line under the box says how the text is read, such as `Read as decade: 1880s (1880 to 1889). CE.`, or why it isn't understood. Press **Enter** or leave the box to keep what you typed; **Escape** puts the stored value back. Emptying the box clears the value. An understood date is shown in one tidy form, such as `12 March 1847`.
+
+Text that isn't understood is kept exactly as you typed it. The box says so, and the text is left out of date order: it isn't placed on the [Timeline](../views/timeline.md) and matches no date comparison in a [query](metadata-queries.md#dates-in-queries). Opening or viewing a project never rewrites a stored value.
+
+While **Event End Date** is empty, the line under it shows the end worked out from the **Duration**, if you set one. For an **Event Date** vaguer than a day, it says that no end is worked out. Type a date to set your own end. Empty the box to go back to the worked-out one.
+
+A project that stored the earlier default names of these two fields has them changed to Event Date and Event End Date when it is loaded. This happens once, and a name you chose yourself is left alone.
+
+### Before you share or copy a project
+
+Update every install of GetWrite that will open the project before you share or copy it. An older version does not understand these date forms: it may fail to show a view, or overwrite a date.
 
 ## Subtypes: showing a field only where it belongs
 
@@ -62,7 +95,7 @@ How fields then behave:
 - A field with nothing ticked appears on every resource; the fields in a project were all visible before one was restricted.
 - A restricted field appears only on resources whose subtype is one of the ticked ones.
 - A resource with no subtype shows only the unrestricted fields.
-- Only custom fields can be restricted: Status, Synopsis, Point of View and Story Date have no Applies to subtypes group. The built-in fields have their own on/off switches instead, as above.
+- Only custom fields can be restricted: Status, Synopsis, Point of View and Event Date have no Applies to subtypes group. The built-in fields have their own on/off switches instead, as above.
 
 Things worth knowing:
 
@@ -81,7 +114,7 @@ Select a folder in the Resource Tree and the Metadata sidebar shows the folder's
 
 - **Notes** is a text box for notes about the folder. It is always there, whether or not the **Notes** switch in **Project Settings**, **Metadata** tab is on.
 - **Subtype** picks one label from the project's subtype list, as for a document. **No subtype** clears it. If the label was later removed from the list, the box shows it as "(not in the current list)" and keeps it.
-- **Custom fields** appear below. A custom field that is not limited to any subtype appears on every folder. A field limited to certain subtypes appears on a folder only when the field is marked for folders in `project.json` (`"appliesToFolders": true` on the field's definition in `project.json`; the Metadata Fields manager has no control for it), and the folder's subtype is one of the ticked ones. A deprecated field is hidden. Status, Synopsis, Point of View and the story dates are not offered on a folder.
+- **Custom fields** appear below. A custom field that is not limited to any subtype appears on every folder. A field limited to certain subtypes appears on a folder only when the field is marked for folders in `project.json` (`"appliesToFolders": true` on the field's definition in `project.json`; the Metadata Fields manager has no control for it), and the folder's subtype is one of the ticked ones. A deprecated field is hidden. Status, Synopsis, Point of View and the event dates are not offered on a folder.
 
 Changes are not saved as you type. The section shows "Unsaved changes." until you choose **Save folder metadata**, then "Saved." If the save fails, it shows "Not saved:" with the reason and keeps what you typed. If the folder's details can't be read, the section shows an error with **Retry**.
 
@@ -126,8 +159,7 @@ Two settings that apply beyond a single resource live in different places. The w
 ## Warnings and limits
 
 - In the runs this page was verified from, a Status chosen after typing set the resource's stored `wordCount` to 0 while the footer still read the real count (two resources, ten and five words). A later change (unreleased) stops the sidebar write from storing that 0; this change was re-checked on the web app with the same steps and the observation no longer occurred; the desktop app was not re-checked. The footer shows the live count.
-- A custom Date field's sidebar label read "Story Date / Time", not the field's own label.
-- Renaming a built-in field in the Metadata Fields manager did not change the sidebar heading.
+- Renaming a built-in field in the Metadata Fields manager did not change the sidebar heading. Since the change described under [Dates](#dates), the Event Date and Event End Date boxes show the field's current name.
 - Tags created or deleted in Project Settings did not show in the open sidebar until the page was reloaded. A later change (unreleased) makes the open sidebar reload its tags after a tag is created, edited or deleted in **Manage Tags**; this was checked in component tests, not in the running app.
 - The Status options box in the Metadata Fields manager was empty, and typing into it changed nothing in the sidebar.
 - Subtypes and prose diagnostics (each marked above as not yet in a release): the sidebar's Prose diagnostics figures can lag a save, and an abbreviation such as "Mr." counts as the end of a sentence.

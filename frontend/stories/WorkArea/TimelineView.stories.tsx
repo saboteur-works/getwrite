@@ -163,6 +163,73 @@ export const SingleItem: Story = {
   },
 };
 
+/** A view over scenes with these dates, listed in tree order. */
+function renderDates(dates: ReadonlyArray<readonly [string, string]>) {
+  const store = makeStore(
+    dates.map(([name, storyDate], index) => ({
+      ...baseResource(`story-date-${index}`, name, storyDate),
+      orderIndex: index,
+    })),
+  );
+  return (
+    <Provider store={store}>
+      <div className="p-4 bg-gw-editor min-h-screen">
+        <TimelineView />
+      </div>
+    </Provider>
+  );
+}
+
+export const BceDates: Story = {
+  render: () =>
+    renderDates([
+      ["Founding", "200 BCE"],
+      ["Siege", "c. 146 BCE"],
+      ["Ides", "15 March 44 BCE"],
+    ]),
+};
+
+export const Millennia: Story = {
+  render: () =>
+    renderDates([
+      ["First City", "3000 BCE"],
+      ["Old Empire", "c. 500 BCE"],
+      ["Conquest", "1066-10-14"],
+      ["Far Future", "4000"],
+    ]),
+};
+
+/** The store holds the equal dates in the reverse of their tree order. */
+export const EqualPositions: Story = {
+  render: () => {
+    const scenes = ["Equal A", "Equal B", "Equal C"].map((name, index) => ({
+      ...baseResource(`equal-${index}`, name, "1847-03-04"),
+      orderIndex: index,
+    }));
+    const later = {
+      ...baseResource("later", "Later", "1847-05-01"),
+      orderIndex: 3,
+    };
+    const store = makeStore([later, ...scenes.reverse()]);
+    return (
+      <Provider store={store}>
+        <div className="p-4 bg-gw-editor min-h-screen">
+          <TimelineView />
+        </div>
+      </Provider>
+    );
+  },
+};
+
+export const LeftOutDates: Story = {
+  render: () =>
+    renderDates([
+      ["Placed", "1847-03-04"],
+      ["Kept Text", "the 1800s"],
+      ["Numeric", "03/04/1850"],
+    ]),
+};
+
 export const Interactive: Story = {
   render: () => {
     const store = makeStore(

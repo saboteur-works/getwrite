@@ -322,22 +322,20 @@ white-space: nowrap
 
 ### Tick density
 
-Maximum tick count: `20` at zoom ≥ 4×, `10` at zoom < 4×. When the computed count exceeds the maximum, thin evenly by skipping. Never crowd ticks to the point where labels would visually overlap.
+There is no fixed tick count. The step is the finest one whose labels have room on the track: at least 160px apart for steps in minutes or hours, 120px for days, 100px for months, 90px for years. A wider track, as zooming gives, holds more ticks. Never crowd ticks to the point where labels would visually overlap. The logic is in `components/Timeline/time-axis.ts`.
 
 ### Tick label format
 
-The label format adapts to the combination of total story span and current zoom level:
+The axis span sets the finest unit a label may use; the track width then picks the step within that limit. Every label carries its year, with `BCE`, or `CE` for a CE year under 1000. Labels are shown in uppercase.
 
-| Story span | Zoom | Tick interval | Format             | Example        |
-| ---------- | ---- | ------------- | ------------------ | -------------- |
-| > 7 days   | any  | 24h           | Month + day        | `MAR 5`        |
-| 2–7 days   | < 4× | 12h           | Month + day        | `MAR 5`        |
-| 2–7 days   | ≥ 4× | 3h            | Month + day + time | `MAR 5  14:30` |
-| ≤ 2 days   | < 2× | 3h            | Month + day        | `MAR 5`        |
-| ≤ 2 days   | ≥ 2× | 1–3h          | Month + day + time | `MAR 5  08:00` |
-| ≤ 12 hours | any  | 1h            | Month + day + time | `MAR 5  08:00` |
+| Axis span         | Finest label       | Example              |
+| ----------------- | ------------------ | -------------------- |
+| 20 years or more  | Year               | `1850`               |
+| 2 to 20 years     | Month + year       | `MAR 1847`           |
+| 3 days to 2 years | Day + month + year | `12 MAR 1847`        |
+| Under 3 days      | Date + time        | `12 MAR 1847, 21:30` |
 
-When time is shown: `HH:MM` in 24-hour format, separated from the date by two spaces — not a comma, not a dash. This keeps labels compact and consistent.
+A year here counts as 365 days. When time is shown it is `HH:MM` on the 24-hour clock, after a comma.
 
 ### Gridlines
 
@@ -394,7 +392,9 @@ There is no maximum. A dense act with four overlapping scenes produces a `192px`
 
 ### Gap labels
 
-When two adjacent scenes in lane 0 of the same row have a gap between them exceeding 5% of the total axis span, a gap label appears at the horizontal midpoint between the two chips.
+When two adjacent scenes of the same row, in date order, have a gap between them exceeding 5% of the total axis span, a gap label appears at the horizontal midpoint between the two chips.
+
+**The gap rule:** a gap is labelled only when both scenes are exact days or times. If either one is vague (see "Dashed bar" in section 10) at its start or its end, no label is shown, because the interval would be more precise than the dates it was worked out from.
 
 ```
 format:         · Nd ·   (middle dot, thin space, duration, thin space, middle dot)
@@ -453,7 +453,7 @@ font:         IBM Plex Mono 400, 8px, letter-spacing: 0.04em
 text color:   rgba(10,10,10,0.82)
 ```
 
-**Pin** — used when `scene.durationH === 0` (point event, no duration)
+**Pin** — used for a point: an exact day or time with no end of its own
 
 ```
 width:        2px, fixed
@@ -461,7 +461,25 @@ border-radius: 1px
 no label
 ```
 
-The pin variant is triggered by the absence of a duration, not by computed pixel width. A scene with a very short duration that results in a narrow chip is a pill, not a pin.
+The pin variant is triggered by a zero length, not by computed pixel width. A scene with a very short duration that results in a narrow chip is a pill, not a pin. A vague date is never a pin: with no end it covers its whole period.
+
+### Dashed bar (vague dates)
+
+A scene is vague when its date is coarser than a day (a month, year or decade) or approximate (`c.`), at its start or at its end. It is drawn as a bar with a dashed outline and a light fill, so that it does not read as exact.
+
+- **Outline:** dashed, at least 3:1 contrast against the track in both colour schemes. Never red.
+- **Width:** never narrower than the minimum that keeps the dashes visible.
+- **Label:** the chip label and its accessible name both include the date as the tooltip shows it.
+- **Legend:** the legend carries an entry for the dashed bar.
+
+It must stay distinct from the solid bar, the pin and the diagonal "Outline" hatch.
+
+Extent:
+
+- With no end, the bar spans the period of its date (`1847` covers the whole year).
+- A stored end that is a day includes that whole day; a coarser end runs to the end of its period; a timed end stops at its time.
+- With an end worked out from a Duration, the bar is exactly the Duration long.
+- An end that is not understood, or whose period finishes before the start, is not drawn.
 
 ### Status treatments
 
@@ -496,7 +514,7 @@ The overlay is an absolutely-positioned child element spanning the full chip (`p
 
 In light mode, use `rgba(0,0,0,0.20)` for the stripe color (versus `rgba(0,0,0,0.28)` in dark mode).
 
-Do not use a dashed border for outline chips. Dashed borders at 28px chip height render poorly across browsers and zoom levels.
+Do not use a dashed border for outline chips. The dashed outline means a vague date, and only that.
 
 ### Hover state
 
@@ -518,9 +536,22 @@ outline-offset: 1px
 
 Do not remove or suppress the focus ring. A writer navigating a dense timeline with a keyboard needs a clear, visible position indicator.
 
+### Hover and focus on a dashed bar
+
+A dashed bar's outline is its border, so the two states above do not apply to it: nothing brightens the chip or paints over the dashes.
+
+```
+filter:         none
+background:     the vague tint at 38%
+outline:        1px solid var(--color-gw-primary)   (2px on keyboard focus)
+outline-offset: 1px
+```
+
+The ring sits outside the dashes, follows the colour scheme, and is never red.
+
 ### Click behavior
 
-Clicking a chip navigates immediately to that scene in the Edit view. There is no selected or active state within the Timeline itself — navigation is the action. The tab transition follows the standard `200ms ease` layout transition.
+Clicking a chip, or pressing Enter or Space on it, selects that scene and opens the Timeline's details panel. The Timeline stays open, including for an image or audio item. The chip has no selected or active treatment.
 
 ---
 
@@ -583,9 +614,23 @@ The status badge in the tooltip is the only place status is shown as readable te
 
 ### Date format in tooltip
 
-Always `Mon DD  HH:MM` — full date plus time, even if the scene's story date has no time component (show `00:00` in that case). Consistency matters more than brevity in a detail view.
+The date as the writer gave it, in words, always with the year: no more precise than the stored value, and no invented time.
+
+```
+1880s
+1800s decade
+850 CE
+March 1847
+c. 12 March 1847
+12 March 1847, 21:30
+15 March 44 BCE
+```
+
+A CE year or decade under 1000 carries `CE`; BCE dates carry `BCE`; approximate dates carry `c.`. The format does not depend on the device's locale or time zone.
 
 ### Duration format in tooltip
+
+A vague date with no stored Duration has no Duration row at all. It is never called a "Point event".
 
 ```
 0 hours:    Point event
@@ -622,12 +667,14 @@ Primary:    No scenes match this filter
 Secondary:  Set POV in the metadata sidebar
 ```
 
-When unfiltered (All) and no scenes have story dates:
+When unfiltered (All) and no scene has an understood Event Date:
 
 ```
 Primary:    No dated scenes
-Secondary:  Add story dates in the metadata sidebar
+Secondary:  Add an Event Date in the metadata sidebar
 ```
+
+Scenes whose Event Date is stored but not understood are counted on a line above the track (`1 date not understood`, `2 dates not understood`), whatever the POV filter, and also when nothing is drawn.
 
 No button, no CTA. The empty state tells the writer what to do and trusts them to do it. The metadata sidebar is always accessible from this view.
 

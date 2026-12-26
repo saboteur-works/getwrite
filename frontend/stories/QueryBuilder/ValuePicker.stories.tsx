@@ -75,8 +75,10 @@ export const NumberBetween: Story = {
 export const DateField: Story = {
   args: {
     fieldType: "date",
+    fieldKey: "storyDate",
+    fieldLabel: "Event date",
     operator: "is-after",
-    value: "2026-01-01",
+    value: "c. 1847-03-12",
     onChange: () => undefined,
   },
 };
@@ -84,8 +86,22 @@ export const DateField: Story = {
 export const DateBetween: Story = {
   args: {
     fieldType: "date",
+    fieldKey: "storyDate",
+    fieldLabel: "Event date",
     operator: "is-between",
-    value: { from: "2026-01-01", to: "2026-06-30" },
+    value: { from: "480 BCE", to: "the 1800s" },
+    onChange: () => undefined,
+  },
+};
+
+/** A timestamp keeps its date picker. */
+export const TimestampField: Story = {
+  args: {
+    fieldType: "date",
+    fieldKey: "createdAt",
+    fieldLabel: "Created",
+    operator: "is-after",
+    value: "2026-01-01",
     onChange: () => undefined,
   },
 };

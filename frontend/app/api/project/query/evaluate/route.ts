@@ -27,6 +27,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { QueryASTSchema } from "../../../../../src/lib/models/query-ast";
 import type { QueryAST } from "../../../../../src/lib/models/query-ast";
 import {
+  DateQueryError,
   EvaluatorNotImplementedError,
   QueryCycleError,
 } from "../../../../../src/lib/models/query-evaluator";
@@ -88,6 +89,13 @@ async function handlePost(req: NextRequest): Promise<Response> {
   } catch (err: unknown) {
     if (isLockedAccessError(err)) {
       throw err;
+    }
+    // flexible-dates SR-15, SR-16: the client shows `error` to the writer.
+    if (err instanceof DateQueryError) {
+      return NextResponse.json(
+        { error: err.message, details: err.message },
+        { status: 400 },
+      );
     }
     if (err instanceof EvaluatorNotImplementedError) {
       return NextResponse.json(

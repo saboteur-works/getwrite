@@ -1874,6 +1874,67 @@ const pick = (label: string, value: string) =>
 const cellOf = (name: string) =>
   screen.getByRole("gridcell", { name: new RegExp(`^${name}, `) });
 
+describe("OrganizerView card date fields (SR-22)", () => {
+  beforeEach(() => {
+    viewport.tier = "desktop";
+  });
+
+  /** The grid store, with each card holding its own value of one body field. */
+  function makeDateBodyStore(fieldKey: "storyDate" | "synopsis") {
+    const store = makeGridStore();
+    store.dispatch(
+      setProject({
+        id: PROJECT_ID,
+        name: "Proj",
+        rootPath: "/projects/p1",
+        folders: [],
+        resources: [],
+        statuses: ["Draft", "Final"],
+        organizerCardBody: { source: "field", fieldKey },
+      }),
+    );
+    const values = ["1847-03-12", "the winter after the flood", 1850];
+    store.dispatch(
+      setResources(
+        values.map((value, orderIndex) => ({
+          ...createTextResource({
+            name: `Card ${orderIndex}`,
+            folderId: FOLDER_ID,
+            userMetadata: { [fieldKey]: value },
+          }),
+          orderIndex,
+        })),
+      ),
+    );
+    return store;
+  }
+
+  it.each(["list", "grid"])(
+    "shows the display form, kept text and a non-string value in the %s",
+    (arrangement) => {
+      renderGrid(makeDateBodyStore("storyDate"), { showBody: true });
+      if (arrangement === "grid") pick("Rows", "status");
+      expect(screen.queryByRole("grid") !== null).toBe(arrangement === "grid");
+      expect(screen.getByText("12 March 1847")).toBeInTheDocument();
+      expect(
+        screen.getByText("the winter after the flood"),
+      ).toBeInTheDocument();
+      expect(screen.getByText("1850")).toBeInTheDocument();
+      expect(screen.queryByText("1847-03-12")).toBeNull();
+    },
+  );
+
+  it.each(["list", "grid"])(
+    "leaves a Text field holding a date unchanged in the %s",
+    (arrangement) => {
+      renderGrid(makeDateBodyStore("synopsis"), { showBody: true });
+      if (arrangement === "grid") pick("Rows", "status");
+      expect(screen.getByText("1847-03-12")).toBeInTheDocument();
+      expect(screen.queryByText("12 March 1847")).toBeNull();
+    },
+  );
+});
+
 describe("OrganizerView grid branch (Feature 109, Task 23)", () => {
   beforeEach(() => {
     viewport.tier = "desktop";

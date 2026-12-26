@@ -1,8 +1,10 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import {
+  DateQueryValueError,
   evaluate,
   EvaluatorNotImplementedError,
   QueryCycleError,
+  QuerySchemaUnreadableError,
 } from "../../src/lib/models/query-evaluator";
 import type { EvaluationInput } from "../../src/lib/models/query-evaluator";
 import type { QueryContext } from "../../src/lib/models/query-intrinsics";
@@ -2014,5 +2016,464 @@ describe("matches predicate with the optional caseInsensitive marker (F-1)", () 
       };
       expect(QueryASTSchema.parse(node)).toStrictEqual(node);
     });
+  });
+});
+
+// ── flexible-dates Task 7: date fields compare by period (SR-14, SR-15) ────
+
+/** A resource per stored `eventDate`; its id is the case's label. */
+function dated(
+  values: Record<string, MetadataValue | undefined>,
+  dateFields: QueryContext["dateFields"] = new Set(["eventDate"]),
+): Partial<EvaluationInput> {
+  return {
+    resources: Object.keys(values).map((id) => ({ ...r1, id })),
+    sidecars: Object.fromEntries(
+      Object.entries(values).map(
+        ([id, value]): [string, Record<string, MetadataValue>] => [
+          id,
+          value === undefined ? {} : { eventDate: value },
+        ],
+      ),
+    ),
+    context: { ...ctx, dateFields },
+  };
+}
+
+/** A condition on `eventDate`; the value may be anything a saved file holds. */
+function on(op: string, value: unknown, field = "eventDate"): QueryAST {
+  return { op, field, value } as QueryAST;
+}
+
+describe("date fields compare by position and period (SR-14)", () => {
+  const stored = {
+    before: "31 December 1893",
+    first: "1894-01-01",
+    year: "c. 1894",
+    last: "1894-12-31T23:59",
+    after: "1895-01-01",
+    decade: "the 1890s",
+    bce: "44 BCE",
+  };
+  const run = (ast: QueryAST) => ids(ast, dated(stored));
+
+  it("is on: a position inside the period", async () => {
+    expect(await run(on("eq", "1894"))).toEqual(["first", "year", "last"]);
+  });
+
+  it("is on a day matches a year that starts on it", async () => {
+    expect(await run(on("eq", "1 January 1894"))).toEqual(["first", "year"]);
+  });
+
+  it("ignores the approximate mark on the queried value", async () => {
+    expect(await run(on("eq", "about 1894"))).toEqual([
+      "first",
+      "year",
+      "last",
+    ]);
+  });
+
+  it("ne: not on the period", async () => {
+    expect(await run(on("ne", "1894"))).toEqual([
+      "before",
+      "after",
+      "decade",
+      "bce",
+    ]);
+  });
+
+  it("before: a position before the period starts", async () => {
+    expect(await run(on("lt", "1894"))).toEqual(["before", "decade", "bce"]);
+    expect(await run(on("lt", "1 CE"))).toEqual(["bce"]);
+  });
+
+  it("after: a position after the period ends", async () => {
+    expect(await run(on("gt", "1894"))).toEqual(["after"]);
+  });
+
+  it("gte: not before the period starts", async () => {
+    expect(await run(on("gte", "1894"))).toEqual([
+      "first",
+      "year",
+      "last",
+      "after",
+    ]);
+  });
+
+  it("lte: not after the period ends", async () => {
+    expect(await run(on("lte", "1894"))).toEqual([
+      "before",
+      "first",
+      "year",
+      "last",
+      "decade",
+      "bce",
+    ]);
+  });
+
+  it("between: from the start of the first period to the end of the second", async () => {
+    const between: QueryAST = {
+      op: "and",
+      children: [on("gte", "December 1893"), on("lte", "1 January 1894")],
+    };
+    expect(await run(between)).toEqual(["before", "first", "year"]);
+  });
+
+  it("in: on any listed value", async () => {
+    expect(await run(on("in", ["44 BCE", "1895"]))).toEqual(["after", "bce"]);
+    expect(await run(on("in", "1895"))).toEqual(["after"]);
+  });
+
+  it("an and of one `in` reads as `in`, not as includes-all-of", async () => {
+    const ast: QueryAST = {
+      op: "and",
+      children: [on("in", ["44 BCE", "1895"])],
+    };
+    expect(await run(ast)).toEqual(["after", "bce"]);
+  });
+
+  it("applies inside a saved-query ref", async () => {
+    const result = await ids(
+      { op: "ref", id: "q" },
+      { ...dated(stored), resolveRef: async () => on("eq", "1895") },
+    );
+    expect(result).toEqual(["after"]);
+  });
+});
+
+describe("kept text is neither true nor false (SR-14)", () => {
+  const stored = {
+    match: "1894",
+    miss: "1900",
+    kept: "next spring",
+    number: 1894,
+    list: ["1894"],
+    blank: " ",
+  };
+  const unread = ["kept", "number", "list", "blank"];
+  const run = (ast: QueryAST) => ids(ast, dated(stored));
+  const isOn = on("eq", "1894");
+  const always: QueryAST = { op: "exists", field: "eventDate" };
+  const never = on("eq", "no such title", "title");
+
+  it.each(["eq", "lt", "gt", "gte", "lte", "in", "ne"])(
+    "%s does not match kept or non-string values",
+    async (op) => {
+      for (const id of await run(on(op, "1894"))) {
+        expect(unread).not.toContain(id);
+      }
+    },
+  );
+
+  it("stays unmatched under not, and under a double not", async () => {
+    expect(await run({ op: "not", child: isOn })).toEqual(["miss"]);
+    expect(await run({ op: "not", child: on("ne", "1894") })).toEqual([
+      "match",
+    ]);
+    expect(await run({ op: "not", child: { op: "not", child: isOn } })).toEqual(
+      ["match"],
+    );
+  });
+
+  it("or: true wins over unknown, otherwise unknown stays unknown", async () => {
+    expect(await run({ op: "or", children: [isOn, always] })).toEqual(
+      Object.keys(stored),
+    );
+    expect(
+      await run({ op: "not", child: { op: "or", children: [isOn, never] } }),
+    ).toEqual(["miss"]);
+  });
+
+  it("and: false wins over unknown, otherwise unknown stays unknown", async () => {
+    expect(await run({ op: "and", children: [isOn, always] })).toEqual([
+      "match",
+    ]);
+    expect(
+      await run({ op: "not", child: { op: "and", children: [isOn, never] } }),
+    ).toEqual(Object.keys(stored));
+    expect(
+      await run({ op: "not", child: { op: "and", children: [isOn, always] } }),
+    ).toEqual(["miss"]);
+  });
+
+  it("exists, contains and matches act on the stored value", async () => {
+    expect(await run(always)).toEqual(Object.keys(stored));
+    expect(await run(on("contains", "spring"))).toEqual(["kept"]);
+    expect(await run(on("matches", "^next"))).toEqual(["kept"]);
+  });
+});
+
+describe("a date field with no value (SR-14)", () => {
+  const stored = { absent: undefined, none: null, empty: "" };
+  const all = Object.keys(stored);
+  const run = (ast: QueryAST) => ids(ast, dated(stored));
+
+  it.each(["eq", "lt", "gt", "gte", "lte", "in"])(
+    "%s is false, and true under not",
+    async (op) => {
+      expect(await run(on(op, "1894"))).toEqual([]);
+      expect(await run({ op: "not", child: on(op, "1894") })).toEqual(all);
+    },
+  );
+
+  it("ne is true", async () => {
+    expect(await run(on("ne", "1894"))).toEqual(all);
+  });
+
+  it("in the last is false", async () => {
+    expect(await run(on("gte", { amount: 1, unit: "days" }))).toEqual([]);
+  });
+});
+
+describe('"in the last" on a date field compares local calendar time', () => {
+  let previousTz: string | undefined;
+  beforeAll(() => {
+    previousTz = process.env.TZ;
+  });
+  afterAll(() => {
+    if (previousTz === undefined) delete process.env.TZ;
+    else process.env.TZ = previousTz;
+  });
+
+  const NOW = new Date("2026-03-10T15:00:00.000Z");
+
+  it.each([
+    [
+      "UTC",
+      "days",
+      "2026-03-09T15:00",
+      "2026-03-09T14:59",
+      "15:00",
+      "15:01",
+      "10",
+    ],
+    [
+      "UTC",
+      "weeks",
+      "2026-03-03T15:00",
+      "2026-03-03T14:59",
+      "15:00",
+      "15:01",
+      "10",
+    ],
+    [
+      "UTC",
+      "months",
+      "2026-02-10T15:00",
+      "2026-02-10T14:59",
+      "15:00",
+      "15:01",
+      "10",
+    ],
+    // New York enters daylight time on 8 March, so a week back reads 10:00.
+    [
+      "America/New_York",
+      "days",
+      "2026-03-09T11:00",
+      "2026-03-09T10:59",
+      "11:00",
+      "11:01",
+      "10",
+    ],
+    [
+      "America/New_York",
+      "weeks",
+      "2026-03-03T10:00",
+      "2026-03-03T09:59",
+      "11:00",
+      "11:01",
+      "10",
+    ],
+    [
+      "America/New_York",
+      "months",
+      "2026-02-10T11:00",
+      "2026-02-10T10:59",
+      "11:00",
+      "11:01",
+      "10",
+    ],
+    [
+      "Asia/Tokyo",
+      "days",
+      "2026-03-10T00:00",
+      "2026-03-09T23:59",
+      "00:00",
+      "00:01",
+      "11",
+    ],
+    [
+      "Asia/Tokyo",
+      "weeks",
+      "2026-03-04T00:00",
+      "2026-03-03T23:59",
+      "00:00",
+      "00:01",
+      "11",
+    ],
+    [
+      "Asia/Tokyo",
+      "months",
+      "2026-02-11T00:00",
+      "2026-02-10T23:59",
+      "00:00",
+      "00:01",
+      "11",
+    ],
+  ])(
+    "%s, 1 of %s",
+    async (zone, unit, first, tooEarly, nowClock, tooLate, today) => {
+      process.env.TZ = zone;
+      const result = await ids(on("gte", { amount: 1, unit }), {
+        ...dated({
+          first,
+          tooEarly,
+          now: `2026-03-${today}T${nowClock}`,
+          tooLate: `2026-03-${today}T${tooLate}`,
+        }),
+        evaluationTime: NOW,
+      });
+      expect(result).toEqual(["first", "now"]);
+    },
+  );
+
+  it("places a coarse date by its start", async () => {
+    process.env.TZ = "UTC";
+    const result = await ids(on("gte", { amount: 1, unit: "months" }), {
+      ...dated({ march: "March 2026", year: "2026" }),
+      evaluationTime: NOW,
+    });
+    expect(result).toEqual(["march"]);
+  });
+
+  it("a span longer than the calendar reaches takes every past date", async () => {
+    const result = await ids(on("gte", { amount: 1e12, unit: "days" }), {
+      ...dated({ bce: "200 BCE", future: "2030" }),
+      evaluationTime: NOW,
+    });
+    expect(result).toEqual(["bce"]);
+  });
+
+  it("checks amount and unit even with no resource to compare", async () => {
+    await expect(
+      ids(on("gte", { amount: 0, unit: "days" }), dated({})),
+    ).rejects.toThrow(/amount must be an integer of at least 1/);
+  });
+});
+
+describe("a queried value that cannot be read fails (SR-15)", () => {
+  it.each(["eq", "ne", "lt", "gt", "gte", "lte", "in"])(
+    "%s with text that is not understood",
+    async (op) => {
+      const attempt = ids(on(op, "03/04/1850"), dated({ a: "1894" }));
+      await expect(attempt).rejects.toBeInstanceOf(DateQueryValueError);
+      await expect(attempt).rejects.toMatchObject({
+        field: "eventDate",
+        reason: "not-understood",
+        message: expect.stringContaining('"03/04/1850" is not understood'),
+      });
+    },
+  );
+
+  it.each([
+    ["eq", "", "empty"],
+    ["eq", "  ", "empty"],
+    ["lt", null, "empty"],
+    ["in", [], "empty"],
+    ["in", ["1894", ""], "empty"],
+    ["eq", 1894, "not-text"],
+    ["gt", true, "not-text"],
+    ["lte", ["1894"], "not-text"],
+    ["in", [1894], "not-text"],
+    ["eq", { amount: 1, unit: "days" }, "not-text"],
+    ["in", ["1894", "soon"], "not-understood"],
+  ])("%s of %j is %s", async (op, value, reason) => {
+    const attempt = ids(on(op, value), dated({ a: "1894" }));
+    await expect(attempt).rejects.toBeInstanceOf(DateQueryValueError);
+    await expect(attempt).rejects.toMatchObject({
+      reason,
+      message: expect.stringContaining("eventDate"),
+    });
+  });
+
+  it("fails with no resources, and in a branch never reached", async () => {
+    await expect(ids(on("eq", "soon"), dated({}))).rejects.toBeInstanceOf(
+      DateQueryValueError,
+    );
+    const unreached: QueryAST = {
+      op: "or",
+      children: [{ op: "exists", field: "type" }, on("eq", "soon")],
+    };
+    await expect(ids(unreached, dated({ a: "1894" }))).rejects.toBeInstanceOf(
+      DateQueryValueError,
+    );
+  });
+});
+
+describe("fields the date rules leave alone", () => {
+  const context: QueryContext = { ...ctx, dateFields: new Set(["createdAt"]) };
+
+  it("createdAt and updatedAt keep their comparison", async () => {
+    expect(
+      await ids(on("gte", "2024-03-01T00:00:00.000Z", "createdAt"), {
+        context,
+      }),
+    ).toEqual([R2, R3]);
+    expect(await ids(on("eq", "soon", "updatedAt"), { context })).toEqual([]);
+  });
+
+  it("a non-date field compares as before", async () => {
+    const withDates = dated({ a: "1894" });
+    const inp = {
+      ...withDates,
+      sidecars: { a: { title: "1894-05-01", score: 4 } },
+    };
+    expect(await ids(on("eq", "1894", "title"), inp)).toEqual([]);
+    expect(await ids(on("gt", "1894", "title"), inp)).toEqual(["a"]);
+    expect(await ids(on("gte", 4, "score"), inp)).toEqual(["a"]);
+  });
+
+  it("without date fields in the context a date is compared as a string", async () => {
+    const inp = { ...dated({ a: "1894-05-01" }), context: ctx };
+    expect(await ids(on("eq", "1894"), inp)).toEqual([]);
+    expect(await ids(on("gt", "1894"), inp)).toEqual(["a"]);
+  });
+});
+
+describe("an unreadable schema (SR-15)", () => {
+  const context: QueryContext = { ...ctx, dateFields: "schema-unreadable" };
+
+  it.each(["eq", "lt", "in", "contains", "exists"])(
+    "fails %s on a field that is not built in",
+    async (op) => {
+      const attempt = ids(on(op, "1894"), { context });
+      await expect(attempt).rejects.toBeInstanceOf(QuerySchemaUnreadableError);
+      await expect(attempt).rejects.toMatchObject({
+        fields: ["eventDate"],
+        message: expect.stringContaining("eventDate"),
+      });
+    },
+  );
+
+  it("fails a nested condition with no resources to compare", async () => {
+    const ast: QueryAST = {
+      op: "not",
+      child: { op: "and", children: [on("eq", "x", "title")] },
+    };
+    await expect(ids(ast, { context, resources: [] })).rejects.toBeInstanceOf(
+      QuerySchemaUnreadableError,
+    );
+  });
+
+  it("leaves built-in fields and link conditions working", async () => {
+    const ast: QueryAST = {
+      op: "and",
+      children: [
+        on("eq", "text", "type"),
+        on("gte", "2024-04-01", "createdAt"),
+        { op: "linkedFrom", id: R1 },
+      ],
+    };
+    expect(await ids(ast, { context })).toEqual([R3]);
   });
 });

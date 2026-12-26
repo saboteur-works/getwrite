@@ -2,7 +2,11 @@
 
 import React, { useCallback, useState } from "react";
 import { QueryASTSchema, type QueryAST } from "../../src/lib/models/query-ast";
-import { isTwoLevelCompatible, astToGroups } from "./ast-chip-bridge";
+import {
+  isTwoLevelCompatible,
+  astToGroups,
+  findUnshowableDate,
+} from "./ast-chip-bridge";
 import type { FilterChipField } from "./FilterChip";
 import type { GlobalCombinator, QueryGroup } from "./QueryBuilder";
 import "./advanced-mode-toggle.css";
@@ -33,9 +37,12 @@ export default function AdvancedModeToggle({
 }: AdvancedModeToggleProps): JSX.Element {
   const [json, setJson] = useState(initialJson);
   const [error, setError] = useState<string | null>(null);
+  // Why valid JSON stays here. Not a mistake, so it is never drawn in red.
+  const [notice, setNotice] = useState<string | null>(null);
 
   const handleRestore = useCallback(() => {
     let parsed: unknown;
+    setNotice(null);
     try {
       parsed = JSON.parse(json);
     } catch {
@@ -53,7 +60,17 @@ export default function AdvancedModeToggle({
     // boundary, but a successful parse guarantees the QueryAST shape.
     const ast = result.data as QueryAST;
 
-    if (!isTwoLevelCompatible(ast)) {
+    // Asked first: a negated date range is also a shape chips cannot nest.
+    const date = findUnshowableDate(ast, availableFields);
+    if (date) {
+      setError(null);
+      setNotice(
+        `${date.label} has ${date.kind} date condition, which chip view cannot show. Edit or remove it to go back to chip view.`,
+      );
+      return;
+    }
+
+    if (!isTwoLevelCompatible(ast, availableFields)) {
       setError(
         "Query uses nesting beyond two levels — edit it to use only simple conditions before restoring chip view.",
       );
@@ -73,9 +90,10 @@ export default function AdvancedModeToggle({
   const handleChange = useCallback(
     (e: React.ChangeEvent<HTMLTextAreaElement>) => {
       setJson(e.target.value);
-      if (error) setError(null);
+      setError(null);
+      setNotice(null);
     },
-    [error],
+    [],
   );
 
   const textareaClass = [
@@ -102,6 +120,11 @@ export default function AdvancedModeToggle({
       {error && (
         <span className="advanced-mode-toggle__error" role="alert">
           {error}
+        </span>
+      )}
+      {notice && (
+        <span className="advanced-mode-toggle__notice" role="alert">
+          {notice}
         </span>
       )}
 
