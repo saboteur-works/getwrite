@@ -17,7 +17,7 @@ const PRECISION_UNIT: Record<DatePrecision, string> = {
 };
 
 const ORDERING_RULE =
-  "Dates are ordered by where their period starts. On equal starts the broader date comes first. Approximate marks do not move a date. BCE comes before CE. Equal dates follow the order of the resource tree.";
+  "Dates are ordered by where their period starts. On equal starts the broader date comes first. Approximate marks do not move a date. BCE comes before CE. Equal dates in the same row follow the order of the resource tree.";
 
 /** The day, or day and time, at which a date's period starts. */
 function writePosition({ precision, start, end }: FlexibleDate): string {

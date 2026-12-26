@@ -412,7 +412,7 @@ describe("Timeline", () => {
 });
 
 const ORDERING_RULE =
-  "Dates are ordered by where their period starts. On equal starts the broader date comes first. Approximate marks do not move a date. BCE comes before CE. Equal dates follow the order of the resource tree.";
+  "Dates are ordered by where their period starts. On equal starts the broader date comes first. Approximate marks do not move a date. BCE comes before CE. Equal dates in the same row follow the order of the resource tree.";
 
 describe("Timeline: why is it here panel", () => {
   const chip = (name: string | RegExp): HTMLElement =>

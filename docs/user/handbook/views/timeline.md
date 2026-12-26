@@ -27,7 +27,7 @@ A scene appears on the timeline once it has an event date that GetWrite understa
 - **Duration:** a number and a unit: min, hr, day or yr.
 - **Event End Date:** the same kind of box. Leave it empty to have the end worked out from the Duration, when the event date is a day or a day and time.
 
-A scene is placed where its date's period starts: "1847" sits at 1 January 1847, and "March 1847" at 1 March 1847. Approximate marks don't move it. Scenes that start at the same place are ordered with the broader date first, then in Resource Tree order.
+A scene is placed where its date's period starts: "1847" sits at 1 January 1847, and "March 1847" at 1 March 1847. Approximate marks don't move it. Scenes that start at the same place are ordered with the broader date first; equal dates in the same row are then in Resource Tree order.
 
 Scenes with no event date are left off the timeline. A scene whose event date isn't understood is left off too, and a line above the timeline counts them, such as "1 date not understood" or "2 dates not understood". The line counts them whatever point-of-view filter you choose.
 
@@ -72,7 +72,7 @@ Click or tap a scene, or press Enter or Space on it, to select it. Its details a
 
 - the scene's name and date
 - where the scene is placed: the start of its decade, year, month, day or minute
-- how dates are ordered: by where their period starts, with the broader date first on equal starts, approximate marks ignored, BCE before CE, and equal dates in Resource Tree order
+- how dates are ordered: by where their period starts, with the broader date first on equal starts, approximate marks ignored, BCE before CE, and equal dates in the same row in Resource Tree order
 
 Close the panel with its close button or Escape.
 
