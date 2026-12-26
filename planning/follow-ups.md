@@ -5,13 +5,6 @@
 - Why deferred: Owner, Gate 6: this feature moves no existing file, so that its diff stays about dates. It updates the existing pages where they are.
 - Raised: 2026-12-25
 
-### FU-14: Keep equal dates in tree order across Timeline folder rows
-
-- Feature: flexible-dates
-- What: The Timeline draws one row per folder, ordered by each row's first item in the tree, so two equal dates in different rows follow row order, drawn and by keyboard, and not tree order. SR-17 asks for tree order.
-- Why deferred: Found at close-out; within one row the order is the tree's.
-- Raised: 2026-12-26
-
 ### FU-15: Do not call an item with a stored end a "Point event"
 
 - Feature: flexible-dates

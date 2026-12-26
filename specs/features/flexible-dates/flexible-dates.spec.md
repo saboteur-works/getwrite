@@ -44,7 +44,7 @@ SR-16); D-47 partly (SR-6, SR-8), as imported dates stay not understood
    (Android) backends and the CLI. Every consumer in
    [the consumer list](research/spec-evidence.md#consumers) that interprets a
    date value MUST use them. None MUST use `Date` or `Date.parse` to read,
-   order or show a date field's value. [FR-274, FR-275, FR-279]
+   order or show a date field's value. [FR-274, FR-282, FR-279]
 2. SR-2: The reader MUST trim, collapse inner spaces, ignore case, and accept
    only the whole of a string in this grammar. A year or decade under 1000
    needs an era at every precision, except in the `YYYY-MM-DD` forms.
@@ -74,7 +74,7 @@ SR-16); D-47 partly (SR-6, SR-8), as imported dates stay not understood
    (internally, BCE year n is year 1 minus n). A CE decade `Ns` MUST cover years
    N to N+9 (N = 0: years 1 to 9). A BCE decade `Ns BCE` MUST cover years N+9
    BCE down to N BCE and start on 1 January N+9 BCE (N = 0: 9 to 1 BCE).
-   [FR-268, FR-269, FR-275]
+   [FR-268, FR-269, FR-282]
 5. SR-5: An understood date MUST be stored as below, prefixed `c. ` when
    approximate. A CE year or decade under 1000 carries `CE` in every form but
    the ISO ones. Each stored form MUST read back to the same date. [FR-268,
@@ -151,7 +151,7 @@ SR-16); D-47 partly (SR-6, SR-8), as imported dates stay not understood
     end. [FR-271, FR-273]
 13. SR-13: Position is the start of the period. The comparison MUST order by
     position; then decade, year, month, day, day and time; approximate marks
-    ignored; then resource-tree order. [FR-275]
+    ignored; then resource-tree order. [FR-282]
 14. SR-14: The evaluator MUST apply SR-13 positions to a field only when the
     project's schema (stored, else default) types it `date`; other fields are
     unchanged. A queried value is read by SR-2 and covers its whole period, its
@@ -185,10 +185,11 @@ SR-16); D-47 partly (SR-6, SR-8), as imported dates stay not understood
     last" behaviour. [FR-279]
 17. SR-17: The Timeline MUST place each item whose Event Date is understood at
     its position on an axis that works for BCE and long spans. Items in equal
-    positions MUST be in tree order, both drawn and in keyboard order. Axis
-    labels MUST carry the year (and BCE), MUST NOT collide into one unreadable
-    run at long spans, and no label MUST be finer than the span needs.
-    [FR-271, FR-275, FR-277]
+    positions within one folder's row MUST be in tree order; items in different
+    rows follow row order. Both hold as drawn and in keyboard order. Axis labels
+    MUST carry the year (and BCE), MUST NOT collide into one unreadable run at
+    long spans, and no label MUST be finer than the span needs.
+    [FR-271, FR-282, FR-277]
 18. SR-18: An item coarser than a day, or approximate, MUST be drawn as a
     dashed-outline bar with a light fill, with a minimum width that keeps the
     dashes visible, distinct from the solid bar, the pin and the diagonal
@@ -219,7 +220,8 @@ SR-16); D-47 partly (SR-6, SR-8), as imported dates stay not understood
     date)`, the start of the <decade, year, month, day or minute>`; and `Dates
     are ordered by where their period starts. On equal starts the broader date
     comes first. Approximate marks do not move a date. BCE comes before CE.
-    Equal dates follow the order of the resource tree.` All of it MUST work at
+    Equal dates in the same row follow the order of the resource tree.` All of
+    it MUST work at
     412 pixels wide. [FR-278]
 22. SR-22: An Organizer card body showing a date field MUST show the display
     form, or the kept text. [FR-271, FR-273]
@@ -284,6 +286,11 @@ SR-16); D-47 partly (SR-6, SR-8), as imported dates stay not understood
   other CE dates still end `CE.`. The owner saw the doubled form on a second
   device and it read as an error. (Owner, 2026-12-26) Evidence:
   research/experiments/task-24.md
+- On the Timeline, tree order between equal positions applies within a folder's
+  row; items in different rows follow row order, drawn and by keyboard (SR-17).
+  Each folder has its own row, and tree order across rows would make keyboard
+  focus jump between rows. (Gate 8, 2026-12-26) Evidence:
+  [AMD-2](../../amendments/2-timeline-equal-dates-follow-tree-order-within-a-row.md)
 
 ## Unverified
 
@@ -321,9 +328,6 @@ commit:
 - An audio item on the Timeline in the running app; component tests cover it.
 - Stored values with seconds or `Z`: none searched.
 - Uncommitted text when Android stops the app.
-
-**Known gap:** SR-17's tree order does not hold between equal dates in
-different folder rows, which follow row order (FU-14).
 
 **Defects closed:** D-45, D-48 and D-49; D-46 and D-50 for date fields. All
 five were filed and removed on this branch. D-47 stays open.
