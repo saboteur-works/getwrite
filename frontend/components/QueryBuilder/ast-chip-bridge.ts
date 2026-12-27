@@ -572,15 +572,73 @@ function astNodeToGroup(
   return null;
 }
 
+/** Deep equality of two JSON values; an absent key equals `undefined`. */
+export function sameValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object") return false;
+  if (a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const left = a as Record<string, unknown>;
+  const right = b as Record<string, unknown>;
+  const keys = Object.keys(left).filter((k) => left[k] !== undefined);
+  const otherKeys = Object.keys(right).filter((k) => right[k] !== undefined);
+  if (keys.length !== otherKeys.length) return false;
+  return keys.every((k) => sameValue(left[k], right[k]));
+}
+
 /**
- * Converts a QueryAST back to chip groups. Returns null if the AST is not
- * two-level compatible (use `isTwoLevelCompatible` to check first) or has a
- * date condition no chip can show.
+ * The query without differences that never change its result: an `and` or `or`
+ * of one child is that child, and `caseInsensitive` counts only when true on
+ * `matches`. An `and` of one `in` on a list field is kept, because the
+ * evaluator reads it as "holds every value".
+ */
+function normalizeAst(ast: QueryAST, fields: FilterChipField[]): QueryAST {
+  if (ast.op === "and" || ast.op === "or") {
+    if (ast.children.length === 1 && !allOfChip(ast, fields)) {
+      return normalizeAst(ast.children[0], fields);
+    }
+    return {
+      op: ast.op,
+      children: ast.children.map((c) => normalizeAst(c, fields)),
+    };
+  }
+  if (ast.op === "not") {
+    return { op: "not", child: normalizeAst(ast.child, fields) };
+  }
+  if (ast.op === "matches" || ast.op === "contains") {
+    const { op, field, value } = ast;
+    return op === "matches" && ast.caseInsensitive
+      ? { op, field, value, caseInsensitive: true }
+      : { op, field, value };
+  }
+  return ast;
+}
+
+/**
+ * Converts a QueryAST back to chip groups, or returns null when the chips
+ * would save as a different query: nesting beyond two levels, or a condition
+ * no chip can show, such as `not(eq)`, a link or a deleted field (D-52). The
+ * caller keeps such a query in advanced mode, unchanged.
  *
  * Pass `savedQueries` to resolve `ref` node IDs to human-readable names on
  * the resulting ref chips.
  */
 export function astToGroups(
+  ast: QueryAST,
+  fields: FilterChipField[],
+  savedQueries?: Array<{ id: string; name: string }>,
+): { groups: QueryGroup[]; globalCombinator: GlobalCombinator } | null {
+  const result = buildGroups(ast, fields, savedQueries);
+  if (!result) return null;
+  const rebuilt = groupsToAst(result.groups, result.globalCombinator);
+  if (!rebuilt) return null;
+  return sameValue(normalizeAst(rebuilt, fields), normalizeAst(ast, fields))
+    ? result
+    : null;
+}
+
+/** The groups for `ast`. May leave out a condition; `astToGroups` checks. */
+function buildGroups(
   ast: QueryAST,
   fields: FilterChipField[],
   savedQueries?: Array<{ id: string; name: string }>,

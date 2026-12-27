@@ -846,14 +846,12 @@ describe("and-of-one-in reopen (D-16)", () => {
     expect(r!.groups[0].chips[0].operator).toBe("is-any-of");
   });
 
-  it("unknown field reopens as before", () => {
+  it("unknown field stays in advanced mode, since its chip would save nothing", () => {
     const r = astToGroups(
       { op: "and", children: [{ op: "in", field: "nope", value: ["a"] }] },
       FIELDS,
     );
-    expect(r!.groups[0].combinator).toBe("and");
-    expect(r!.groups[0].chips[0].field).toBeNull();
-    expect(r!.groups[0].chips[0].operator).toBe("is-any-of");
+    expect(r).toBeNull();
   });
 });
 
@@ -1455,5 +1453,57 @@ describe("astToGroups on a date field (flexible-dates SR-16)", () => {
       fields,
     );
     expect(back!.groups[0].chips[0].operator).toBe("is-not");
+  });
+});
+
+describe("astToGroups never changes what a query means (D-52)", () => {
+  const other: QueryAST = { op: "exists", field: "status" };
+  const not = (child: QueryAST): QueryAST => ({ op: "not", child });
+
+  const lossy: Array<[string, QueryAST]> = [
+    ["not(eq)", not({ op: "eq", field: "synopsis", value: "a" })],
+    ["not(ne)", not({ op: "ne", field: "synopsis", value: "a" })],
+    ["not(matches)", not({ op: "matches", field: "synopsis", value: "a" })],
+    ["linksTo", { op: "linksTo", id: "r1" }],
+    ["not(linkedFrom)", not({ op: "linkedFrom", id: "r1" })],
+    ["a field that no longer exists", { op: "exists", field: "gone" }],
+    ["gte on a text field", { op: "gte", field: "synopsis", value: "m" }],
+    [
+      "a case-insensitive pattern that is not 'starts with'",
+      { op: "matches", field: "synopsis", value: "a.*", caseInsensitive: true },
+    ],
+  ];
+
+  describe.each(lossy)("%s", (_name, node) => {
+    it.each<[string, QueryAST]>([
+      ["alone", node],
+      ["in an and group", { op: "and", children: [node, other] }],
+      ["in an or group", { op: "or", children: [other, node] }],
+      [
+        "in one of several groups",
+        { op: "or", children: [{ op: "and", children: [node, other] }, other] },
+      ],
+    ])("%s stays in advanced mode", (_where, ast) => {
+      expect(astToGroups(ast, FIELDS)).toBeNull();
+    });
+  });
+
+  const anyOf: QueryAST = { op: "in", field: "tags2", value: ["A", "B"] };
+
+  it.each<[string, QueryAST]>([
+    [
+      "'includes any of', saved as an or of one",
+      { op: "or", children: [anyOf] },
+    ],
+    [
+      "a group of one condition",
+      { op: "and", children: [{ op: "or", children: [other] }, other] },
+    ],
+    [
+      "caseInsensitive false, which means the same as absent",
+      { op: "matches", field: "synopsis", value: "a", caseInsensitive: false },
+    ],
+  ])("still opens %s as chips", (_name, ast) => {
+    expect(astToGroups(ast, FIELDS)).not.toBeNull();
   });
 });
