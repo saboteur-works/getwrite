@@ -6,14 +6,6 @@
 - Evidence: `frontend/src/lib/models/scrivener/metadata-mapper.ts:171-176, 483-494`, `frontend/src/lib/models/flexible-date.ts`
 - Found: flexible-dates, 2026-12-24
 
-### D-52: A negated "is" condition inside a group is dropped when a saved query reopens as chips
-
-- Area: search
-- What happens: `astToGroups` has no chip for `not(eq)` and filters it out of a group. For `and([not(eq title "a"), eq count 1])`, turning the reopened groups back into a query gives `eq count 1` alone. A lone `not(eq)` returns no groups. The same branches are in the file on `main` at `5bc21c78`.
-- Reproduce: Call `astToGroups` on the query above with a text field `title` and a number field `count`, then `groupsToAst` on the result. Run so on 2026-12-26; not tried in the app. Date fields are kept out of chips by a separate check.
-- Evidence: `frontend/components/QueryBuilder/ast-chip-bridge.ts` (`astNodeToChip`, `childChips`, `astToGroups`)
-- Found: flexible-dates, 2026-12-26
-
 ### D-53: Clicking a selected Organizer card's title can suppress the next view switch
 
 - Area: work-area

@@ -79,7 +79,10 @@ export default function AdvancedModeToggle({
 
     const restored = astToGroups(ast, availableFields);
     if (!restored) {
-      setError("Could not convert AST back to chip form.");
+      setError(null);
+      setNotice(
+        "This query has a condition that chip view cannot show. Edit or remove it to go back to chip view.",
+      );
       return;
     }
 

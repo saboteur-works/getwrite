@@ -31,6 +31,7 @@ import {
 import {
   astToGroups,
   groupsToAst,
+  sameValue,
 } from "../../components/QueryBuilder/ast-chip-bridge";
 import type { FilterChipField } from "../../components/QueryBuilder/FilterChip";
 import type {
@@ -103,19 +104,6 @@ function placeholderFields(
   return [...placeholders.values()];
 }
 
-function sameValue(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (typeof a !== "object" || typeof b !== "object") return false;
-  if (a === null || b === null) return false;
-  if (Array.isArray(a) !== Array.isArray(b)) return false;
-  const left = a as Record<string, unknown>;
-  const right = b as Record<string, unknown>;
-  const keys = Object.keys(left).filter((k) => left[k] !== undefined);
-  const otherKeys = Object.keys(right).filter((k) => right[k] !== undefined);
-  if (keys.length !== otherKeys.length) return false;
-  return keys.every((k) => sameValue(left[k], right[k]));
-}
-
 /**
  * Build the builder state for a stored filter. `undefined` or `null` is an
  * empty draft. A stored value the shared validator refuses, or that the
@@ -154,8 +142,8 @@ export function buildGoalFilterDraft(
     message: GOAL_FILTER_DRAFT_MESSAGES.notEditable,
   };
   if (!bridged) return notEditable;
-  // The bridge drops what it cannot represent (a link condition, for one).
-  // Showing a filter that saves back as something else would hide the change.
+  // Stricter than the bridge, which accepts a different shape that means the
+  // same: a stored filter must save back exactly as it was.
   const rebuilt = groupsToAst(bridged.groups, bridged.globalCombinator);
   if (!sameValue(rebuilt, ast)) return notEditable;
   return {

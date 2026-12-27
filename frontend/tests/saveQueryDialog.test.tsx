@@ -451,6 +451,23 @@ describe("AdvancedModeToggle — back to chip view", () => {
     );
   });
 
+  it.each<[string, QueryAST]>([
+    [
+      "a negated condition",
+      { op: "not", child: { op: "eq", field: "wordCount", value: 1 } },
+    ],
+    ["a deleted field", { op: "exists", field: "gone" }],
+  ])("keeps a query with %s instead of dropping it (D-52)", (_name, node) => {
+    const onRestore = restore({
+      op: "and",
+      children: [node, { op: "eq", field: "wordCount", value: 2 }],
+    });
+    expect(onRestore).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toBe(
+      "This query has a condition that chip view cannot show. Edit or remove it to go back to chip view.",
+    );
+  });
+
   it("names a true-or-false condition on a timestamp", () => {
     restore({ op: "eq", field: "createdAt", value: true });
     expect(screen.getByRole("alert").textContent).toContain(
