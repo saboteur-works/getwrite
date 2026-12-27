@@ -54,7 +54,7 @@ This is the developer reference for the project-type JSON format, validation, an
   ]
   ```
 
-  See [organizer-grid.md](organizer-grid.md).
+  See [organizer-arrangements.md](../areas/organizer-arrangements.md).
 
 The schema is `.strict()` — unknown top-level keys are rejected. An older build's strict schema therefore refuses a type that carries `modules`: observed in Feature 108 (`specs/features/claim-ledger/experiments/task-1.md`, (d)), a saved file with the key is reported in `unusable` as `invalid`, a built-in file with it is skipped without a message, and the Manager's list response parse (`ProjectTypeListResponseSchema`) refuses the whole response, not only that entry. `getwrite-config/templates/project-types/project-type.schema.json` was not changed: no code was found that validates against it, and it already lacks `statuses`, `relationshipTypes`, `subtypes` and `wordCountGoal`.
 

@@ -1,7 +1,7 @@
-### FU-13: Give the Timeline and queries a developer page, and start `docs/areas/`
+### FU-13: Give the Timeline and queries a developer page, and move the rest into `docs/areas/`
 
 - Feature: flexible-dates
-- What: Create `docs/areas/`, with pages covering the Timeline and queries, which have no developer page today, and move the existing `docs/features/` pages into area pages. The pages flexible-dates changes are `docs/features/data/metadata.md`, `docs/features/word-count-goals.md` and `docs/features/organizer-grid.md`. Update the links to each page that moves.
+- What: Add `docs/areas/` pages covering the Timeline and queries, which have no developer page today, and move the remaining `docs/features/` pages into area pages; the Organizer's is done (`docs/areas/organizer.md`). The pages flexible-dates changed and that are still to move are `docs/features/data/metadata.md` and `docs/features/word-count-goals.md`. Update the links to each page that moves.
 - Why deferred: Owner, Gate 6: this feature moves no existing file, so that its diff stays about dates. It updates the existing pages where they are.
 - Raised: 2026-12-25
 

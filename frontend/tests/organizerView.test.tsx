@@ -230,7 +230,7 @@ function makeStoreWithBodyConfig(
 
 /**
  * Builds a store for the card-filtering integration tests
- * (`specs/features/organizer-card-filtering.md`, Task 8): an active project
+ * (`specs/features/organizer-card-filtering/organizer-card-filtering.spec.md`, Task 8): an active project
  * with configured statuses and a metadata schema carrying one `resource-ref`
  * and one `multi-resource-ref` field, Folder A with four children spanning
  * every filter dimension, and an unrelated Folder B (empty) for the FR-10

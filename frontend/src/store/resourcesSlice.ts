@@ -20,7 +20,7 @@ interface ResourcesState {
   folders: Folder[];
   /**
    * Transient, one-shot suppression flag (FR-3, FR-4, OQ-4,
-   * `specs/features/organizer-card-icons-and-open.md`). Set immediately
+   * `specs/features/organizer-card-icons-and-open/organizer-card-icons-and-open.spec.md`). Set immediately
    * before `setSelectedResourceId` by `OrganizerCard`'s title-click
    * `onSelect` handler so `AppShell.tsx`'s global auto-switch-to-edit-view
    * `useEffect` can skip its `setView` calls for that one trigger. The

@@ -551,7 +551,7 @@ Every feature, by area. The entries up to 2026-12-22 were converted from the num
 - Summary: A plain-file writer filters the Organizer's card view by the facets that matter to them, instead of only being able to hide/show bodies.
 - Depends on: work-area-views
 - Owns: US-23, FR-26
-- Documents: [spec](../specs/features/organizer-card-filtering.md)
+- Documents: [spec](../specs/features/organizer-card-filtering/organizer-card-filtering.spec.md)
 
 ### organizer-card-icons-and-open
 
@@ -561,7 +561,7 @@ Every feature, by area. The entries up to 2026-12-22 were converted from the num
 - Summary: A plain-file writer recognizes a card's resource kind (Text, Audio, Image, or Folder) at a glance instead of reading its "<type> file" text line, and opens a resource faster by clicking its name rather than locating the separate "Open" button — staying in Organizer view after the click rather than being switched to Edit view.
 - Depends on: work-area-views
 - Owns: none
-- Documents: [spec](../specs/features/organizer-card-icons-and-open.md)
+- Documents: [spec](../specs/features/organizer-card-icons-and-open/organizer-card-icons-and-open.spec.md)
 
 ### organizer-card-drag-reorder
 
@@ -571,7 +571,7 @@ Every feature, by area. The entries up to 2026-12-22 were converted from the num
 - Summary: A plain-file writer reorders cards in the Organizer view's card grid directly by dragging, instead of having no way to change card order short of leaving the view.
 - Depends on: organizer-card-icons-and-open
 - Owns: none
-- Documents: [spec](../specs/features/organizer-card-drag-reorder.md)
+- Documents: [spec](../specs/features/organizer-card-drag-reorder/organizer-card-drag-reorder.spec.md)
 
 ### organizer-grid
 
@@ -581,7 +581,7 @@ Every feature, by area. The entries up to 2026-12-22 were converted from the num
 - Summary: A writer planning a manuscript or a body of research can lay the Organizer's cards out in rows and columns by a field (for example scenes by chapter against status), drag a card to another cell to set those fields, and save the arrangement by name for the project, on desktop, hosted web, a paired device and Android.
 - Depends on: organizer-card-filtering, organizer-card-drag-reorder, work-area-views, smart-folders, resource-subtype, explicit-document-status, folder-metadata-sources-core, sources-module-seam, writer-project-types-and-paragraph-leading, claim-ledger, paired-device-limits
 - Owns: US-50, FR-176, FR-177, FR-178, FR-179, FR-180, FR-181, FR-182, FR-183, FR-184, FR-185, FR-186, FR-187, FR-188, FR-189
-- Documents: [spec](../specs/features/organizer-grid.md)
+- Documents: [spec](../specs/features/organizer-grid/organizer-grid.spec.md)
 
 ## trash
 
