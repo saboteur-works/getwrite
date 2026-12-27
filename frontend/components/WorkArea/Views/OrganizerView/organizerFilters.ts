@@ -8,7 +8,7 @@ import type {
 /**
  * @module organizerFilters
  * Pure, view-local filter-state model for the Organizer view's card grid
- * (see `specs/features/organizer-card-filtering.md`). Holds the filter-state
+ * (see `specs/features/organizer-card-filtering/organizer-card-filtering.spec.md`). Holds the filter-state
  * shape, a reducer for the writer-facing filter actions, and the filter
  * predicates (status equality, word-count range, resource-ref field
  * membership) plus their AND-combination. Deliberately has no React or

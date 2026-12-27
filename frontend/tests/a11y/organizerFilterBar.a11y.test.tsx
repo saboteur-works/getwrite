@@ -12,7 +12,7 @@ import {
 
 /**
  * Accessibility pass on the Organizer filter bar (Task 10,
- * `specs/features/organizer-card-filtering.md`). Covers every control added
+ * `specs/features/organizer-card-filtering/organizer-card-filtering.spec.md`). Covers every control added
  * across Tasks 3-6: the Status select, the min/max word-count number
  * inputs, one select per resource-ref metadata field, each per-filter clear
  * button, and the clear-all-filters button.

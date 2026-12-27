@@ -14,9 +14,9 @@ This repository follows the [Saboteur document structure](https://github.com/sab
 - `planning/questions.md`: open questions. `planning/defects.md` and `planning/follow-ups.md`: open defects and deferred work.
 - `planning/index.md`: every feature with its status, milestone and requirements. The older numbered list, `specs/product/getwrite.features.md`, is history: use it only to look up a feature number.
 - `docs/glossary.md`: what each product term means. Look a term up there before you use it or name a new one.
-- `docs/features/`: how each part works now. `docs/architecture/code-map/`: where things are in `frontend/`.
+- `docs/areas/`: how each area works now; areas not moved yet are in `docs/features/`. `docs/architecture/code-map/`: where things are in `frontend/`.
 
-Not moved yet: feature records are in `specs/features/<slug>.md` and `specs/features/<slug>/`, and the earlier numbered specs in `specs/001-…` to `005-…`. A task records its own results in `specs/features/<slug>/experiments/task-<n>.md`, never directly in `experiments.md`, so tasks running in parallel never edit the same file; the lead links or summarises them in `experiments.md` at close-out.
+A feature's records are in `specs/features/<slug>/`, as `<slug>.spec.md`, `<slug>.tasks.md` and `research/`. Not moved yet: most older specs, at `specs/features/<slug>.md`, and the earlier numbered specs in `specs/001-…` to `005-…`. A task records its own results in `specs/features/<slug>/research/experiments/task-<n>.md`, never directly in `research/experiments.md`, so tasks running in parallel never edit the same file; the lead links or summarises them in `experiments.md` at close-out.
 
 ## Commands
 

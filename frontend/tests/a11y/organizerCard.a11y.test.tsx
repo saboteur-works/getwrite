@@ -9,7 +9,7 @@ import { runAxe } from "./helpers/axe";
 /**
  * Accessibility pass on the clickable title button OrganizerCard gained
  * alongside its per-type icon (Feature 65,
- * `specs/features/organizer-card-icons-and-open.md`, FR-5). Covers: a real
+ * `specs/features/organizer-card-icons-and-open/organizer-card-icons-and-open.spec.md`, FR-5). Covers: a real
  * axe-core check against both `showBody` render states, that the title is a
  * native `<button>` (not a non-native `role="button"` widget), keyboard
  * operability via Enter, and that the button's accessible name is the
@@ -85,7 +85,7 @@ describe("a11y: OrganizerCard clickable title", () => {
 
 /**
  * Accessibility pass on the grip-icon drag handle and the keyboard reorder
- * path (Task 7, `specs/features/organizer-card-drag-reorder.md`, FR-2/FR-8).
+ * path (Task 7, `specs/features/organizer-card-drag-reorder/organizer-card-drag-reorder.spec.md`, FR-2/FR-8).
  * Covers: zero axe-core violations in both the enabled and `isDragDisabled`
  * states, native keyboard operability of the handle (tab order, attribute/
  * listener wiring), the absence of any bespoke focus-style CSS beyond the

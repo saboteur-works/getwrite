@@ -520,7 +520,7 @@ export default function AppShell({
   );
 
   useEffect(() => {
-    // FR-3/FR-4 (specs/features/organizer-card-icons-and-open.md): a
+    // FR-3/FR-4 (specs/features/organizer-card-icons-and-open/organizer-card-icons-and-open.spec.md): a
     // one-shot suppression flag, set by `OrganizerCard`'s title-click
     // `onSelect` handler immediately before `setSelectedResourceId`, skips
     // this run's `setView` calls entirely so clicking a card's title selects

@@ -1,6 +1,6 @@
 # OrganizerView
 
-The Organizer Work Area view. It shows the cards of one folder, or of a smart folder, either as today's wrapping list or as a grid of rows and columns chosen by field. Feature 109 added the grid; the feature record is `docs/features/organizer-grid.md`, the writer's page is `docs/user/handbook/views/organizer.md`.
+The Organizer Work Area view. It shows the cards of one folder, or of a smart folder, either as today's wrapping list or as a grid of rows and columns chosen by field. Feature 109 added the grid; the area page is `docs/areas/organizer.md`, the writer's page is `docs/user/handbook/views/organizer.md`.
 
 ## Two branches
 
@@ -70,4 +70,4 @@ Components:
 
 ## Not measured
 
-First paint of the phone layout, focus after a drop in a real browser, the 360px layout, and a screen reader were not measured. Device and card-cap results are in `specs/features/organizer-grid/experiments/task-42.md`.
+First paint of the phone layout, focus after a drop in a real browser, the 360px layout, and a screen reader were not measured. Device and card-cap results are in `specs/features/organizer-grid/research/experiments/task-42.md`.

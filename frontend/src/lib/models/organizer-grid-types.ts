@@ -7,7 +7,7 @@
  * constants only: no behaviour, no React, no JSX, no JSON, no `node:*`, so it
  * is reachable from `core.ts`, the CLI and the Electron workers.
  *
- * Record shapes follow OQ-2 of `specs/features/organizer-grid.md`.
+ * Record shapes follow OQ-2 of `specs/features/organizer-grid/organizer-grid.spec.md`.
  */
 import type { MetadataValue } from "./types";
 

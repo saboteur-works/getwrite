@@ -7,7 +7,7 @@
 
 /**
  * The card cap: 500 cards, set by the owner on 2026-11-12 from the recorded
- * large-project runs (`specs/features/organizer-grid/experiments/task-42.md`,
+ * large-project runs (`specs/features/organizer-grid/research/experiments/task-42.md`,
  * `task-42-measurement-desktop.md`, `task-42-measurement-desktop-2.md`).
  * `null` would mean no cap. Change it only from a new recorded run.
  */

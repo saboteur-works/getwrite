@@ -11,7 +11,7 @@ import {
 /**
  * @module OrganizerFilterBar
  * Filter bar rendered above the Organizer view's card grid (see
- * `specs/features/organizer-card-filtering.md`). Holds the Status filter
+ * `specs/features/organizer-card-filtering/organizer-card-filtering.spec.md`). Holds the Status filter
  * control (FR-1, FR-2), the free-form min/max word-count range filter
  * (FR-3, FR-4), one dropdown per `resource-ref`/`multi-resource-ref`
  * metadata field defined on the active project (FR-5, FR-6), and a
