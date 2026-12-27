@@ -147,6 +147,57 @@ export const VagueDates: Story = {
   ),
 };
 
+/** No POV, then every POV palette slot. */
+const CHIP_SLOTS = [
+  { name: "No POV", color: undefined },
+  ...Array.from({ length: 8 }, (_, slot) => ({
+    name: `POV ${slot}`,
+    color: `var(--timeline-pov-${slot})`,
+  })),
+];
+
+/** Every fill in every treatment: solid, Outline, Final, dashed and pin. */
+export const ChipColors: Story = {
+  render: () => (
+    <div className="p-4 bg-gw-chrome">
+      <Timeline
+        items={CHIP_SLOTS.flatMap(({ name, color }) => {
+          const chip = (
+            kind: string,
+            startDate: string,
+            overrides: Partial<TimelineItem>,
+          ): TimelineItem =>
+            scene(`${name} ${kind}`, `${name} ${kind}`, startDate, {
+              color,
+              groupId: name,
+              metadata: color ? { pov: name } : {},
+              onClick,
+              ...overrides,
+            });
+          return [
+            chip("solid", "1850-01-01", { endDate: "1852-06-01" }),
+            chip("outline", "1853-01-01", {
+              endDate: "1855-06-01",
+              status: "Outline",
+            }),
+            chip("final", "1856-01-01", {
+              endDate: "1858-06-01",
+              status: "Final",
+            }),
+            chip("pin", "1859-06-01", {}),
+            // Hatched, so the stripes behind its text are measured too.
+            chip("dashed", "1861", { status: "Outline" }),
+          ];
+        })}
+        groups={CHIP_SLOTS.map(({ name }) => ({ id: name, label: name }))}
+        povNames={CHIP_SLOTS.filter(({ color }) => color).map(
+          ({ name }) => name,
+        )}
+      />
+    </div>
+  ),
+};
+
 /** A one-day Duration on an axis of ten days, with a later day to span it. */
 export const OneDayDuration: Story = {
   render: () => (
