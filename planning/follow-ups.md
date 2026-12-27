@@ -32,3 +32,10 @@
 - What: `PUT /api/project/goal-filter` accepts a date condition whose value is empty or not understood; only the settings screen refuses it. The filtered total then reads as unavailable, with a message.
 - Why deferred: Found at close-out; the spec asks the box not to save such a value and the evaluation to fail, and names no route check.
 - Raised: 2026-12-26
+
+### FU-19: Say in the advanced mode banner that chips can't show the query
+
+- Feature: metadata-query
+- What: The banner reads "Query uses advanced nesting — chip editing is disabled" for every query kept in advanced mode, including one with no nesting, such as a condition on a deleted field or a date condition chips can't show. Proposed wording: "Chips can't show this whole query — chip editing is disabled". Change it in `frontend/components/QueryBuilder/QueryBuilder.tsx` and where `docs/user/handbook/story/metadata-queries.md` quotes it.
+- Why deferred: Owner, 2026-12-26: noted for later while fixing D-52.
+- Raised: 2026-12-26
