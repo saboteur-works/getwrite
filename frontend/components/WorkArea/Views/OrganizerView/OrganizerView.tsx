@@ -478,7 +478,11 @@ export default function OrganizerView({
   });
 
   return (
-    <div className={`p-4 overflow-y-scroll h-[calc(100vh-12rem)] ${className}`}>
+    // `relative` holds the absolutely positioned hidden text inside this scroll
+    // container, so that it cannot stretch the page.
+    <div
+      className={`relative p-4 overflow-y-scroll h-[calc(100vh-12rem)] ${className}`}
+    >
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-gw-h2 font-semibold text-gw-secondary">
           {selectedFolder ? selectedFolder.name : "Organizer"}

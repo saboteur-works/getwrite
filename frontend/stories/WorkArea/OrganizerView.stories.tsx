@@ -284,6 +284,44 @@ export const WithDateFields: Story = {
   ),
 };
 
+// Enough cards that the Organizer scrolls them inside itself at desktop and
+// phone sizes; each has words, so a word-count filter can keep all of them.
+const longFolderStore = configureStore({
+  reducer: {
+    projects: projectsReducer,
+    resources: resourcesReducer,
+    queries: queryReducer,
+  },
+  preloadedState: {
+    resources: {
+      selectedResourceId: "org-folder",
+      resources: Array.from(
+        { length: 30 },
+        (_, i): TextResource => ({
+          id: `long-res-${i}`,
+          slug: `long-res-${i}`,
+          name: `Scene ${i + 1}`,
+          orderIndex: i,
+          type: "text",
+          folderId: "org-folder",
+          createdAt: now,
+          wordCount: 500,
+        }),
+      ) as AnyResource[],
+      folders: [selectedFolder],
+      suppressNextViewAutoSwitch: false,
+    },
+  },
+});
+
+export const WithManyCards: Story = {
+  render: () => (
+    <Provider store={longFolderStore}>
+      <OrganizerView showBody={true} />
+    </Provider>
+  ),
+};
+
 export const Interactive: Story = {
   render: () => {
     const [shouldShow, setShow] = React.useState(true);

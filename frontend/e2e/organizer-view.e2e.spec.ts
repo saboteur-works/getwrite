@@ -64,6 +64,18 @@ async function dragOffset(
 const DESKTOP = { width: 1280, height: 800 };
 const PHONE = { width: 412, height: 915 };
 
+/**
+ * Lifts a card by its focused handle, and returns once `pickedUp` is announced
+ * and the next key will be heard.
+ */
+async function liftByKeyboard(page: Page, pickedUp: Locator): Promise<void> {
+  await page.keyboard.press("Space");
+  await expect(pickedUp).toBeAttached();
+  // dnd-kit's KeyboardSensor adds its keydown listener in a `setTimeout` after
+  // the lift, so a key sent as soon as the announcement appears can be lost.
+  await page.waitForTimeout(100);
+}
+
 for (const [name, viewport, globals] of [
   ["desktop", DESKTOP, ""],
   ["phone width", PHONE, ""],
@@ -125,11 +137,11 @@ test("reorders cards in As written by keyboard with visible focus (desktop, dark
 
   const handle = cellCardHandle(page, "Scene 1");
   await handle.focus();
-  await page.keyboard.press("Space");
   // "Picked up" is replaced by this at once, so this is what says it started.
-  await expect(
+  await liftByKeyboard(
+    page,
     page.getByRole("status").filter({ hasText: /Scene 1 is over the list/ }),
-  ).toBeAttached();
+  );
   // One column: the announcement reads the same after the arrow key, so wait
   // for the dragged copy to move down.
   const offset = await dragOffset(page, "Scene 1");
@@ -221,9 +233,8 @@ async function openStatusByDate(page: Page): Promise<unknown[]> {
 async function pickUpSceneOne(page: Page): Promise<Locator> {
   const handle = cellCardHandle(page, "Scene 1");
   await handle.focus();
-  await page.keyboard.press("Space");
   // Chronological announcements name the row only, never a column.
-  await expect(announced(page, /Scene 1 is over row None\./)).toBeAttached();
+  await liftByKeyboard(page, announced(page, /Scene 1 is over row None\./));
   return handle;
 }
 
@@ -285,6 +296,62 @@ test("a card dropped where it was picked up in chronological order writes nothin
   await expect(ownCell).toBeVisible();
   expect(writes).toEqual([]);
 });
+
+for (const [name, viewport] of [
+  ["desktop", DESKTOP],
+  ["phone width", PHONE],
+] as const) {
+  test(`hidden text does not stretch the page past the window (${name})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/iframe.html?id=workarea-organizerview--with-many-cards");
+    await page.getByRole("button", { name: "Filters", exact: true }).click();
+    await page.getByRole("spinbutton", { name: "Minimum words" }).fill("1");
+    await expect(page.getByRole("article")).toHaveCount(30);
+    // The default list renders the hint on every card at both sizes.
+    await expect(page.getByText("Clear filters to reorder cards")).toHaveCount(
+      30,
+    );
+
+    const organizer = page
+      .locator("div.overflow-y-scroll")
+      .filter({ has: page.getByRole("heading", { level: 2 }) });
+    const outside = () =>
+      organizer.evaluate(
+        (container) =>
+          Array.from(
+            container.querySelectorAll<HTMLElement>(".sr-only"),
+          ).filter((text) => !container.contains(text.offsetParent)).length,
+      );
+    const documentHeight = () =>
+      page.evaluate(() => document.documentElement.scrollHeight);
+
+    // The Organizer scrolls its cards itself.
+    expect(
+      await organizer.evaluate(
+        (container) => container.scrollHeight - container.clientHeight,
+      ),
+    ).toBeGreaterThan(0);
+    expect(await outside()).toBe(0);
+    expect(await documentHeight()).toBeLessThanOrEqual(viewport.height);
+
+    // The grid has a hidden "Rows" header; phone width shows lists instead,
+    // which have no hidden text.
+    await page
+      .getByRole("combobox", { name: "Columns" })
+      .selectOption("as-written");
+    if (viewport.width === DESKTOP.width) {
+      await expect(
+        page.getByRole("columnheader", { name: "Rows" }),
+      ).toBeAttached();
+    } else {
+      await expect(page.getByRole("grid")).toHaveCount(0);
+    }
+    expect(await outside()).toBe(0);
+    expect(await documentHeight()).toBeLessThanOrEqual(viewport.height);
+  });
+}
 
 test("organizer view default shows empty state", async ({ page }) => {
   await page.goto("/iframe.html?id=workarea-organizerview--default");
