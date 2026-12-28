@@ -278,7 +278,7 @@ Every feature, by area. The entries up to 2026-12-22 were converted from the num
 
 ### telling-and-date-order
 
-- Status: in progress
+- Status: shipped
 - Milestone: Current
 - Areas: work-area, organizer
 - Summary: A writer whose telling does not follow the calendar can compare the order of the documents with the order of their dates in the Timeline, as crossing lines or as an accessible table, and can order the Organizer grid by either. Documents with no date appear in a visible "No date" group instead of being left out. From `specs/concepts/chronology.md` (its v1).

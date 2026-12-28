@@ -95,9 +95,56 @@ the requirements file says.
 
 ## Unverified
 
-- The apps were not started or built. What older versions do with a new order value was measured by running code extracted from each version on made-up projects ([evidence](research/spec-evidence.md#older-versions)); SR-16's runs are still to do.
-- SR-27's tolerance is untested: no version with it exists.
-- Other statements about today's behaviour come from reading code, except where the evidence says something was run.
-- Whether a Timeline with 500 documents stays responsive. No measurement exists.
-- D-53 is not reproduced.
+- Statements about behaviour before this feature come from reading code, except where the evidence or a task record says something was run.
+- Whether a Timeline with 500 documents stays responsive outside one run of each step on a development server ([task-18](research/experiments/task-18.md)).
 - Home-network second device and Android: nothing here claims them.
+
+## Outcome
+
+Branch `feat/telling-and-date-order`.
+
+**Verified**, as recorded in [task-18.md](research/experiments/task-18.md) by
+the pipeline lead, on made-up projects. The first build is `5ac76ecb`; the fixed
+build is `8995fdac`.
+
+- `pnpm test:e2e` on the fixed build: 379 passed, 1 skipped. `pnpm knip` still
+  exits 1, with none of the ten lines this feature had added.
+- Every other CI check and build on the fixed build, `test:ci` included.
+- App checks under `pnpm dev` in Chromium: desktop, phone width, dark and light
+  schemes, keyboard use and reduced motion. Several were run on the first build
+  only; the record says which.
+- 500 documents, one run of each step on the first build's development server:
+  all 500 were in the lists and the table.
+- SR-16: release 2.3.0 opens a project holding the new order values and keeps
+  them through a save; a build of `1fcc557c` lists it as "Cannot be opened".
+- SR-27: unrecognised arrangements are shown unavailable with a reason and not
+  applied, and renaming one changed only its name on disk.
+- D-53 was reproduced before any fix ([task-1.md](research/experiments/task-1.md))
+  and passed afterwards in the card list, the grid and the chronological grid.
+
+**Found and fixed in the check:** a grid card picked up and dropped in place
+could be written to a shorter neighbouring row (seen in Storybook). The
+nearest-centre rule the grid then used is also on `main` at `1fcc557c`, where
+this was not run. Release 2.3.0 has no grid.
+
+**Changed after approval:** FR-290 is replaced by FR-297
+([AMD-3](../../amendments/3-telling-gaps-between-days-use-larger-units.md)).
+
+**Not verified:**
+
+- A screen reader.
+- A second device over home-network sharing, and Android.
+- Safari and Firefox.
+- `pnpm smoke:sharing`, the hosted smoke run book and this branch's packaged
+  desktop app were not run; the task list cites none of them.
+- Responsiveness with 500 documents in a production or packaged build.
+
+**Release condition (SR-30):** no release is cut from `main` before this feature
+merges, and an install built from `main` is updated before it opens a project
+holding a new order value.
+
+**Defects closed:** D-53. D-58 and D-59, found while specifying this feature,
+stay open.
+
+**Commits:** the co-author lines of the commits for tasks 2 to 17 name Claude
+Sonnet 5.6.

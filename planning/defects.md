@@ -6,14 +6,6 @@
 - Evidence: `frontend/src/lib/models/scrivener/metadata-mapper.ts:171-176, 483-494`, `frontend/src/lib/models/flexible-date.ts`
 - Found: flexible-dates, 2026-12-24
 
-### D-53: Clicking a selected Organizer card's title can suppress the next view switch
-
-- Area: work-area
-- What happens: Read in code, not reproduced. A title click sets `suppressNextViewAutoSwitch` and then selects the resource. `AppShell`'s effect clears the flag only when the selected resource's id or type changes, so clicking the title of the card already selected leaves it set, and the next selection change returns before switching the view. The same code is on `main` at `5bc21c78`.
-- Reproduce: Not yet run. In the Organizer, click a card's title, click the same title again, then select a different resource in the tree.
-- Evidence: `frontend/components/WorkArea/Views/OrganizerView/OrganizerView.tsx` and `OrganizerGridView.tsx` (`handleSelect`), `frontend/components/Layout/AppShell.tsx` (the effect reading `shouldSuppressNextViewAutoSwitch`)
-- Found: flexible-dates, 2026-12-26
-
 ### D-54: The merge dialog labels metadata offers by field key
 
 - Area: metadata

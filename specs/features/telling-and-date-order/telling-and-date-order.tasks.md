@@ -27,7 +27,7 @@ before it opens a project holding a new order value.
 **Depends on:** none
 **Estimate:** 1
 **Notes:** SR-25 puts this before the fix, so it cannot wait for Stage 8.5.
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 2: Ordering, places and jumps
 **What:** A pure model that takes documents in As written order and a date field and returns each As written place, the chronological order, the undated documents with any stored text not understood, and each jump as "back" or "ahead" (SR-2, SR-6, SR-7).
@@ -36,7 +36,7 @@ before it opens a project holding a new order value.
 **Depends on:** none
 **Estimate:** 3
 **Notes:** The caller supplies tree order (`resolveSmartFolderSource` in `organizerSource.ts`) and narrows the list first. The comparison and the Organizer both use this module.
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 3: Gaps between Event Dates
 **What:** A pure function for the gap between two dates, and for each document's gap from the last dated document as written (SR-10, SR-11).
@@ -45,7 +45,7 @@ before it opens a project holding a new order value.
 **Depends on:** none
 **Estimate:** 5
 **Notes:** Build on `flexible-date.ts`, whose `start` and exclusive `end` are minutes. Do not change `flexible-date-span.ts`; the chart's labels stay as they are (SR-12).
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 4: New stored order values and the seed refusal
 **What:** Stored values for "As written" on "This folder" and "Chronological order" by a date field, accepted on save and load, and refused from a project type's or module's seed (SR-15, SR-29).
@@ -54,7 +54,7 @@ before it opens a project holding a new order value.
 **Depends on:** none
 **Estimate:** 5
 **Notes:** SR-29 needs its own refusal: module seeds go through `validateOrganizerArrangementDraft`, the validator for normal saves. "As written" on any source but "This folder" stays stored as "order". The organizer component edits are only the type guards needed to compile. Record the stored spellings in the results file.
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 5: D-53, a title click must not swallow the next view switch
 **What:** If Task 1 saw D-53, a fix so the next selection switches the view as usual while a title click still keeps the Organizer open; otherwise a record that it was not reproduced (SR-25).
@@ -63,7 +63,7 @@ before it opens a project holding a new order value.
 **Depends on:** 1, 4
 **Estimate:** 3
 **Notes:** No cause is assumed; test it before fixing. Depends on 4 only because both edit `OrganizerGridView.tsx`. If the app shows it where the test does not, report to the lead with the evidence.
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 6: Keep arrangements this version does not recognise
 **What:** A stored arrangement with a valid id and name but an unknown source or axis value, or an unknown field at any depth, is kept through every configuration write, listed as unavailable with a reason, never applied, and renameable and deletable (SR-27).
@@ -72,7 +72,7 @@ before it opens a project holding a new order value.
 **Depends on:** 4
 **Estimate:** 8
 **Notes:** Tolerance belongs to reading stored data only. `OrganizerArrangementListSchema` sits inside `ProjectSchema`, and the client schema drops unknown fields. Comes after Task 4 so that tolerance cannot hide a new value missing from one of the schema copies.
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 7: Timeline "No date" group
 **What:** The Timeline's always-shown "No date" group, and the panel's tie sentence reading "follow As written" (SR-3, SR-28, SR-1).
@@ -81,7 +81,7 @@ before it opens a project holding a new order value.
 **Depends on:** 2
 **Estimate:** 5
 **Notes:** `TimelineView` drops documents with no stored date today. The group sits outside the axis's scroll container.
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 8: Organizer order choices
 **What:** Columns offers "Folders first", "As written" and "Chronological order" by each date field, with the field named, the defaults and the source-change rules (SR-14, SR-15's readings, SR-1).
@@ -89,7 +89,7 @@ before it opens a project holding a new order value.
 **Done when:** Checks pass for `organizer`, with tests for: "Folders first" only on "This folder"; only the date fields the metadata sidebar offers for the cards; Event Date and Event End Date only while `features.timeline` is on, the view on or off; both defaults; a chosen order kept across a source change where offered, a saved arrangement's order counting as chosen; stored "order" read both ways and saved back as "order"; no "Order" entry or "Document order" heading; the field in use named on screen; no write on choosing (SR-19). Desktop browser, phone width, dark: E2E cases choosing an order by keyboard with the named field visible, run in Task 18.
 **Depends on:** 5, 6
 **Estimate:** 5
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 9: Comparison table and folder narrowing
 **What:** The comparison inside the Timeline view, holding the table and narrowing to one folder and back, shown as the table only at 767px or less (SR-4, SR-5, SR-6, SR-9, SR-11, SR-13, SR-28).
@@ -98,7 +98,7 @@ before it opens a project holding a new order value.
 **Depends on:** 3, 7
 **Estimate:** 5
 **Notes:** Uses Tasks 2 and 3 as they are. `useViewportTier` gives the phone tier; `FolderTreePicker` exists for choosing a folder.
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 10: "As written" cards and drag
 **What:** "As written" on "This folder" interleaves folder and document cards as the tree does, and reorders by drag under today's rules and refusals (SR-14, SR-22).
@@ -107,7 +107,7 @@ before it opens a project holding a new order value.
 **Depends on:** 8
 **Estimate:** 5
 **Notes:** D-59 is out of scope: leave the "Folders first" drag as it is. The phone layout has no drag.
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 11: Unavailable date orders and the open grid
 **What:** Saved arrangements whose date order cannot apply say why, and an open grid that loses its date field returns to the default order (SR-17, SR-18).
@@ -115,7 +115,7 @@ before it opens a project holding a new order value.
 **Done when:** Checks pass for `organizer`, with tests for: a deleted field, a field changed to another type, and Event Date and Event End Date with `features.timeline` off, each unavailable with its own text, renameable, deletable and stored unchanged, and usable again when undone; an open grid keeping source and rows and taking SR-14's default, with no message for a custom field; a remembered unavailable arrangement falling back to the whole default with a message. Desktop browser and phone width: reason text in the existing controls, covered by the component test.
 **Depends on:** 8
 **Estimate:** 3
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 12: Comparison lists and lines
 **What:** The two lists, "As written" left and "Chronological order" right, with lines, jump labels, a "No date" group and each place leading to the other (SR-6, SR-8, SR-9, SR-23, SR-28).
@@ -124,7 +124,7 @@ before it opens a project holding a new order value.
 **Depends on:** 9
 **Estimate:** 8
 **Notes:** Responsiveness at 500 documents is unmeasured; record timings. Lines are decorative to assistive technology: the text carries what they show.
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 13: Chronological order in the grid
 **What:** Dated cards in chronological order within each cell, a "No date" column and a group of folder cards, each headed in text (SR-2, SR-20).
@@ -133,7 +133,7 @@ before it opens a project holding a new order value.
 **Depends on:** 2, 10
 **Estimate:** 5
 **Notes:** Apply the cap to the source order before sorting. "No date" and the folder group are told apart from the field "None" line by their headings.
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 14: Chronological order on a phone
 **What:** The phone grouped lists in chronological order, each undated card saying "No date" and each folder card identified as a folder (SR-20).
@@ -141,7 +141,7 @@ before it opens a project holding a new order value.
 **Done when:** Checks pass for `organizer`, with tests for the two identifications, the order within and without row groups, and stored text with its mark. Phone width, dark: E2E case at 412×915, run in Task 18.
 **Depends on:** 13
 **Estimate:** 3
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 15: Drag in chronological order
 **What:** A drop within a row writes nothing and says why; a drop in another row sets only the row field (SR-21, SR-23).
@@ -149,7 +149,7 @@ before it opens a project holding a new order value.
 **Done when:** Checks pass for `organizer` and `useOrganizerGridDrag`, with tests for: no write and the reason in the status text within a row, into or out of "No date" included; another row writing only the row field, "No date" at either end included, with no move or date write; the same by keyboard with announcements; "Folders first" and "As written" still writing nothing on a drop into another row under their order. Desktop browser, dark: E2E case for both drops by keyboard with visible focus, run in Task 18.
 **Depends on:** 13
 **Estimate:** 3
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 16: Handbook and help text
 **What:** The order names in the handbook and help, and the corrected sentence on the tree's order (SR-1, SR-26).
@@ -157,7 +157,7 @@ before it opens a project holding a new order value.
 **Done when:** `pnpm typecheck` and `pnpm test:ci help` pass; a `git grep -n -i` over `docs/user/handbook` and `frontend/components` for "Document order", "resource-tree order", "Resource Tree order" and "order of the resource tree" leaves no name for an order other than "As written", "Chronological order" or "Folders first", with each remaining hit listed and explained in the results file; the Organizer page no longer says the tree lists documents first. The pages describe the "No date" group, the comparison, the order choices and the drag rules as built. Desktop browser and phone width: help text only.
 **Depends on:** 11, 12, 14, 15
 **Estimate:** 3
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 17: Area pages
 **What:** The three area pages the spec lists under Areas changed.
@@ -165,7 +165,7 @@ before it opens a project holding a new order value.
 **Done when:** `organizer.md` covers the order choices, "No date" column, folder group and drag rules; `organizer-arrangements.md` covers the stored values, their reading and availability, and unrecognised arrangements; the new `work-area.md` covers the Timeline's "No date" group and comparison; each statement matches the merged code and every relative link resolves.
 **Depends on:** 11, 12, 14, 15
 **Estimate:** 3
-**Done:** [ ]
+**Done:** [x]
 
 ### Task 18: Stage 8.5 e2e, app checks and version runs (pipeline lead)
 **What:** The e2e suite, then the checks needing the running app and released or older builds (SR-8, SR-16, SR-24, SR-25, SR-27).
@@ -174,7 +174,7 @@ before it opens a project holding a new order value.
 **Depends on:** 16, 17
 **Estimate:** 8
 **Notes:** Build `1fcc557c` in a separate clone, not a worktree. The packaged build needs the sandbox off (root `CLAUDE.md`, Surfaces), and the 2.3.0 app may have to come from the owner. Keep the owner's real projects and installed app out of the runs.
-**Done:** [ ]
+**Done:** [x]
 
 ## Summary
 - Total tasks: 18
