@@ -46,6 +46,7 @@ import {
 } from "./cardBody";
 import {
   buildAxisValueList,
+  getOrderName,
   isOrderAxis,
   isSourceOrderAxis,
 } from "./organizerAxisFields";
@@ -228,8 +229,17 @@ export default function OrganizerGridView({
   const [dropMessage, setDropMessage] = React.useState<string | null>(null);
   const [overlayWidth, setOverlayWidth] = React.useState<number | null>(null);
 
+  const schemaFields = React.useMemo(
+    () => metadataSchema.groups.flatMap((group) => group.fields),
+    [metadataSchema],
+  );
+
   const axisInput = (axis: OrganizerAxis): OrganizerGridAxisInput => ({
     axis,
+    heading:
+      axis !== "none" && isOrderAxis(axis)
+        ? getOrderName(axis, source, schemaFields)
+        : undefined,
     list:
       axis === "none" || isOrderAxis(axis)
         ? null
@@ -355,10 +365,6 @@ export default function OrganizerGridView({
     if (dropState.status === "saved") afterSave.current();
   }, [dropState]);
 
-  const schemaFields = React.useMemo(
-    () => metadataSchema.groups.flatMap((group) => group.fields),
-    [metadataSchema],
-  );
   const gridDrag = useOrganizerGridDrag({
     rows: axisLines(rowsAxis, gridModel?.rows),
     columns: axisLines(columnsAxis, gridModel?.columns),

@@ -33,6 +33,7 @@ import {
   type ArrangementAvailabilityInputs,
   type AvailabilityField,
 } from "./organizerArrangementAvailability";
+import { columnsAxisFor, readColumnsChoice } from "./organizerAxisFields";
 
 /** The three picks an arrangement carries; filters are never part of it. */
 export interface OrganizerPicks {
@@ -63,8 +64,13 @@ export interface UseOrganizerArrangementsOptions {
   current: OrganizerPicks;
   /** The picks the "Default" arrangement stands for. */
   defaultPicks: OrganizerPicks;
-  /** Called with source, rows and columns only; the caller keeps its filters. */
-  onApply: (picks: OrganizerPicks) => void;
+  /**
+   * Called with source, rows and columns only; the caller keeps its filters.
+   * `isSaved` is false for "Default", whose order the writer did not choose.
+   */
+  onApply: (picks: OrganizerPicks, isSaved: boolean) => void;
+  /** Called with the picks a successful save stored. */
+  onSaved?: (picks: OrganizerPicks) => void;
 }
 
 export interface UseOrganizerArrangementsResult {
@@ -116,11 +122,15 @@ function canonical(value: unknown): string {
   return JSON.stringify(value) ?? "null";
 }
 
+/** Compares Columns by what it reads as, so two spellings of one order match. */
 function picksKey(picks: OrganizerPicks): string {
   return canonical({
     source: picks.source,
     rows: picks.rows,
-    columns: picks.columns,
+    columns: columnsAxisFor(
+      readColumnsChoice(picks.columns, picks.source),
+      picks.source,
+    ),
   });
 }
 
@@ -196,6 +206,8 @@ export function useOrganizerArrangements(
 
   const onApplyRef = useRef(options.onApply);
   onApplyRef.current = options.onApply;
+  const onSavedRef = useRef(options.onSaved);
+  onSavedRef.current = options.onSaved;
   const defaultPicksRef = useRef(defaultPicks);
   defaultPicksRef.current = defaultPicks;
   const resolvedFor = useRef<string | null>(null);
@@ -254,7 +266,7 @@ export function useOrganizerArrangements(
   }, [directoryId]);
 
   const applyPicks = useCallback((arrangement: OrganizerArrangement) => {
-    onApplyRef.current(picksOf(arrangement));
+    onApplyRef.current(picksOf(arrangement), true);
     setAppliedId(arrangement.id);
     setNotice(null);
   }, []);
@@ -295,7 +307,7 @@ export function useOrganizerArrangements(
   const apply = useCallback(
     (id: string | null): OrganizerApplyOutcome => {
       if (id === null) {
-        onApplyRef.current(defaultPicksRef.current);
+        onApplyRef.current(defaultPicksRef.current, false);
         setAppliedId(null);
         setNotice(null);
         // Reopening the Organizer shows the default, not the last arrangement.
@@ -384,6 +396,7 @@ export function useOrganizerArrangements(
           commitList((list) => [...list, entry]);
           setAppliedId(entry.id);
           writeLastOrganizerArrangementId(directoryId, entry.id);
+          onSavedRef.current?.(picks);
           return entry.id;
         },
       );

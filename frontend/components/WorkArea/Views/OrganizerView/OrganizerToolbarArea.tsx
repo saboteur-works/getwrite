@@ -11,7 +11,7 @@ import { selectActiveProjectMetadataSchema } from "../../../../src/store/project
 import { selectSavedQueriesList } from "../../../../src/store/querySlice";
 import OrganizerGridToolbar from "./OrganizerGridToolbar";
 import OrganizerArrangementControls from "./OrganizerArrangementControls";
-import { getAxisChoices } from "./organizerAxisFields";
+import { getAxisChoices, type OrganizerDateField } from "./organizerAxisFields";
 import {
   asArrangementResult,
   type UseOrganizerPicksResult,
@@ -31,6 +31,25 @@ export interface OrganizerToolbarAreaProps {
   /** The source's cards, for the axis choices offered. */
   cards: AnyResource[];
   folderMetadataById: Record<string, FolderRowMetadata> | undefined;
+  /** The date fields Columns offers a chronological order by. */
+  dateFields?: readonly OrganizerDateField[];
+}
+
+/**
+ * The offered date fields, plus the one in use when the schema still has it, so
+ * it stays named after browsing to cards the sidebar does not offer it for.
+ */
+function withFieldInUse(
+  offered: readonly OrganizerDateField[],
+  columns: OrganizerAxis,
+  schemaFields: readonly OrganizerDateField[],
+): readonly OrganizerDateField[] {
+  if (typeof columns === "string" || columns.kind !== "chronological") {
+    return offered;
+  }
+  if (offered.some((f) => f.key === columns.key)) return offered;
+  const inUse = schemaFields.find((f) => f.key === columns.key);
+  return inUse ? [...offered, inUse] : offered;
 }
 
 export default function OrganizerToolbarArea({
@@ -38,6 +57,7 @@ export default function OrganizerToolbarArea({
   folderId,
   cards,
   folderMetadataById,
+  dateFields = [],
 }: OrganizerToolbarAreaProps): JSX.Element {
   const metadataSchema = useAppSelector(
     (s) => selectActiveProjectMetadataSchema(s),
@@ -55,7 +75,6 @@ export default function OrganizerToolbarArea({
     folderSubtypes: cards
       .filter((c) => c.type === "folder")
       .map((c) => folderMetadataById?.[c.id]?.resourceSubtype),
-    position: "rows",
     other: "none",
   });
   const message = picks.arrangementMessage ?? arrangements.notice;
@@ -64,6 +83,11 @@ export default function OrganizerToolbarArea({
     <div className="mb-4">
       <OrganizerGridToolbar
         fieldChoices={axisChoices.filter((c) => typeof c.axis !== "string")}
+        dateFields={withFieldInUse(
+          dateFields,
+          picks.columnsAxis,
+          metadataSchema.groups.flatMap((group) => group.fields),
+        )}
         rows={rows}
         columns={picks.columnsAxis}
         onRowsChange={picks.setRowsAxis}

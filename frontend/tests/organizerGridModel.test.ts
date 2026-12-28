@@ -468,6 +468,32 @@ describe("buildOrganizerPhoneGroups", () => {
   });
 });
 
+describe("order column heading (telling-and-date-order SR-1)", () => {
+  const build = (columns: OrganizerGridAxisInput) =>
+    buildOrganizerGridModel({
+      cards: [card("a")],
+      rows: noAxis,
+      columns,
+      cap: null,
+    }).columns.map((c) => c.label);
+
+  it("is the order's name the caller passes", () => {
+    expect(build({ ...orderAxis, heading: "Folders first" })).toEqual([
+      "Folders first",
+    ]);
+  });
+
+  it("is never Document order", () => {
+    expect(build(orderAxis)).toEqual(["As written"]);
+    expect(
+      build({
+        ...orderAxis,
+        axis: { kind: "chronological", key: "storyDate" },
+      }),
+    ).toEqual(["Chronological order"]);
+  });
+});
+
 describe("organizerGridModel imports", () => {
   it("imports no React, Redux or @dnd-kit", () => {
     const src = readFileSync(

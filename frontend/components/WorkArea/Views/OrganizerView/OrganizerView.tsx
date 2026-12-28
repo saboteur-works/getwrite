@@ -24,6 +24,7 @@ import {
   selectActiveProjectDirectoryId,
   selectActiveProjectMetadataSchema,
   selectNotesEnabled,
+  selectTimelineEnabled,
 } from "../../../../src/store/projectsSlice";
 import { Eye, EyeClosed } from "lucide-react";
 import { shallowEqual } from "react-redux";
@@ -42,6 +43,7 @@ import { useOrganizerCardReorder } from "./useOrganizerCardReorder";
 import { ORGANIZER_GRID_CARD_CAP } from "./organizerGridCap";
 import { ORGANIZER_FILTER_ACTIVE_REASON } from "./organizerOrderDrop";
 import { useOrganizerPicks } from "./useOrganizerPicks";
+import { getDateOrderFields } from "./organizerAxisFields";
 import { useOrganizerSourceData } from "./useOrganizerSourceData";
 import { useOrganizerShownCardData } from "./useOrganizerShownCardData";
 import {
@@ -241,6 +243,32 @@ export default function OrganizerView({
   });
   const { allChildren, filterableChildren, folderMetadataById } = data;
 
+  // The date fields a chronological order can use, for the source's cards.
+  const isTimelineEnabled = useAppSelector(selectTimelineEnabled);
+  const dateFields = getDateOrderFields({
+    schema: metadataSchema,
+    source:
+      effectiveSource.kind === "smart-folder"
+        ? "smart-folder"
+        : effectiveSource.scope,
+    documents: allChildren.filter((c) => c.type !== "folder"),
+    folderSubtypes: allChildren
+      .filter((c) => c.type === "folder")
+      .map((c) => folderMetadataById?.[c.id]?.resourceSubtype),
+    browsedFolderId: folderId,
+    isTimelineEnabled,
+  });
+  // Cards and folder subtypes are both needed to say what a source offers.
+  const isDateFieldsKnown =
+    data.sourceProblem === null &&
+    (data.childFolderIdsKey === "" || folderMetadataById !== undefined);
+  const { isDateOrderUnchecked, checkDateOrder } = picks;
+  React.useEffect(() => {
+    if (isDateOrderUnchecked && isDateFieldsKnown) {
+      checkDateOrder(dateFields.map((field) => field.key));
+    }
+  });
+
   const [filterState, dispatchFilter] = React.useReducer(
     organizerFilterReducer,
     initialOrganizerFilterState,
@@ -305,8 +333,9 @@ export default function OrganizerView({
       (value) => value !== undefined && value !== "",
     );
 
-  // The default arrangement (Rows none, Columns order, direct children) stays
-  // today's wrapping list; every other combination is the grid branch.
+  // The default arrangement (Rows none, "Folders first", which is Columns
+  // `order` on direct children) stays today's wrapping list; every other
+  // combination is the grid branch.
   const isDefaultArrangement =
     rowsAxis === "none" &&
     columnsAxis === "order" &&
@@ -469,6 +498,7 @@ export default function OrganizerView({
           folderId={selectedFolder.id}
           cards={allChildren}
           folderMetadataById={folderMetadataById}
+          dateFields={dateFields}
         />
       )}
 

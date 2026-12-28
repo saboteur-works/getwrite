@@ -50,14 +50,83 @@ describe("OrganizerGridToolbar", () => {
     ]);
   });
 
-  it("Columns offers order and the passed fields, not none", () => {
+  it("Columns offers Folders first and As written for This folder, not none or Order", () => {
     renderToolbar();
     expect(optionLabels("Columns")).toEqual([
-      "Order",
+      "Folders first",
+      "As written",
       "Status",
       "Subtype",
       "Point of view",
     ]);
+  });
+
+  it.each([
+    [{ kind: "folder", folderId: "f1", scope: "descendants" } as const],
+    [{ kind: "smart-folder", queryId: "q1" } as const],
+  ])("Columns offers no Folders first for %j", (source) => {
+    renderToolbar({ source });
+    expect(optionLabels("Columns")).toEqual([
+      "As written",
+      "Status",
+      "Subtype",
+      "Point of view",
+    ]);
+    expect(screen.getByRole("combobox", { name: "Columns" })).toHaveValue(
+      "order",
+    );
+  });
+
+  const DATES = [
+    { key: "storyDate", label: "Event Date" },
+    { key: "drafted", label: "Drafted" },
+  ];
+
+  it("Columns offers Chronological order by each date field, naming it", async () => {
+    const user = userEvent.setup();
+    const { props } = renderToolbar({ dateFields: DATES });
+    expect(optionLabels("Columns").slice(0, 4)).toEqual([
+      "Folders first",
+      "As written",
+      "Chronological order by Event Date",
+      "Chronological order by Drafted",
+    ]);
+    const columns = screen.getByRole("combobox", { name: "Columns" });
+    await user.selectOptions(columns, "Chronological order by Drafted");
+    expect(props.onColumnsChange).toHaveBeenLastCalledWith({
+      kind: "chronological",
+      key: "drafted",
+    });
+    await user.selectOptions(columns, "As written");
+    expect(props.onColumnsChange).toHaveBeenLastCalledWith("as-written");
+  });
+
+  it("Rows offers no order, with date fields passed", () => {
+    renderToolbar({ dateFields: DATES });
+    expect(optionLabels("Rows")).toEqual([
+      "None",
+      "Status",
+      "Subtype",
+      "Point of view",
+    ]);
+  });
+
+  it("shows the date field in use as the selected Columns entry", () => {
+    renderToolbar({
+      dateFields: DATES,
+      columns: { kind: "chronological", key: "storyDate" },
+    });
+    const columns = screen.getByRole("combobox", { name: "Columns" });
+    expect(columns).toHaveDisplayValue("Chronological order by Event Date");
+  });
+
+  it("says so in text when the date field in use is not offered", () => {
+    renderToolbar({ columns: { kind: "chronological", key: "gone" } });
+    expect(
+      screen.getByRole("combobox", { name: "Columns" }),
+    ).toHaveDisplayValue(
+      "Chronological order by a date field that was not found",
+    );
   });
 
   it("does not offer the field chosen for Columns in Rows", () => {
@@ -68,7 +137,12 @@ describe("OrganizerGridToolbar", () => {
 
   it("does not offer the field chosen for Rows in Columns", () => {
     renderToolbar({ rows: { kind: "field", key: "pov" } });
-    expect(optionLabels("Columns")).toEqual(["Order", "Status", "Subtype"]);
+    expect(optionLabels("Columns")).toEqual([
+      "Folders first",
+      "As written",
+      "Status",
+      "Subtype",
+    ]);
     expect(optionLabels("Rows")).toContain("Point of view");
   });
 

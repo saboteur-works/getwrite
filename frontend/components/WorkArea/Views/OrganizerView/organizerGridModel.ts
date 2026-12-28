@@ -38,6 +38,8 @@ export interface OrganizerGridAxisInput {
   list: OrganizerAxisValueList | null;
   /** Raw stored value per card id; an absent or blank entry places the card in None. */
   values: ReadonlyMap<string, MetadataValue | undefined>;
+  /** The order's name, heading the one column of an order axis. */
+  heading?: string;
 }
 
 export interface OrganizerGridInput {
@@ -74,7 +76,9 @@ function buildAxisLines(
   const { axis, list } = input;
   if (axis === "none") return [singleLine(ORGANIZER_ALL_ROWS_KEY, "All")];
   if (isOrderAxis(axis)) {
-    return [singleLine(ORGANIZER_ORDER_COLUMN_KEY, "Document order")];
+    const fallback =
+      typeof axis === "string" ? "As written" : "Chronological order";
+    return [singleLine(ORGANIZER_ORDER_COLUMN_KEY, input.heading ?? fallback)];
   }
   if (list === null) {
     throw new RangeError("a field axis needs its value list");

@@ -29,6 +29,53 @@ test("organizer view displays resource cards", async ({ page }) => {
   await expect(page.getByRole("article")).toHaveCount(3);
 });
 
+const DESKTOP = { width: 1280, height: 800 };
+const PHONE = { width: 412, height: 915 };
+
+for (const [name, viewport, globals] of [
+  ["desktop", DESKTOP, ""],
+  ["phone width", PHONE, ""],
+  ["dark", DESKTOP, "colorMode:dark"],
+] as const) {
+  test(`chooses an order by keyboard and names the date field (${name})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await page.goto(
+      `/iframe.html?id=workarea-organizerview--with-date-fields&globals=${globals}`,
+    );
+    const source = page.getByRole("combobox", { name: "Source" });
+    const columns = page.getByRole("combobox", { name: "Columns" });
+    await expect(columns).toHaveValue("order");
+
+    // Source, Rows, then Columns.
+    await source.focus();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await expect(columns).toBeFocused();
+
+    // Type-ahead chooses in a closed select without opening its popup.
+    await page.keyboard.type("As written");
+    await expect(columns).toHaveValue("as-written");
+    // Let the type-ahead buffer expire before typing the next name.
+    await page.waitForTimeout(1500);
+    await page.keyboard.type("Chronological order by Event Date");
+    await expect(columns).toHaveValue("chronological:storyDate");
+    await expect(columns).toBeFocused();
+    await expect(columns.locator("option:checked")).toHaveText(
+      "Chronological order by Event Date",
+    );
+    await expect(columns).toBeVisible();
+    if (viewport.width === DESKTOP.width) {
+      await expect(
+        page.getByRole("columnheader", {
+          name: "Chronological order by Event Date",
+        }),
+      ).toBeVisible();
+    }
+  });
+}
+
 test("organizer view default shows empty state", async ({ page }) => {
   await page.goto("/iframe.html?id=workarea-organizerview--default");
 

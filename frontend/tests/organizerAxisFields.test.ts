@@ -1,9 +1,14 @@
 import { describe, it, expect } from "vitest";
 import {
   buildAxisValueList,
+  columnsAxisFor,
   getAxisChoices,
+  getDateOrderFields,
+  getOrderName,
+  readColumnsChoice,
   OTHER_VALUES_LABEL,
   NONE_LABEL,
+  type DateOrderFieldsInput,
 } from "../components/WorkArea/Views/OrganizerView/organizerAxisFields";
 import { DEFAULT_METADATA_SCHEMA } from "../src/lib/models/default-metadata-schema";
 import type { MetadataField, MetadataSchema } from "../src/lib/models/types";
@@ -52,12 +57,9 @@ describe("getAxisChoices: offered fields", () => {
   };
 
   it("offers select, multiselect, status, subtype and both reference types", () => {
-    const names = getAxisChoices({ ...base, position: "columns" }).map((c) =>
-      nameOf(c.axis),
-    );
+    const names = getAxisChoices(base).map((c) => nameOf(c.axis));
     expect(names).toEqual([
       "none",
-      "order",
       "status",
       "subtype",
       "pov",
@@ -69,50 +71,41 @@ describe("getAxisChoices: offered fields", () => {
   });
 
   it("does not offer text, number, date, boolean or deprecated fields", () => {
-    const names = getAxisChoices({ ...base, position: "rows" }).map((c) =>
-      nameOf(c.axis),
-    );
+    const names = getAxisChoices(base).map((c) => nameOf(c.axis));
     for (const k of ["txt", "num", "dt", "flag", "old", "synopsis", "notes"]) {
       expect(names).not.toContain(k);
     }
   });
 
-  it("offers order on Columns only, and None first", () => {
-    const rows = getAxisChoices({ ...base, position: "rows" });
-    const cols = getAxisChoices({ ...base, position: "columns" });
-    expect(rows.some((c) => c.axis === "order")).toBe(false);
-    expect(cols.some((c) => c.axis === "order")).toBe(true);
-    expect(rows[0].label).toBe("None");
+  it("offers no order (order choices are separate), and None first", () => {
+    const choices = getAxisChoices(base);
+    expect(choices.map((c) => c.label)).not.toContain("Order");
+    expect(choices.some((c) => c.axis === "order")).toBe(false);
+    expect(choices[0].label).toBe("None");
   });
 
   it("offers the status once, as the status axis and not as a field", () => {
-    const names = getAxisChoices({ ...base, position: "rows" }).map((c) =>
-      nameOf(c.axis),
-    );
+    const names = getAxisChoices(base).map((c) => nameOf(c.axis));
     expect(names.filter((n) => n === "status")).toHaveLength(1);
-    const status = getAxisChoices({ ...base, position: "rows" }).find(
+    const status = getAxisChoices(base).find(
       (c) => nameOf(c.axis) === "status",
     );
     expect(status?.axis).toEqual({ kind: "status" });
   });
 
   it("cannot pick the same field for both axes", () => {
-    const pick = (other: OrganizerAxis, position: "rows" | "columns") =>
-      getAxisChoices({ ...base, position, other }).map((c) => nameOf(c.axis));
-    expect(pick({ kind: "field", key: "mood" }, "columns")).not.toContain(
-      "mood",
-    );
-    expect(pick({ kind: "status" }, "columns")).not.toContain("status");
-    expect(pick({ kind: "subtype" }, "rows")).not.toContain("subtype");
-    expect(pick({ kind: "subtype" }, "rows")).toContain("status");
+    const pick = (other: OrganizerAxis) =>
+      getAxisChoices({ ...base, other }).map((c) => nameOf(c.axis));
+    expect(pick({ kind: "field", key: "mood" })).not.toContain("mood");
+    expect(pick({ kind: "status" })).not.toContain("status");
+    expect(pick({ kind: "subtype" })).not.toContain("subtype");
+    expect(pick({ kind: "subtype" })).toContain("status");
   });
 
   it("lets both axes be none", () => {
-    const names = getAxisChoices({
-      ...base,
-      position: "columns",
-      other: "none",
-    }).map((c) => nameOf(c.axis));
+    const names = getAxisChoices({ ...base, other: "none" }).map((c) =>
+      nameOf(c.axis),
+    );
     expect(names).toContain("none");
   });
 });
@@ -145,7 +138,6 @@ describe("getAxisChoices: folder fields", () => {
       source,
       documentSubtypes: ["Scene"],
       folderSubtypes,
-      position: "rows",
       other: "none",
     }).map((c) => nameOf(c.axis));
 
@@ -172,10 +164,148 @@ describe("getAxisChoices: folder fields", () => {
       source: "children",
       documentSubtypes: [undefined],
       folderSubtypes: ["act", undefined],
-      position: "rows",
       other: "none",
     }).map((c) => nameOf(c.axis));
     expect(names.filter((n) => n === "free")).toHaveLength(1);
+  });
+});
+
+describe("getDateOrderFields (telling-and-date-order SR-14)", () => {
+  const custom: MetadataField[] = [
+    { key: "drafted", label: "Drafted", type: "date" },
+    {
+      key: "sceneOnly",
+      label: "Scene day",
+      type: "date",
+      appliesTo: ["Scene"],
+    },
+    { key: "oldDate", label: "Old date", type: "date", deprecated: true },
+    { key: "mood", label: "Mood", type: "select", options: ["a"] },
+    {
+      key: "actDate",
+      label: "Act opens",
+      type: "date",
+      appliesTo: ["Act"],
+      appliesToFolders: true,
+    },
+  ];
+  const schema: MetadataSchema = {
+    groups: [
+      ...schemaOf(custom).groups,
+      {
+        id: "scoped",
+        label: "Scoped",
+        folderId: "f-9",
+        fields: [{ key: "scopedDate", label: "Scoped day", type: "date" }],
+      },
+    ],
+  };
+  const keys = (over: Partial<DateOrderFieldsInput> = {}): string[] =>
+    getDateOrderFields({
+      schema,
+      source: "descendants",
+      documents: [{ folderId: "f-1" }],
+      folderSubtypes: [],
+      browsedFolderId: "f-1",
+      isTimelineEnabled: true,
+      ...over,
+    }).map((f) => f.key);
+
+  it("offers Event Date, Event End Date and custom date fields, labelled", () => {
+    expect(keys()).toEqual(["storyDate", "storyEndDate", "drafted"]);
+    expect(
+      getDateOrderFields({
+        schema,
+        source: "descendants",
+        documents: [],
+        folderSubtypes: [],
+        browsedFolderId: "f-1",
+        isTimelineEnabled: true,
+      })[0],
+    ).toEqual({ key: "storyDate", label: "Event Date" });
+  });
+
+  it("offers no Event Date or Event End Date with the Timeline fields off", () => {
+    expect(keys({ isTimelineEnabled: false })).toEqual(["drafted"]);
+  });
+
+  it("follows a field's subtype scope over the document cards", () => {
+    expect(
+      keys({ documents: [{ folderId: "f-1", resourceSubtype: "Scene" }] }),
+    ).toContain("sceneOnly");
+    expect(keys()).not.toContain("sceneOnly");
+  });
+
+  it("offers a folder group's field only for a document in that folder", () => {
+    expect(keys({ documents: [{ folderId: "f-9" }] })).toContain("scopedDate");
+    expect(keys()).not.toContain("scopedDate");
+  });
+
+  it("reads an empty source as one document with no subtype in the browsed folder", () => {
+    expect(keys({ documents: [], browsedFolderId: "f-9" })).toContain(
+      "scopedDate",
+    );
+    expect(keys({ documents: [] })).not.toContain("sceneOnly");
+  });
+
+  it("offers a field the sidebar gives a folder card, in This folder only", () => {
+    expect(keys({ source: "children", folderSubtypes: ["Act"] })).toContain(
+      "actDate",
+    );
+    expect(keys({ folderSubtypes: ["Act"] })).not.toContain("actDate");
+  });
+});
+
+describe("Columns order readings (telling-and-date-order SR-14, SR-15)", () => {
+  const children = {
+    kind: "folder" as const,
+    folderId: "f-1",
+    scope: "children" as const,
+  };
+  const descendants = { ...children, scope: "descendants" as const };
+  const smart = { kind: "smart-folder" as const, queryId: "q" };
+
+  it("reads a stored order as Folders first in This folder, else As written", () => {
+    expect(readColumnsChoice("order", children)).toBe("folders-first");
+    expect(readColumnsChoice("order", descendants)).toBe("as-written");
+    expect(readColumnsChoice("order", smart)).toBe("as-written");
+  });
+
+  it("stores Folders first and As written elsewhere as order", () => {
+    expect(columnsAxisFor("folders-first", children)).toBe("order");
+    expect(columnsAxisFor("as-written", descendants)).toBe("order");
+    expect(columnsAxisFor("as-written", smart)).toBe("order");
+    expect(columnsAxisFor("as-written", children)).toBe("as-written");
+  });
+
+  it("gives the source's default when nothing is chosen", () => {
+    for (const source of [children, descendants, smart]) {
+      expect(columnsAxisFor(null, source)).toBe("order");
+    }
+  });
+
+  it("keeps a field axis and a chronological order as they are", () => {
+    const chrono = { kind: "chronological" as const, key: "storyDate" };
+    expect(columnsAxisFor(chrono, descendants)).toBe(chrono);
+    expect(readColumnsChoice(chrono, children)).toBe(chrono);
+  });
+
+  it("names each order, with the date field in use", () => {
+    const fields = [{ key: "storyDate", label: "Event Date" }];
+    // Stored "order" is named by its source.
+    expect(getOrderName("order", children, fields)).toBe("Folders first");
+    expect(getOrderName("order", smart, fields)).toBe("As written");
+    expect(getOrderName("as-written", children, fields)).toBe("As written");
+    expect(
+      getOrderName(
+        { kind: "chronological", key: "storyDate" },
+        children,
+        fields,
+      ),
+    ).toBe("Chronological order by Event Date");
+    expect(
+      getOrderName({ kind: "chronological", key: "gone" }, children, fields),
+    ).toBe("Chronological order by a date field that was not found");
   });
 });
 

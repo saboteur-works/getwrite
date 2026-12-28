@@ -127,6 +127,7 @@ function setup(
   store: Store,
   current: OrganizerPicks = DEFAULT_PICKS,
   onApply = vi.fn(),
+  onSaved = vi.fn(),
 ) {
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <Provider store={store}>{children}</Provider>
@@ -137,10 +138,11 @@ function setup(
         current: props.current,
         defaultPicks: DEFAULT_PICKS,
         onApply,
+        onSaved,
       }),
     { wrapper, initialProps: { current } },
   );
-  return { ...hook, onApply };
+  return { ...hook, onApply, onSaved };
 }
 
 function remember(id: string): void {
@@ -348,8 +350,58 @@ describe("apply", () => {
     await act(async () => {
       result.current.apply(null);
     });
-    expect(onApply).toHaveBeenLastCalledWith(DEFAULT_PICKS);
+    expect(onApply).toHaveBeenLastCalledWith(DEFAULT_PICKS, false);
     expect(result.current.appliedId).toBeNull();
+  });
+
+  it("tells a saved arrangement's picks apart from the default's", async () => {
+    const store = makeReadyStore([ARR_A]);
+    await loadQueries(store);
+    const { result, onApply } = setup(store);
+    await act(async () => {
+      result.current.apply(A_ID);
+    });
+    expect(onApply.mock.calls[0][1]).toBe(true);
+  });
+
+  it("reports the picks of a successful save, and nothing for a refused one", async () => {
+    const store = makeReadyStore([ARR_A]);
+    await loadQueries(store);
+    const { result, onSaved } = setup(store);
+    add.mockResolvedValueOnce({
+      ok: false,
+      reason: "name-duplicate",
+      message: "Name taken.",
+    });
+    await act(async () => {
+      await result.current.save("By status");
+    });
+    expect(onSaved).not.toHaveBeenCalled();
+    add.mockResolvedValueOnce({ ok: true, id: B_ID });
+    await act(async () => {
+      await result.current.save("Mine");
+    });
+    expect(onSaved).toHaveBeenCalledWith(DEFAULT_PICKS);
+  });
+
+  it("does not count as-written outside This folder as a change once it reads as order", async () => {
+    const odd: OrganizerArrangement = {
+      ...ARR_A,
+      source: { kind: "folder", folderId: FOLDER_ID, scope: "descendants" },
+      rows: "none",
+      columns: "as-written",
+    };
+    const store = makeReadyStore([odd]);
+    await loadQueries(store);
+    const { result, rerender } = setup(store);
+    await act(async () => {
+      result.current.apply(A_ID);
+    });
+    rerender({
+      current: { source: odd.source, rows: "none", columns: "order" },
+    });
+    expect(result.current.isChanged).toBe(false);
+    expect(storedList(store)).toEqual([odd]);
   });
 
   it("apply(null) clears the remembered arrangement for this project", async () => {

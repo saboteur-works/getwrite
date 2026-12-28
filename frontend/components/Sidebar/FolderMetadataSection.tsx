@@ -12,12 +12,8 @@ import {
   updateFolderMetadata,
   type FolderSidecarValue,
 } from "../../src/lib/api/folder-metadata";
-import {
-  getFieldsOfferedOnFolder,
-  isFieldVisibleForSubtype,
-  normalizeSubtypeLabel,
-} from "../../src/lib/models/field-subtype-scope";
-import { isFieldDeprecated } from "../../src/lib/models/field-deprecation";
+import { normalizeSubtypeLabel } from "../../src/lib/models/field-subtype-scope";
+import { getSidebarFolderFields } from "./sidebarFields";
 import { unknownStatusLabel } from "../../src/lib/status-rollup";
 import type {
   Folder,
@@ -258,8 +254,7 @@ function statusMessage(save: SaveState, isDirty: boolean): string {
  * as saved before the write resolves; a rejected write shows its message in an
  * alert and keeps the draft. A failed read shows an error with Retry, never an
  * empty folder (`docs/standards/failure-visibility.md`). Which fields appear is
- * decided by `getFieldsOfferedOnFolder` plus an explicit
- * `isFieldVisibleForSubtype` check against the draft subtype. Mount it with
+ * decided by `getSidebarFolderFields` against the draft subtype. Mount it with
  * `key={folder.id}` so a different folder starts from its own read.
  */
 export default function FolderMetadataSection({
@@ -339,12 +334,7 @@ export default function FolderMetadataSection({
 
   const { saved, draft } = load;
   const subtype = draft.subtype ?? undefined;
-  const offered = getFieldsOfferedOnFolder(schema, subtype).filter(
-    (field) =>
-      field.key !== "notes" &&
-      !isFieldDeprecated(field) &&
-      isFieldVisibleForSubtype(field.key, field.appliesTo, subtype),
-  );
+  const offered = getSidebarFolderFields(schema, subtype);
   const changes = buildChanges(saved, draft, offered);
   const isDirty = changes !== null;
   const isSaving = save.status === "saving";

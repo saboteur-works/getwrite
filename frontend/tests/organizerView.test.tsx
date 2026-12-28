@@ -2411,6 +2411,297 @@ describe("OrganizerView grid wiring fixes (Feature 109, fix-wiring)", () => {
   });
 });
 
+// ─── telling-and-date-order, Task 8: the order choices ───────────────────────
+
+describe("OrganizerView order choices (telling-and-date-order SR-14, SR-15, SR-19)", () => {
+  const ARR_ID = "77777777-7777-4777-8777-777777777777";
+  const NEW_ID = "88888888-8888-4888-8888-888888888888";
+
+  beforeEach(() => {
+    viewport.tier = "desktop";
+    window.localStorage.clear();
+    vi.mocked(addOrganizerArrangement).mockReset();
+    vi.mocked(fetchSavedQueryList).mockReset();
+    vi.mocked(evaluateQueryAst).mockReset();
+    vi.mocked(setOrganizerFields).mockReset();
+    vi.mocked(reorderResources).mockClear();
+  });
+
+  const orderSchema: MetadataSchema = {
+    groups: [
+      {
+        id: "g",
+        label: "G",
+        fields: [
+          { key: "storyDate", label: "Event Date", type: "date" },
+          { key: "storyEndDate", label: "Event End Date", type: "date" },
+          {
+            key: "sceneDay",
+            label: "Scene day",
+            type: "date",
+            appliesTo: ["Scene"],
+          },
+        ],
+      },
+    ],
+  };
+
+  function makeOrderStore(
+    features: ProjectFeatureFlags = { timeline: true },
+    arrangements: OrganizerArrangement[] = [],
+  ) {
+    const store = makeGridStore();
+    store.dispatch(
+      setProject({
+        id: PROJECT_ID,
+        name: "Proj",
+        rootPath: "/projects/p1",
+        folders: [
+          { id: FOLDER_ID, name: "Folder A" },
+          { id: SUB_ID, name: "Sub" },
+        ],
+        resources: [],
+        statuses: ["Draft", "Final"],
+        metadataSchema: orderSchema,
+        features,
+        organizerArrangements: arrangements,
+      } as any),
+    );
+    // Alpha alone is a Scene, and it is a direct child: "Deep" is not.
+    store.dispatch(
+      setResources(
+        store
+          .getState()
+          .resources.resources.map((r) =>
+            r.name === "Alpha" ? { ...r, resourceSubtype: "Scene" } : r,
+          ) as any,
+      ),
+    );
+    return store;
+  }
+
+  const columnsOptions = (): string[] =>
+    Array.from(
+      (screen.getByLabelText("Columns") as HTMLSelectElement).options,
+    ).map((o) => o.textContent ?? "");
+  const dateOptions = (): string[] =>
+    columnsOptions().filter((o) => o.startsWith("Chronological"));
+  const columns = () => screen.getByLabelText("Columns");
+  const eventDate = "chronological:storyDate";
+
+  it("defaults to Folders first for This folder, with no Order entry or Document order heading", () => {
+    renderGrid(makeOrderStore());
+    expect(columns()).toHaveDisplayValue("Folders first");
+    expect(columnsOptions()).not.toContain("Order");
+    pick("Rows", "status");
+    expect(
+      screen.getByRole("columnheader", { name: "Folders first" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Document order")).toBeNull();
+  });
+
+  it("defaults to As written for other sources, and offers no Folders first there", () => {
+    renderGrid(makeOrderStore());
+    pick("Source", "descendants");
+    expect(columns()).toHaveDisplayValue("As written");
+    expect(columnsOptions()).not.toContain("Folders first");
+    expect(
+      screen.getByRole("columnheader", { name: "As written" }),
+    ).toBeInTheDocument();
+  });
+
+  it("offers Event Date and Event End Date with the Timeline fields on and the view off", () => {
+    renderGrid(makeOrderStore({ timeline: true, timelineView: false }));
+    expect(dateOptions()).toEqual([
+      "Chronological order by Event Date",
+      "Chronological order by Event End Date",
+      "Chronological order by Scene day",
+    ]);
+  });
+
+  it("offers neither with the Timeline fields off, though the view is on", () => {
+    renderGrid(makeOrderStore({ timeline: false, timelineView: true }));
+    expect(dateOptions()).toEqual(["Chronological order by Scene day"]);
+  });
+
+  it("names the date field in use on screen", () => {
+    renderGrid(makeOrderStore());
+    pick("Columns", eventDate);
+    expect(columns()).toHaveDisplayValue("Chronological order by Event Date");
+    expect(
+      screen.getByRole("columnheader", {
+        name: "Chronological order by Event Date",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps a chosen As written across source changes", () => {
+    renderGrid(makeOrderStore());
+    pick("Columns", "as-written");
+    pick("Source", "descendants");
+    expect(columns()).toHaveDisplayValue("As written");
+    pick("Source", "children");
+    expect(columns()).toHaveDisplayValue("As written");
+    expect(columns()).toHaveValue("as-written");
+  });
+
+  it("keeps a chosen date order where the new source offers it", () => {
+    renderGrid(makeOrderStore());
+    pick("Columns", eventDate);
+    pick("Source", "descendants");
+    expect(columns()).toHaveValue(eventDate);
+    pick("Source", "children");
+    expect(columns()).toHaveValue(eventDate);
+  });
+
+  it("takes the new source's default where it does not offer the chosen date order", async () => {
+    const store = makeOrderStore();
+    renderGrid(store);
+    // "Scene day" is offered because Alpha is a Scene.
+    pick("Columns", "chronological:sceneDay");
+    pick("Source", "descendants");
+    expect(columns()).toHaveValue("chronological:sceneDay");
+    act(() => {
+      store.dispatch(
+        setResources(
+          store
+            .getState()
+            .resources.resources.map((r) => ({
+              ...r,
+              resourceSubtype: undefined,
+            })) as any,
+        ),
+      );
+    });
+    pick("Source", "children");
+    // The folder card's subtype is read first: it can offer a field too.
+    await waitFor(() => expect(columns()).toHaveDisplayValue("Folders first"));
+    pick("Source", "descendants");
+    expect(columns()).toHaveDisplayValue("As written");
+  });
+
+  it("drops a chosen Folders first for the default of a source that lacks it", () => {
+    renderGrid(makeOrderStore());
+    pick("Columns", "as-written");
+    pick("Columns", "order");
+    pick("Source", "descendants");
+    expect(columns()).toHaveDisplayValue("As written");
+    pick("Source", "children");
+    expect(columns()).toHaveDisplayValue("Folders first");
+  });
+
+  it("keeps the default unchosen: each source takes its own", () => {
+    renderGrid(makeOrderStore());
+    pick("Source", "descendants");
+    pick("Source", "children");
+    expect(columns()).toHaveDisplayValue("Folders first");
+  });
+
+  async function loadedOrderStore(arrangements: OrganizerArrangement[]) {
+    const store = makeOrderStore({ timeline: true }, arrangements);
+    vi.mocked(fetchSavedQueryList).mockResolvedValueOnce({
+      queries: [],
+    } as any);
+    await act(async () => {
+      await store.dispatch(loadSavedQueries({ projectId: PROJECT_ID }));
+    });
+    return store;
+  }
+
+  const applyNamed = (name: string) => {
+    fireEvent.click(screen.getByRole("button", { name: /^arrangements/i }));
+    fireEvent.click(screen.getByRole("button", { name: `Apply ${name}` }));
+  };
+
+  const stored = (scope: "children" | "descendants"): OrganizerArrangement => ({
+    id: ARR_ID,
+    name: "Saved",
+    source: { kind: "folder", folderId: FOLDER_ID, scope },
+    rows: "none",
+    columns: "order",
+  });
+
+  it("reads a stored order in This folder as Folders first", async () => {
+    renderGrid(await loadedOrderStore([stored("children")]));
+    applyNamed("Saved");
+    expect(columns()).toHaveDisplayValue("Folders first");
+  });
+
+  it("reads a stored order elsewhere as a chosen As written", async () => {
+    renderGrid(await loadedOrderStore([stored("descendants")]));
+    applyNamed("Saved");
+    expect(columns()).toHaveDisplayValue("As written");
+    pick("Source", "children");
+    expect(columns()).toHaveDisplayValue("As written");
+  });
+
+  async function saveAs(name: string) {
+    fireEvent.click(screen.getByRole("button", { name: /^arrangements/i }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Save current arrangement" }),
+    );
+    fireEvent.change(screen.getByLabelText("Arrangement name"), {
+      target: { value: name },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    });
+  }
+
+  it.each([
+    ["children", "order", "order"],
+    ["children", "as-written", "as-written"],
+    ["descendants", "order", "order"],
+    ["children", eventDate, { kind: "chronological", key: "storyDate" }],
+  ])("saves %s with Columns %s", async (scope, value, saved) => {
+    vi.mocked(addOrganizerArrangement).mockResolvedValue({
+      ok: true,
+      id: NEW_ID,
+    } as any);
+    renderGrid(await loadedOrderStore([]));
+    pick("Source", scope);
+    pick("Columns", value);
+    await saveAs("Mine");
+    expect(vi.mocked(addOrganizerArrangement).mock.calls[0][1]).toMatchObject({
+      columns: saved,
+    });
+  });
+
+  it("counts the order of a just saved arrangement as chosen", async () => {
+    vi.mocked(addOrganizerArrangement).mockResolvedValue({
+      ok: true,
+      id: NEW_ID,
+    } as any);
+    renderGrid(await loadedOrderStore([]));
+    pick("Source", "descendants");
+    await saveAs("Mine");
+    pick("Source", "children");
+    expect(columns()).toHaveDisplayValue("As written");
+  });
+
+  it("returns to each source's default when Default is applied", async () => {
+    renderGrid(await loadedOrderStore([stored("descendants")]));
+    applyNamed("Saved");
+    fireEvent.click(screen.getByRole("button", { name: "Apply Default" }));
+    pick("Source", "descendants");
+    pick("Source", "children");
+    expect(columns()).toHaveDisplayValue("Folders first");
+  });
+
+  it("writes nothing when an order is chosen", () => {
+    const store = makeOrderStore();
+    renderGrid(store);
+    const before = JSON.stringify(store.getState().resources.resources);
+    pick("Columns", "as-written");
+    pick("Columns", eventDate);
+    pick("Columns", "order");
+    expect(setOrganizerFields).not.toHaveBeenCalled();
+    expect(reorderResources).not.toHaveBeenCalled();
+    expect(addOrganizerArrangement).not.toHaveBeenCalled();
+    expect(JSON.stringify(store.getState().resources.resources)).toBe(before);
+  });
+});
+
 describe("OrganizerView arrangements (Feature 109, Task 36)", () => {
   const DIR_ID = "66666666-6666-4666-8666-666666666666";
   const ARR_ID = "77777777-7777-4777-8777-777777777777";
