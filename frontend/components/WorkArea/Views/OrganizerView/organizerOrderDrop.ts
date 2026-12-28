@@ -1,25 +1,35 @@
 /**
  * @module organizerOrderDrop
- * Pure model for a drop in the Organizer grid when rows are a field and
- * columns are "order" (Feature 109, FR-9, OQ-15). It maps the drop onto the
- * full, unfiltered sibling order of the browsed folder, in the shape the
- * function returned by `useOrganizerCardReorder` takes (`newChildIds`), or
- * returns a refusal with the text to show. It writes nothing and imports no
- * React, Redux or `@dnd-kit`.
+ * Pure model for a drop in the Organizer grid when columns are "Folders first"
+ * or "As written" (Feature 109, FR-9, OQ-15; telling-and-date-order SR-22).
+ * It maps the drop onto the full, unfiltered sibling order of the browsed
+ * folder, in the shape the function returned by `useOrganizerCardReorder`
+ * takes (`newChildIds`), or returns a refusal with the text to show. It writes
+ * nothing and imports no React, Redux or `@dnd-kit`.
  *
- * Mapping: the row band shows a subsequence of the siblings. The band's new
- * order (the dragged card moved to the drop target's place, as `arrayMove`
- * does) is written back into the slots the band's cards held in the full
- * order; siblings outside the band keep their slots.
+ * Mapping: the row band shows a subsequence of the siblings.
+ * - As written: the dragged card alone moves, to the drop target's place in
+ *   the full order; every other sibling keeps its order.
+ * - Folders first: the band's new order (the dragged card moved to the drop
+ *   target's place) is written back into the slots the band's cards held in
+ *   the full order; siblings outside the band keep their slots.
  */
 import type { OrganizerFolderScope } from "../../../../src/lib/models/organizer-grid-types";
 
 /** Shown while any filter is active (same text the Organizer shows today). */
 export const ORGANIZER_FILTER_ACTIVE_REASON = "Clear filters to reorder cards";
 
+/** The order a drag changes, by how the folder's cards are listed. */
+export type OrderDropOrder = "folders-first" | "as-written";
+
+const ORDER_NAMES: Record<OrderDropOrder, string> = {
+  "folders-first": "Folders first",
+  "as-written": "As written",
+};
+
 /** Shown for a drop into another row: order never sets the row field. */
-export const ORGANIZER_ORDER_USE_FIELD_DRAG_MESSAGE =
-  "Use a field drag to change a card's row. Dropping on order only reorders within a row.";
+const otherRowMessage = (order: OrderDropOrder): string =>
+  `Use a field drag to change a card's row. A drop in ${ORDER_NAMES[order]} only reorders within a row.`;
 
 /** Shown for a drop among another folder's cards. */
 export const ORGANIZER_ORDER_USE_TREE_MESSAGE =
@@ -41,6 +51,7 @@ export type OrderDropSource =
 
 export interface OrderDropInput {
   source: OrderDropSource;
+  order: OrderDropOrder;
   /** True while any Organizer filter is active. */
   filterActive: boolean;
   /** Full unfiltered direct children of the browsed folder, in order. */
@@ -120,7 +131,7 @@ export function resolveOrderDrop(input: OrderDropInput): OrderDropResult {
   if (from === -1) return refuse("invalid-input", INVALID_INPUT_MESSAGE);
 
   if (input.overRowKey !== input.activeRowKey) {
-    return refuse("other-row", ORGANIZER_ORDER_USE_FIELD_DRAG_MESSAGE);
+    return refuse("other-row", otherRowMessage(input.order));
   }
 
   const siblingSet = new Set(siblingIds);
@@ -138,11 +149,29 @@ export function resolveOrderDrop(input: OrderDropInput): OrderDropResult {
     return refuse("invalid-input", INVALID_INPUT_MESSAGE);
   }
 
+  if (input.order === "as-written") {
+    const newChildIds = moveWithin(
+      siblingIds,
+      siblingIds.indexOf(activeCardId),
+      siblingIds.indexOf(overCardId),
+    );
+    return { kind: "reorder", newChildIds };
+  }
+  return {
+    kind: "reorder",
+    newChildIds: moveWithinBand(siblingIds, rowCardIds, from, to),
+  };
+}
+
+/** Reorders the band's cards inside the slots they hold among the siblings. */
+function moveWithinBand(
+  siblingIds: readonly string[],
+  rowCardIds: readonly string[],
+  from: number,
+  to: number,
+): string[] {
   const newBand = moveWithin(rowCardIds, from, to);
   const bandSet = new Set(rowCardIds);
   let next = 0;
-  const newChildIds = siblingIds.map((id) =>
-    bandSet.has(id) ? newBand[next++] : id,
-  );
-  return { kind: "reorder", newChildIds };
+  return siblingIds.map((id) => (bandSet.has(id) ? newBand[next++] : id));
 }

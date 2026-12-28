@@ -520,7 +520,7 @@ describe("keyboard drag in order mode", () => {
     await keyboardDrag("Drag A", ["Space", "ArrowDown", "Space"]);
     await waitFor(() => expect(options.onRefuse).toHaveBeenCalledTimes(1));
     expect(options.onRefuse).toHaveBeenCalledWith(
-      "Use a field drag to change a card's row. Dropping on order only reorders within a row.",
+      "Use a field drag to change a card's row. A drop in Folders first only reorders within a row.",
     );
     expect(options.onOrderDrop).not.toHaveBeenCalled();
   });

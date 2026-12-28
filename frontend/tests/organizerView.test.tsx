@@ -2500,6 +2500,20 @@ describe("OrganizerView order choices (telling-and-date-order SR-14, SR-15, SR-1
     expect(screen.queryByText("Document order")).toBeNull();
   });
 
+  it("interleaves folder and document cards in As written on This folder, and not in Folders first", () => {
+    renderGrid(makeOrderStore());
+    const titles = () =>
+      screen
+        .getAllByRole("heading", { level: 3 })
+        .map((h: HTMLElement) => h.textContent);
+    // Sub is at position 5, after the three documents.
+    expect(titles()).toEqual(["Sub", "Alpha", "Bravo", "Charlie"]);
+    pick("Columns", "as-written");
+    expect(titles()).toEqual(["Alpha", "Bravo", "Charlie", "Sub"]);
+    pick("Columns", "order");
+    expect(titles()).toEqual(["Sub", "Alpha", "Bravo", "Charlie"]);
+  });
+
   it("defaults to As written for other sources, and offers no Folders first there", () => {
     renderGrid(makeOrderStore());
     pick("Source", "descendants");

@@ -6,8 +6,10 @@ import type { OrganizerSource } from "../../../../src/lib/models/organizer-grid-
  * **Feature 109, Task 5 (FR-3, FR-5, OQ-5).** Pure source model for the
  * Organizer grid: which cards a source lists and in what order.
  *
- * - Children: a folder's direct children, folders first, then documents, each
- *   by `orderIndex` (the Organizer's order today).
+ * - Children: a folder's direct children. "Folders first" lists folders, then
+ *   documents, each by `orderIndex`; "As written" interleaves them by
+ *   `orderIndex` as the resource tree does, the folder first on a tie
+ *   (telling-and-date-order SR-14).
  * - Descendants: documents under a folder, depth-first, each parent's children
  *   sorted by `orderIndex` with folders and documents interleaved, as the
  *   resource tree shows them (pinned against `buildResourceTree.ts` in a test).
@@ -96,10 +98,14 @@ function missingFolder(folderId: string): OrganizerSourceCards {
   return { cards: [], missingIds: [folderId], skippedFolderIds: [] };
 }
 
-/** A folder's direct children: folders first, then documents, each by `orderIndex`. */
+/** How a folder's direct children are listed. */
+export type OrganizerChildOrder = "folders-first" | "as-written";
+
+/** A folder's direct children, in the order asked for (see the module comment). */
 export function listChildrenSource(
   folderId: string,
   all: readonly AnyResource[],
+  childOrder: OrganizerChildOrder = "folders-first",
 ): OrganizerSourceCards {
   if (!folderExists(folderId, all)) return missingFolder(folderId);
   const folders = all
@@ -108,11 +114,10 @@ export function listChildrenSource(
   const documents = all
     .filter((r) => r.type !== "folder" && r.folderId === folderId)
     .sort(byOrderIndex);
-  return {
-    cards: [...folders, ...documents],
-    missingIds: [],
-    skippedFolderIds: [],
-  };
+  // The sort is stable, so folders listed first stay first on a tie.
+  const cards = [...folders, ...documents];
+  if (childOrder === "as-written") cards.sort(byOrderIndex);
+  return { cards, missingIds: [], skippedFolderIds: [] };
 }
 
 /** Documents under a folder at any depth, in the tree's order. */
@@ -159,6 +164,7 @@ export function resolveOrganizerSource(
   source: OrganizerSource,
   all: readonly AnyResource[],
   smartFolderIds?: readonly string[],
+  childOrder?: OrganizerChildOrder,
 ): OrganizerResolvedSource {
   if (source.kind === "smart-folder") {
     if (smartFolderIds === undefined) {
@@ -176,7 +182,7 @@ export function resolveOrganizerSource(
   }
   const result =
     source.scope === "children"
-      ? listChildrenSource(source.folderId, all)
+      ? listChildrenSource(source.folderId, all, childOrder)
       : listDescendantsSource(source.folderId, all);
   return { ...result, unresolved: false };
 }

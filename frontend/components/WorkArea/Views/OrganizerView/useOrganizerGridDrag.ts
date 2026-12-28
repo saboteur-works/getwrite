@@ -509,8 +509,16 @@ function resolveOrder(
   cellLabel: string,
 ): Resolved {
   if (!o.orderDrop) return { kind: "refused", message: UNMOVABLE };
+  const { source } = o.orderDrop;
+  // Stored `order` is "Folders first" on "This folder" and "As written"
+  // elsewhere (telling-and-date-order SR-15).
+  const isFoldersFirst =
+    o.columns.axis === "order" &&
+    source.kind === "folder" &&
+    source.scope === "children";
   const result = resolveOrderDrop({
-    source: o.orderDrop.source,
+    source,
+    order: isFoldersFirst ? "folders-first" : "as-written",
     filterActive: o.orderDrop.filterActive,
     siblingIds: o.orderDrop.siblingIds,
     activeCardId: active.cardId,

@@ -240,6 +240,7 @@ export default function OrganizerView({
     source: effectiveSource,
     browsedFolderId: selectedFolder?.id ?? null,
     projectId,
+    childOrder: columnsAxis === "as-written" ? "as-written" : "folders-first",
   });
   const { allChildren, filterableChildren, folderMetadataById } = data;
 

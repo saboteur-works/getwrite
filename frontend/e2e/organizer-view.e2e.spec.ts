@@ -76,6 +76,41 @@ for (const [name, viewport, globals] of [
   });
 }
 
+test("reorders cards in As written by keyboard with visible focus (desktop, dark)", async ({
+  page,
+}) => {
+  await page.setViewportSize(DESKTOP);
+  await page.goto(
+    "/iframe.html?id=workarea-organizerview--with-date-fields&globals=colorMode:dark",
+  );
+  const columns = page.getByRole("combobox", { name: "Columns" });
+  await columns.focus();
+  await page.keyboard.type("As written");
+  await expect(columns).toHaveValue("as-written");
+
+  const titles = page.getByRole("heading", { level: 3 });
+  await expect(titles).toHaveText(["Scene 1", "Scene 2", "Scene 3"]);
+
+  const handle = page
+    .getByRole("article", { name: "Scene 1" })
+    .getByRole("button", { name: "Drag to reorder" });
+  await handle.focus();
+  await page.keyboard.press("Space");
+  await expect(
+    page.getByRole("status").filter({ hasText: /Picked up Scene 1/ }),
+  ).toBeAttached();
+  await page.keyboard.press("ArrowDown");
+  await expect(
+    page.getByRole("status").filter({ hasText: /Scene 1 is over/ }),
+  ).toBeAttached();
+  await page.keyboard.press("Space");
+
+  await expect(titles).toHaveText(["Scene 2", "Scene 1", "Scene 3"]);
+  // Focus returns to the moved card's handle, and it is drawn.
+  await expect(handle).toBeFocused();
+  await expect(handle).not.toHaveCSS("outline-style", "none");
+});
+
 test("organizer view default shows empty state", async ({ page }) => {
   await page.goto("/iframe.html?id=workarea-organizerview--default");
 

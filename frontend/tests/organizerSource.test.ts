@@ -222,6 +222,63 @@ describe("resolveSmartFolderSource", () => {
   });
 });
 
+describe("listChildrenSource, As written (telling-and-date-order SR-14)", () => {
+  it("interleaves folders and documents by position, as the resource tree does", () => {
+    const r = listChildrenSource("Parent", project, "as-written");
+    expect(ids(r.cards)).toEqual([
+      "DocA",
+      "Folder1",
+      "DocB",
+      "Folder2",
+      "DocC",
+    ]);
+    const children = new Set(ids(r.cards));
+    expect(ids(r.cards)).toEqual(
+      treeOrder(project).filter((id) => children.has(id)),
+    );
+  });
+
+  it("puts the folder first on a tie, as the tree does with folders listed first", () => {
+    const tied: AnyResource[] = [
+      makeFolder("Parent", 0),
+      makeText("Doc1", 1, "Parent"),
+      makeText("Doc2", 1, "Parent"),
+      makeFolder("Folder", 1, "Parent"),
+      makeText("Doc0", 0, "Parent"),
+    ];
+    const r = listChildrenSource("Parent", tied, "as-written");
+    expect(ids(r.cards)).toEqual(["Doc0", "Folder", "Doc1", "Doc2"]);
+    // The tree is built from the store's folders, then its documents.
+    const asStored = [
+      ...tied.filter((x) => x.type === "folder"),
+      ...tied.filter((x) => x.type !== "folder"),
+    ];
+    expect(ids(r.cards)).toEqual(
+      treeOrder(asStored).filter((id) => id !== "Parent"),
+    );
+  });
+
+  it("is what resolveOrganizerSource returns when asked, and not otherwise", () => {
+    const source = {
+      kind: "folder",
+      folderId: "Parent",
+      scope: "children",
+    } as const;
+    expect(
+      ids(
+        resolveOrganizerSource(source, project, undefined, "as-written").cards,
+      ),
+    ).toEqual(["DocA", "Folder1", "DocB", "Folder2", "DocC"]);
+    expect(ids(resolveOrganizerSource(source, project).cards)).toEqual([
+      "Folder1",
+      "Folder2",
+      "DocA",
+      "DocB",
+      "DocC",
+    ]);
+  });
+});
+
 describe("resolveOrganizerSource", () => {
   it("dispatches on the source kind and scope", () => {
     const children = resolveOrganizerSource(

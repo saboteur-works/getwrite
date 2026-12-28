@@ -11,7 +11,11 @@ import {
 import { useFolderRowMetadata } from "../../../../src/hooks/useFolderRowMetadata";
 import type { FolderRowMetadata } from "../../../../src/lib/folder-data-rows";
 import type { OrganizerSource } from "../../../../src/lib/models/organizer-grid-types";
-import { listChildrenSource, resolveOrganizerSource } from "./organizerSource";
+import {
+  listChildrenSource,
+  resolveOrganizerSource,
+  type OrganizerChildOrder,
+} from "./organizerSource";
 import { withFolderFieldValues } from "./organizerFolderChildren";
 import {
   useOrganizerSmartFolderCards,
@@ -84,8 +88,10 @@ export function useOrganizerSourceData(options: {
   source: OrganizerSource;
   browsedFolderId: string | null;
   projectId: string | null;
+  /** How a folder's direct children are listed. */
+  childOrder: OrganizerChildOrder;
 }): OrganizerSourceData {
-  const { source, browsedFolderId, projectId } = options;
+  const { source, browsedFolderId, projectId, childOrder } = options;
   const resources = useAppSelector(
     (s) => selectResources(s.resources),
     shallowEqual,
@@ -116,16 +122,17 @@ export function useOrganizerSourceData(options: {
         smartFolder.state.status === "ready"
           ? smartFolder.state.ids
           : undefined,
+        childOrder,
       ),
-    [source, allItems, smartFolder.state],
+    [source, allItems, smartFolder.state, childOrder],
   );
   const allChildren: AnyResource[] = resolvedSource.cards;
   const siblingCards = React.useMemo(
     () =>
       browsedFolderId
-        ? listChildrenSource(browsedFolderId, allItems).cards
+        ? listChildrenSource(browsedFolderId, allItems, childOrder).cards
         : [],
-    [browsedFolderId, allItems],
+    [browsedFolderId, allItems, childOrder],
   );
 
   // Read for every folder card of the source (not only the shown ones),
