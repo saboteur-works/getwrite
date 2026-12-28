@@ -296,6 +296,59 @@ function SelectedProbe() {
 }
 
 /**
+ * Folders, a subfolder, jumps both ways, an undated document and a date that is
+ * not understood, for the order comparison.
+ */
+export const Comparison: Story = {
+  render: () => {
+    const folderOf = (
+      id: string,
+      name: string,
+      orderIndex: number,
+      parentId: string | null = null,
+    ) =>
+      ({
+        id,
+        slug: name.toLowerCase().replace(/\s/g, "-"),
+        name,
+        type: "folder" as const,
+        parentId,
+        orderIndex,
+        createdAt: new Date().toISOString(),
+      }) as Folder;
+    const at = (
+      id: string,
+      name: string,
+      orderIndex: number,
+      storyDate: string,
+      folderId?: string,
+    ) => ({ ...baseResource(id, name, storyDate, folderId), orderIndex });
+    const store = makeStore(
+      [
+        at("doc-alpha", "Alpha", 0, "1847-03-12", FOLDER_A),
+        at("doc-bravo", "Bravo", 0, "1847-03-14", FOLDER_B),
+        at("doc-charlie", "Charlie", 1, "", FOLDER_B),
+        at("doc-delta", "Delta", 1, "1847-03-10"),
+        at("doc-echo", "Echo", 2, "the 1800s"),
+        at("doc-foxtrot", "Foxtrot", 3, "1847-03-13"),
+      ],
+      [
+        folderOf(FOLDER_A, "Part One", 0),
+        folderOf(FOLDER_B, "Chapter", 1, FOLDER_A),
+      ],
+    );
+    return (
+      <Provider store={store}>
+        <div className="flex h-screen flex-col bg-gw-editor">
+          <TimelineView />
+          <SelectedProbe />
+        </div>
+      </Provider>
+    );
+  },
+};
+
+/**
  * A chart wider and taller than the window, with undated documents and one
  * date that is not understood, in a host of fixed height.
  */

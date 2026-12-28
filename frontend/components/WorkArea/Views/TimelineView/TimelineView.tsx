@@ -6,6 +6,7 @@ import {
   selectNotesEnabled,
 } from "../../../../src/store/projectsSlice";
 import { Timeline } from "../../../Timeline";
+import OrderComparison from "../../../Timeline/OrderComparison";
 import type { TimelineItem, TimelineGroup } from "../../../Timeline";
 import type { TimelineUndatedItem } from "../../../Timeline/types";
 import { hasStoredDate } from "../../../Timeline/utils";
@@ -174,14 +175,40 @@ export default function TimelineView({
 
   const povNames = React.useMemo(() => Object.keys(povColorMap), [povColorMap]);
 
+  // The comparison takes the chart's place; it is part of this view (SR-4).
+  const [isComparing, setIsComparing] = React.useState(false);
+
   return (
-    <Timeline
-      className={className}
-      items={items}
-      groups={groups}
-      undated={undated}
-      povNames={povNames}
-      config={{ initialZoom: 2 }}
-    />
+    <div className="timeline-view">
+      <div className="timeline-view-bar">
+        <button
+          type="button"
+          className="timeline-view-toggle"
+          aria-pressed={isComparing}
+          onClick={() => setIsComparing((current) => !current)}
+        >
+          Compare orders
+        </button>
+      </div>
+      <div className="timeline-view-body">
+        {isComparing ? (
+          <OrderComparison
+            className={className}
+            documents={asWritten}
+            folders={folders}
+            onSelect={selectItem}
+          />
+        ) : (
+          <Timeline
+            className={className}
+            items={items}
+            groups={groups}
+            undated={undated}
+            povNames={povNames}
+            config={{ initialZoom: 2 }}
+          />
+        )}
+      </div>
+    </div>
   );
 }

@@ -540,3 +540,121 @@ for (const { name, width, height, scheme } of NO_DATE_CASES) {
     );
   });
 }
+
+const COMPARISON_STORY = "/iframe.html?id=workarea-timelineview--comparison";
+
+for (const { name, width, height, scheme } of NO_DATE_CASES) {
+  const where = `at ${name} width in ${scheme}`;
+
+  test(`timeline view comparison is narrowed and used by keyboard ${where}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto(`${COMPARISON_STORY}&globals=colorMode:${scheme}`);
+
+    const toggle = page.getByRole("button", { name: "Compare orders" });
+    await toggle.focus();
+    await page.keyboard.press("Enter");
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect(toggle).toHaveCSS("outline-style", "solid");
+    await expect(toggle).toHaveCSS("outline-width", "2px");
+
+    const comparison = page.getByRole("region", { name: "Order comparison" });
+    const rows = comparison.getByRole("rowheader");
+    await expect(rows).toHaveCount(6);
+
+    const scope = comparison.getByRole("button", { name: /^Folder compared/ });
+    await page.keyboard.press("Tab");
+    await expect(scope).toBeFocused();
+    await expect(scope).toHaveCSS("outline-style", "solid");
+    await expect(scope).toHaveCSS("outline-width", "2px");
+
+    // The list opens on "Whole project"; the folder is two Tabs further.
+    await page.keyboard.press("Enter");
+    const list = page.getByTestId("folder-tree-list");
+    await expect(
+      list.getByRole("button", { name: "Whole project" }),
+    ).toBeFocused();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    const partOne = list.getByRole("button", { name: "Part One", exact: true });
+    await expect(partOne).toBeFocused();
+    // The picker marks focus in its list by a fill.
+    await expect(partOne).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await page.keyboard.press("Enter");
+    await expect(rows).toHaveText(["Alpha", "Bravo", "Charlie"]);
+    await expect(scope).toBeFocused();
+
+    await page.keyboard.press("Tab");
+    const first = comparison.getByRole("button", { name: "Alpha" });
+    await expect(first).toBeFocused();
+    await expect(first).toHaveCSS("outline-style", "solid");
+    await expect(first).toHaveCSS("outline-width", "2px");
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("selected-resource-id")).toHaveText(
+      "doc-alpha",
+    );
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(first).toBeFocused();
+    await expect(comparison).toBeVisible();
+
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Space");
+    await expect(page.getByTestId("selected-resource-id")).toHaveText(
+      "doc-bravo",
+    );
+
+    // Back to the whole project.
+    await scope.focus();
+    await page.keyboard.press("Enter");
+    await expect(
+      list.getByRole("button", { name: "Whole project" }),
+    ).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(rows).toHaveCount(6);
+  });
+
+  test(`timeline view comparison table is readable ${where}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto(`${COMPARISON_STORY}&globals=colorMode:${scheme}`);
+    await page.getByRole("button", { name: "Compare orders" }).click();
+
+    const comparison = page.getByRole("region", { name: "Order comparison" });
+    const table = comparison.getByRole("table");
+    await expect(table).toBeVisible();
+    for (const heading of ["As written", "Chronological order"]) {
+      await expect(
+        table.getByRole("columnheader", { name: heading }),
+      ).toBeVisible();
+    }
+    for (const text of [
+      table.getByRole("columnheader", { name: "As written" }),
+      table.getByRole("button", { name: "Alpha" }),
+      table.getByText("back", { exact: true }),
+      table.getByText("the 1800s, not understood"),
+    ]) {
+      await expect(text).toBeVisible();
+      expect(await readTextContrast(text)).toBeGreaterThanOrEqual(4.5);
+    }
+
+    // Every column is in the window's width, with nothing to scroll sideways.
+    const overflow = await comparison.evaluate(
+      (section) => section.scrollWidth - section.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+    await expect(
+      table.getByRole("columnheader", { name: "Gap from previous" }),
+    ).toBeInViewport({ ratio: 1 });
+
+    if (name === "phone") {
+      await expect(
+        page.getByRole("button", { name: /lines|lists/i }),
+      ).toHaveCount(0);
+      await expect(page.getByRole("tab")).toHaveCount(0);
+    }
+  });
+}
