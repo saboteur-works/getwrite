@@ -39,3 +39,10 @@
 - What: The banner reads "Query uses advanced nesting — chip editing is disabled" for every query kept in advanced mode, including one with no nesting, such as a condition on a deleted field or a date condition chips can't show. Proposed wording: "Chips can't show this whole query — chip editing is disabled". Change it in `frontend/components/QueryBuilder/QueryBuilder.tsx` and where `docs/user/handbook/story/metadata-queries.md` quotes it.
 - Why deferred: Owner, 2026-12-26: noted for later while fixing D-52.
 - Raised: 2026-12-26
+
+### FU-20: Show the date a card is ordered by in chronological order
+
+- Feature: telling-and-date-order
+- What: In chronological order, an Organizer card's header still shows the resource's last-updated date (`updatedAt`, or `createdAt` where there is none), not the value of the date field the cards are ordered by, such as Event Date. Seen in the app, and read in `frontend/components/WorkArea/Views/OrganizerView/OrganizerCard.tsx`; an understood value of the ordering field is not passed to the card. The card shows the same header date on `main` at `1fcc557c`, which has no chronological order.
+- Why deferred: Found at close-out; the spec asks for the ordering field to be named on screen and names no date on the card.
+- Raised: 2026-12-28

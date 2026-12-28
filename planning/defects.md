@@ -53,3 +53,27 @@
 - Reproduce: In a folder holding documents A and B, a subfolder Part and a document C, in that order, open the Organizer on "This folder" and drag C onto B. Compare the resource tree before and after. In the app: not yet run.
 - Evidence: `frontend/components/WorkArea/Views/OrganizerView/useOrganizerCardReorder.ts:42-94` (new positions for every child in the order given). The owner chose to leave it as it is in telling-and-date-order (OQ-299).
 - Found: telling-and-date-order, 2026-12-28
+
+### D-60: The Timeline's background refers to a color token that is not defined
+
+- Area: work-area
+- What happens: `--timeline-bg` on `.appshell-shell` is set to `var(--color-gw-chrom2)`. No file in `frontend/` that was searched defines that name; the theme defines `--color-gw-chrome2`. Read in code, not run: `Timeline.tsx` uses `--timeline-bg` as its root background color, and the Timeline's panel, axis and rows name `--color-gw-chrome2` first and take `--timeline-bg` only as a fallback. The on-screen effect was not observed. The same line is on `main` at `1fcc557c`.
+- Reproduce: Not yet run. Open the Timeline view and inspect the computed background color of `.timeline-root`.
+- Evidence: `frontend/styles/getwrite-utilities.css:46`, `frontend/styles/getwrite-theme.css:37`, `frontend/components/Timeline/Timeline.tsx` (`backgroundColor: "var(--timeline-bg)"`)
+- Found: telling-and-date-order, 2026-12-28
+
+### D-61: The in-app help on Organizer filtering and card bodies does not match the Organizer
+
+- Area: organizer
+- What happens: Read in code, not checked in the app. The help says twice that filtering Organizer cards is planned but not available yet, and names Status, Character, Location and Word Count. The Organizer has a filter bar with a Status filter, a word-count range and filters on reference fields. The help also says that with no card body chosen, cards show the Notes field; `resolveOrganizerCardBody` does that only while the project's Notes feature is on, and otherwise shows no body. The same help text and behaviour are in the code on `main` at `1fcc557c`.
+- Reproduce: Read the Organizer View topic in the in-app help, then open the Organizer on a folder. For the card body: not yet run; in a project with the Notes feature off and no card body chosen, look at a card.
+- Evidence: `frontend/components/help/help-content.ts` (the two filtering sentences and the "Card content" tip), `frontend/components/WorkArea/Views/OrganizerView/OrganizerFilterBar.tsx`, `frontend/components/WorkArea/Views/OrganizerView/cardBody.ts` (`resolveOrganizerCardBody`)
+- Found: telling-and-date-order, 2026-12-28
+
+### D-62: Organizer grid drag announcements do not say which column or position the card is over
+
+- Area: organizer
+- What happens: The grid's drag announcements name a cell by its row and, only where Columns is a field, its column. With Columns in any order ("Folders first", "As written" or chronological) the column is left out, and with no Rows either the text is "the list". Measured in Chromium in Storybook: with Rows None and "As written", the announcement stayed "Scene 1 is over the list." after each arrow key; in chronological order, a move to another column in the same row left the text unchanged. So the announcements do not tell a screen reader user the new position. No screen reader was run. On `main` at `1fcc557c`, which has no chronological order, the code leaves the column out in the same way for its "order" Columns; it was read there, not run.
+- Reproduce: In the grid with Rows None and Columns "As written", pick up a card by its drag handle with Space, press the arrow keys and read the live region.
+- Evidence: `frontend/components/WorkArea/Views/OrganizerView/useOrganizerGridDrag.ts` (`describeCell`, `onDragOver`)
+- Found: telling-and-date-order, 2026-12-28
