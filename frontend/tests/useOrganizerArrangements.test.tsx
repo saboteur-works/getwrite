@@ -30,6 +30,7 @@ import {
   useOrganizerArrangements,
   type OrganizerPicks,
 } from "../components/WorkArea/Views/OrganizerView/useOrganizerArrangements";
+import { useOrganizerPicks } from "../components/WorkArea/Views/OrganizerView/useOrganizerPicks";
 
 vi.mock("../src/lib/api/organizer-arrangements", () => ({
   addOrganizerArrangement: vi.fn(),
@@ -688,6 +689,266 @@ describe("unrecognised arrangements (telling-and-date-order SR-27)", () => {
       ...UNKNOWN_SMART,
       name: "Later",
     });
+  });
+});
+
+// ─── telling-and-date-order, Task 11: date orders that cannot apply ──────────
+
+const DATE_ID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+
+interface DateSetup {
+  /** `null` leaves the field out of the schema. */
+  sceneDayType?: "date" | "text" | null;
+  isTimelineEnabled?: boolean;
+  arrangements?: OrganizerArrangement[];
+}
+
+function setDateProject(store: Store, setupOptions: DateSetup = {}): void {
+  const {
+    sceneDayType = "date",
+    isTimelineEnabled = true,
+    arrangements = [],
+  } = setupOptions;
+  store.dispatch(
+    setProject({
+      id: INTERNAL_ID,
+      name: "P",
+      rootPath: `/test/workspace/${DIRECTORY_ID}`,
+      folders: [{ id: FOLDER_ID, name: "F" }] as never,
+      resources: [],
+      metadataSchema: {
+        groups: [
+          {
+            id: "g",
+            label: "G",
+            fields: [
+              { key: "storyDate", label: "Event Date", type: "date" },
+              { key: "storyEndDate", label: "Event End Date", type: "date" },
+              ...(sceneDayType === null
+                ? []
+                : [
+                    { key: "sceneDay", label: "Scene day", type: sceneDayType },
+                  ]),
+            ],
+          },
+        ],
+      },
+      features: { timeline: isTimelineEnabled },
+      organizerArrangements: arrangements,
+    }),
+  );
+}
+
+function makeDateStore(setupOptions: DateSetup = {}): Store {
+  const store = makeStore();
+  setDateProject(store, setupOptions);
+  store.dispatch(setSelectedProjectId(INTERNAL_ID));
+  return store;
+}
+
+const byDate = (key: string): OrganizerArrangement => ({
+  id: DATE_ID,
+  name: "By date",
+  source: { kind: "folder", folderId: FOLDER_ID, scope: "descendants" },
+  rows: { kind: "status" },
+  columns: { kind: "chronological", key },
+});
+
+const LOSSES: Array<[string, string, DateSetup, RegExp]> = [
+  ["a deleted field", "sceneDay", { sceneDayType: null }, /no longer exists/],
+  [
+    "a field changed to another type",
+    "sceneDay",
+    { sceneDayType: "text" },
+    /no longer a date field/,
+  ],
+  [
+    "Event Date with the Timeline fields off",
+    "storyDate",
+    { isTimelineEnabled: false },
+    /ordered by Event Date, and the Timeline fields are off/,
+  ],
+  [
+    "Event End Date with the Timeline fields off",
+    "storyEndDate",
+    { isTimelineEnabled: false },
+    /ordered by Event End Date, and the Timeline fields are off/,
+  ],
+];
+
+describe("saved date orders that cannot apply (telling-and-date-order SR-17)", () => {
+  it.each(LOSSES)(
+    "%s: refused with its text, renameable, deletable, stored unchanged",
+    async (_what, key, loss, text) => {
+      const entry = byDate(key);
+      const store = makeDateStore({ ...loss, arrangements: [entry] });
+      await loadQueries(store);
+      const { result, onApply } = setup(store);
+      expect(result.current.availability[DATE_ID]).toMatchObject({
+        status: "unavailable",
+        message: expect.stringMatching(text),
+      });
+      let outcome: unknown;
+      act(() => {
+        outcome = result.current.apply(DATE_ID);
+      });
+      expect(outcome).toMatchObject({ ok: false });
+      expect(onApply).not.toHaveBeenCalled();
+      expect(storedList(store)).toEqual([entry]);
+      rename.mockResolvedValueOnce({ ok: true, id: DATE_ID });
+      await act(async () => {
+        await result.current.rename(DATE_ID, "Later");
+      });
+      expect(storedList(store)).toStrictEqual([{ ...entry, name: "Later" }]);
+      del.mockResolvedValueOnce({ ok: true, id: DATE_ID });
+      await act(async () => {
+        await result.current.remove(DATE_ID);
+      });
+      expect(storedList(store)).toEqual([]);
+    },
+  );
+
+  it.each(LOSSES)("%s: usable again when undone", async (_w, key, loss) => {
+    const entry = byDate(key);
+    const store = makeDateStore({ ...loss, arrangements: [entry] });
+    await loadQueries(store);
+    const { result, onApply } = setup(store);
+    act(() => {
+      setDateProject(store, { arrangements: [entry] });
+    });
+    expect(result.current.availability[DATE_ID]).toEqual({
+      status: "available",
+    });
+    act(() => {
+      result.current.apply(DATE_ID);
+    });
+    expect(onApply).toHaveBeenCalledWith(
+      { source: entry.source, rows: entry.rows, columns: entry.columns },
+      true,
+    );
+  });
+
+  it.each(LOSSES)(
+    "%s: a remembered one gives way to the whole default with a message",
+    async (_what, key, loss, text) => {
+      remember(DATE_ID);
+      const store = makeDateStore({ ...loss, arrangements: [byDate(key)] });
+      await loadQueries(store);
+      const { result, onApply } = setup(store);
+      await waitFor(() => expect(result.current.notice).not.toBeNull());
+      expect(result.current.notice).toMatch(/Showing the default arrangement/);
+      expect(result.current.notice).toMatch(text);
+      expect(result.current.appliedId).toBeNull();
+      expect(onApply).not.toHaveBeenCalled();
+      expect(readLastOrganizerArrangementId(DIRECTORY_ID)).toBe(DATE_ID);
+    },
+  );
+
+  it("reads a project with no stored schema as holding the default date fields", async () => {
+    const store = makeStore();
+    store.dispatch(
+      setProject({
+        id: INTERNAL_ID,
+        name: "P",
+        rootPath: `/test/workspace/${DIRECTORY_ID}`,
+        folders: [{ id: FOLDER_ID, name: "F" }] as never,
+        resources: [],
+        features: { timeline: true },
+        organizerArrangements: [byDate("storyDate")],
+      }),
+    );
+    store.dispatch(setSelectedProjectId(INTERNAL_ID));
+    await loadQueries(store);
+    const { result } = setup(store);
+    expect(result.current.availability[DATE_ID]).toEqual({
+      status: "available",
+    });
+  });
+});
+
+describe("an open grid whose date order is lost (telling-and-date-order SR-18)", () => {
+  function setupPicks(store: Store) {
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <Provider store={store}>{children}</Provider>
+    );
+    return renderHook(() => useOrganizerPicks(FOLDER_ID), { wrapper });
+  }
+
+  const SOURCES: Array<["children" | "descendants", OrganizerAxis]> = [
+    ["children", "order"],
+    ["descendants", "order"],
+  ];
+
+  describe.each(LOSSES)("%s", (_what, key, loss) => {
+    it.each(SOURCES)(
+      "keeps the %s source and the rows, takes the default order, says nothing",
+      async (scope, fallback) => {
+        const store = makeDateStore();
+        await loadQueries(store);
+        const { result } = setupPicks(store);
+        act(() => {
+          result.current.chooseSource({
+            kind: "folder",
+            folderId: FOLDER_ID,
+            scope,
+          });
+        });
+        act(() => {
+          result.current.setRowsAxis({ kind: "status" });
+          result.current.setColumnsAxis({ kind: "chronological", key });
+        });
+        const source = result.current.effectiveSource;
+        act(() => setDateProject(store, loss));
+        expect(result.current.columnsAxis).toBe(fallback);
+        expect(result.current.effectiveSource).toEqual(source);
+        expect(result.current.rowsAxis).toEqual({ kind: "status" });
+        expect(result.current.arrangementMessage).toBeNull();
+        expect(result.current.arrangements.notice).toBeNull();
+        // The default is unchosen: undoing does not bring the date order back.
+        act(() => setDateProject(store));
+        expect(result.current.columnsAxis).toBe(fallback);
+      },
+    );
+  });
+
+  it("leaves an applied arrangement stored as it was", async () => {
+    const entry = byDate("storyDate");
+    const store = makeDateStore({ arrangements: [entry] });
+    await loadQueries(store);
+    const { result } = setupPicks(store);
+    act(() => result.current.selectArrangement(DATE_ID));
+    expect(result.current.columnsAxis).toEqual(entry.columns);
+    act(() =>
+      setDateProject(store, {
+        isTimelineEnabled: false,
+        arrangements: [entry],
+      }),
+    );
+    expect(result.current.columnsAxis).toBe("order");
+    expect(result.current.effectiveSource).toEqual(entry.source);
+    expect(result.current.rowsAxis).toEqual(entry.rows);
+    expect(storedList(store)).toEqual([entry]);
+  });
+
+  it("keeps a custom date order when the Timeline fields are turned off", async () => {
+    const store = makeDateStore();
+    await loadQueries(store);
+    const { result } = setupPicks(store);
+    const columns: OrganizerAxis = { kind: "chronological", key: "sceneDay" };
+    act(() => result.current.setColumnsAxis(columns));
+    act(() => setDateProject(store, { isTimelineEnabled: false }));
+    expect(result.current.columnsAxis).toEqual(columns);
+  });
+
+  it("does not read a project that is not loaded as a deleted field", () => {
+    const store = makeDateStore();
+    const { result } = setupPicks(store);
+    const columns: OrganizerAxis = { kind: "chronological", key: "sceneDay" };
+    act(() => result.current.setColumnsAxis(columns));
+    act(() => {
+      store.dispatch(setSelectedProjectId("not-loaded"));
+    });
+    expect(result.current.columnsAxis).toEqual(columns);
   });
 });
 

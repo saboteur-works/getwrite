@@ -37,7 +37,12 @@ export interface AvailabilityField {
 
 type LoadableFields =
   | { state: "loading" }
-  | { state: "loaded"; fields: ReadonlyArray<AvailabilityField> };
+  | {
+      state: "loaded";
+      fields: ReadonlyArray<AvailabilityField>;
+      /** `features.timeline`, loaded with the schema. */
+      isTimelineEnabled: boolean;
+    };
 
 export interface ArrangementAvailabilityInputs {
   folders: LoadableIds;
@@ -60,6 +65,14 @@ const MESSAGES: Record<OrganizerUnavailableReason, string> = {
   "field-missing": "A field this arrangement groups by no longer exists.",
   "field-not-axis-type":
     "A field this arrangement groups by can no longer be used to group cards.",
+  "date-field-missing":
+    "The date field this arrangement is ordered by no longer exists.",
+  "date-field-retyped":
+    "The field this arrangement is ordered by is no longer a date field.",
+  "event-date-off":
+    "This arrangement is ordered by Event Date, and the Timeline fields are off.",
+  "event-end-date-off":
+    "This arrangement is ordered by Event End Date, and the Timeline fields are off.",
   "axis-not-allowed":
     "This arrangement uses a Rows or Columns choice that cannot be applied.",
   unrecognised:
@@ -126,17 +139,49 @@ const unavailable = (
   message: MESSAGES[reason],
 });
 
+/** The date fields `features.timeline` governs, and why each is off. */
+const TIMELINE_DATE_REASONS: ReadonlyMap<string, OrganizerUnavailableReason> =
+  new Map([
+    ["storyDate", "event-date-off"],
+    ["storyEndDate", "event-end-date-off"],
+  ]);
+
+/**
+ * Why a chronological order by `key` cannot apply, or `null`: the field is
+ * turned off with the Timeline fields, deleted, or no longer a date
+ * (telling-and-date-order SR-17, SR-18). A deprecated date field, or one the
+ * sidebar offers none of the current cards, is none of these.
+ */
+export function getDateOrderProblem(
+  key: string,
+  fields: ReadonlyArray<AvailabilityField>,
+  isTimelineEnabled: boolean,
+): OrganizerUnavailableReason | null {
+  const offReason = TIMELINE_DATE_REASONS.get(key);
+  if (!isTimelineEnabled && offReason) return offReason;
+  const field = fields.find((f) => f.key === key);
+  if (!field) return "date-field-missing";
+  return field.type === "date" ? null : "date-field-retyped";
+}
+
 function axisProblem(
   axis: OrganizerAxis,
-  fields: ReadonlyArray<AvailabilityField>,
+  schema: Extract<LoadableFields, { state: "loaded" }>,
   position: "rows" | "columns",
 ): OrganizerUnavailableReason | null {
   // The core refuses to save Columns "none" or an order on Rows; a stored one
   // (the schema still loads it) is shown as unavailable, never applied.
   if (position === "columns" && axis === "none") return "axis-not-allowed";
   if (position === "rows" && isOrderAxis(axis)) return "axis-not-allowed";
+  if (typeof axis !== "string" && axis.kind === "chronological") {
+    return getDateOrderProblem(
+      axis.key,
+      schema.fields,
+      schema.isTimelineEnabled,
+    );
+  }
   if (typeof axis === "string" || axis.kind !== "field") return null;
-  const field = fields.find((f) => f.key === axis.key);
+  const field = schema.fields.find((f) => f.key === axis.key);
   if (!field) return "field-missing";
   if (field.deprecated === true || !AXIS_FIELD_TYPES.has(field.type)) {
     return "field-not-axis-type";
@@ -174,7 +219,7 @@ export function getArrangementAvailability(
   }
 
   const problem =
-    axisProblem(arrangement.rows, schema.fields, "rows") ??
-    axisProblem(arrangement.columns, schema.fields, "columns");
+    axisProblem(arrangement.rows, schema, "rows") ??
+    axisProblem(arrangement.columns, schema, "columns");
   return problem ? unavailable(problem) : { status: "available" };
 }

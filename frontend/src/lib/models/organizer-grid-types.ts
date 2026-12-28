@@ -74,6 +74,10 @@ export type OrganizerUnavailableReason =
   | "query-missing"
   | "field-missing"
   | "field-not-axis-type"
+  | "date-field-missing"
+  | "date-field-retyped"
+  | "event-date-off"
+  | "event-end-date-off"
   | "axis-not-allowed"
   | "unrecognised";
 

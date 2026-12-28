@@ -6,6 +6,13 @@ import type {
   OrganizerAxis,
   OrganizerSource,
 } from "../../../../src/lib/models/organizer-grid-types";
+import useAppSelector from "../../../../src/store/hooks";
+import {
+  selectActiveProjectMetadataSchema,
+  selectProject,
+  selectTimelineEnabled,
+} from "../../../../src/store/projectsSlice";
+import { getDateOrderProblem } from "./organizerArrangementAvailability";
 import {
   useOrganizerArrangements,
   type OrganizerArrangementOutcome,
@@ -29,7 +36,8 @@ import {
  *
  * Columns is held as the writer's choice, `null` while nothing is chosen
  * (telling-and-date-order SR-14); `columnsAxis` is that choice on the current
- * source, in its stored form.
+ * source, in its stored form. A date order whose field is lost gives way to
+ * the default, with source and Rows kept (SR-18).
  */
 
 const DEFAULT_SOURCE: OrganizerSource = {
@@ -72,6 +80,43 @@ export interface UseOrganizerPicksHookResult extends UseOrganizerPicksResult {
    * for them: a chosen date order not among them gives way to the default.
    */
   checkDateOrder: (offeredKeys: readonly string[]) => void;
+}
+
+/**
+ * Drops a chosen date order whose field is deleted, retyped or turned off
+ * with the Timeline fields. Nothing is judged while the project is not loaded.
+ */
+function useDropLostDateOrder(
+  columnsChoice: OrganizerColumnsChoice | null,
+  setColumnsChoice: React.Dispatch<
+    React.SetStateAction<OrganizerColumnsChoice | null>
+  >,
+): void {
+  const isProjectLoaded = useAppSelector((state) => {
+    const id = state.projects.selectedProjectId;
+    return Boolean(id && selectProject(state, id));
+  });
+  const schema = useAppSelector(selectActiveProjectMetadataSchema);
+  const isTimelineEnabled = useAppSelector(selectTimelineEnabled);
+  const isLost = React.useCallback(
+    (choice: OrganizerColumnsChoice | null): boolean =>
+      isProjectLoaded &&
+      typeof choice === "object" &&
+      choice?.kind === "chronological" &&
+      getDateOrderProblem(
+        choice.key,
+        schema.groups.flatMap((group) => group.fields),
+        isTimelineEnabled,
+      ) !== null,
+    [isProjectLoaded, schema, isTimelineEnabled],
+  );
+  React.useEffect(() => {
+    // Judged again on the latest choice: applying a remembered arrangement
+    // can replace it in the same commit.
+    if (isLost(columnsChoice)) {
+      setColumnsChoice((chosen) => (isLost(chosen) ? null : chosen));
+    }
+  }, [columnsChoice, isLost, setColumnsChoice]);
 }
 
 /**
@@ -139,6 +184,7 @@ export function useOrganizerPicks(
     onApply,
     onSaved,
   });
+  useDropLostDateOrder(columnsChoice, setColumnsChoice);
   const selectArrangement = (id: string | null): void => {
     const outcome = arrangements.apply(id);
     setArrangementMessage(outcome.ok ? null : outcome.message);

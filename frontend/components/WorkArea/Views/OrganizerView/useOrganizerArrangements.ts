@@ -5,8 +5,10 @@ import { useStore } from "react-redux";
 import useAppSelector from "../../../../src/store/hooks";
 import {
   selectActiveProjectDirectoryId,
+  selectActiveProjectMetadataSchema,
   selectActiveProjectOrganizerArrangements,
   selectProject,
+  selectTimelineEnabled,
   setProject,
 } from "../../../../src/store/projectsSlice";
 import { selectQueryState } from "../../../../src/store/querySlice";
@@ -31,7 +33,6 @@ import {
   getArrangementAvailability,
   isRecognisedArrangement,
   type ArrangementAvailabilityInputs,
-  type AvailabilityField,
 } from "./organizerArrangementAvailability";
 import { columnsAxisFor, readColumnsChoice } from "./organizerAxisFields";
 
@@ -198,6 +199,9 @@ export function useOrganizerArrangements(
     selectedProjectId ? selectProject(state, selectedProjectId) : null,
   );
   const queryState = useAppSelector(selectQueryState);
+  // The same schema and flag the pickers read.
+  const metadataSchema = useAppSelector(selectActiveProjectMetadataSchema);
+  const isTimelineEnabled = useAppSelector(selectTimelineEnabled);
 
   const [appliedId, setAppliedId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -228,11 +232,12 @@ export function useOrganizerArrangements(
           ids: (project.folders ?? []).map((f) => f.id),
         }
       : { state: "loading" as const };
-    const fields: AvailabilityField[] = project?.metadataSchema
-      ? project.metadataSchema.groups.flatMap((g) => g.fields)
-      : [];
     const schema = project
-      ? { state: "loaded" as const, fields }
+      ? {
+          state: "loaded" as const,
+          fields: metadataSchema.groups.flatMap((g) => g.fields),
+          isTimelineEnabled,
+        }
       : { state: "loading" as const };
     const queries = isQueriesLoaded
       ? { state: "loaded" as const, ids: Object.keys(queryState.savedQueries) }
@@ -240,7 +245,14 @@ export function useOrganizerArrangements(
         ? { state: "loaded" as const, ids: [] }
         : { state: "loading" as const };
     return { folders, queries, schema };
-  }, [project, isQueriesLoaded, isQueriesFailed, queryState.savedQueries]);
+  }, [
+    project,
+    metadataSchema,
+    isTimelineEnabled,
+    isQueriesLoaded,
+    isQueriesFailed,
+    queryState.savedQueries,
+  ]);
 
   const availability = useMemo(() => {
     const result: Record<string, HookArrangementAvailability> = {};
