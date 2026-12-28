@@ -283,7 +283,7 @@ Every feature, by area. The entries up to 2026-12-22 were converted from the num
 - Areas: work-area, organizer
 - Summary: A writer whose telling does not follow the calendar can compare the order of the documents with the order of their dates in the Timeline, as crossing lines or as an accessible table, and can order the Organizer grid by either. Documents with no date appear in a visible "No date" group instead of being left out. From `specs/concepts/chronology.md` (its v1).
 - Depends on: flexible-dates, work-area-views, organizer-grid
-- Owns: US-59, US-60, US-61, FR-283, FR-284, FR-285, FR-286, FR-287, FR-288, FR-289, FR-290, FR-291, FR-292, FR-293, FR-294, FR-295, FR-296
+- Owns: US-59, US-60, US-61, FR-283, FR-284, FR-285, FR-286, FR-287, FR-288, FR-289, FR-291, FR-292, FR-293, FR-294, FR-295, FR-296, FR-297
 - Documents: [pitch](../specs/features/telling-and-date-order/telling-and-date-order.pitch.md), [requirements](../specs/features/telling-and-date-order/telling-and-date-order.requirements.md), [spec](../specs/features/telling-and-date-order/telling-and-date-order.spec.md), [tasks](../specs/features/telling-and-date-order/telling-and-date-order.tasks.md)
 
 ## compile-and-export

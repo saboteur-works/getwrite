@@ -163,6 +163,20 @@ as chosen) and confirmed that an unrecognised arrangement can be renamed.
 `orderIndex`, interleaved, and says a test pins it to
 `buildResourceTree.ts`. The test was not run.
 
+## Gaps after the in-app check
+
+The owner answered three points on 2026-12-28, after the feature was built,
+outside a numbered gate.
+
+- Lists: the "As written" list shows gaps, while SR-12 said the table only.
+  SR-9 has the table and the two lists give the same information
+  ([task 17](experiments/task-17.md)).
+- Overlap: `getDateGap` (`src/lib/models/telling-gap.ts`) wrote "same period"
+  with no "about" for an approximate date ([task 3](experiments/task-3.md)).
+- Day counts: in the in-app check with 500 documents, two exact days 40 years
+  apart read "14615 days earlier". The owner was told that the larger units drop
+  odd days.
+
 ## Not found
 
 Before the Gate 5 answers, no record said: the unit or rounding of a gap range; what activating an entry
