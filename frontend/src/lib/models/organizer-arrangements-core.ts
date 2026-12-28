@@ -14,9 +14,9 @@
  *   input; nothing is truncated or rewritten.
  * - Rows refuse the order values (`order`, `as-written`, `chronological`;
  *   Columns only) and Columns refuse `none` (Rows only), as the pickers offer
- *   (FR-2). The stored Zod schema accepts all on both axes because the
- *   contract has one axis type; it stays lenient on read so a project that
- *   already holds one still loads, and this is the write check.
+ *   (FR-2). The stored Zod schema accepts all on both axes, and keeps values
+ *   and fields this version does not know (telling-and-date-order SR-27), so a
+ *   project that already holds one still loads; this is the write check.
  * - An arrangement whose folder, query or field no longer exists is stored as
  *   written; availability is read-side and never rewrites it.
  * - A stored list that does not parse is not treated as empty: the operation
@@ -223,18 +223,21 @@ function foldName(name: string): string {
   return name.trim().toLowerCase();
 }
 
-/** The stored list; an unparseable one throws rather than reading as empty. */
+/**
+ * The stored list; an unparseable one throws rather than reading as empty.
+ * Returns the stored entries themselves, not the parse's copy, so what this
+ * version does not recognise is written back as it was (SR-27).
+ */
 function readStoredList(
   config: ProjectConfig | undefined,
 ): OrganizerArrangement[] {
   const stored = (config as Record<string, unknown> | undefined)
     ?.organizerArrangements;
   if (stored === undefined) return [];
-  const parsed = OrganizerArrangementListSchema.safeParse(stored);
-  if (!parsed.success) {
+  if (!OrganizerArrangementListSchema.safeParse(stored).success) {
     throw new Error("The stored organizer arrangements could not be read.");
   }
-  return parsed.data as OrganizerArrangement[];
+  return stored as OrganizerArrangement[];
 }
 
 type ListMutation<R> = (list: OrganizerArrangement[]) => {

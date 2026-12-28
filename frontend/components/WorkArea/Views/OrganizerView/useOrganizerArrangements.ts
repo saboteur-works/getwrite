@@ -29,6 +29,7 @@ import type {
 } from "../../../../src/lib/models/organizer-grid-types";
 import {
   getArrangementAvailability,
+  isRecognisedArrangement,
   type ArrangementAvailabilityInputs,
   type AvailabilityField,
 } from "./organizerArrangementAvailability";
@@ -232,8 +233,12 @@ export function useOrganizerArrangements(
   const availability = useMemo(() => {
     const result: Record<string, HookArrangementAvailability> = {};
     for (const arrangement of arrangements) {
+      // An unrecognised one is not a failed check: it could not be applied
+      // whether or not the smart folders loaded.
       result[arrangement.id] =
-        isQueriesFailed && arrangement.source.kind === "smart-folder"
+        isQueriesFailed &&
+        isRecognisedArrangement(arrangement) &&
+        arrangement.source.kind === "smart-folder"
           ? { status: "failed", message: FAILED_QUERIES_MESSAGE }
           : getArrangementAvailability(arrangement, inputs);
     }

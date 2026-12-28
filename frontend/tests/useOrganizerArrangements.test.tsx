@@ -577,6 +577,68 @@ describe("remembered arrangement on open", () => {
   });
 });
 
+describe("unrecognised arrangements (telling-and-date-order SR-27)", () => {
+  const UNKNOWN_SMART = {
+    ...ARR_SMART,
+    pinned: { by: "later" },
+  } as unknown as OrganizerArrangement;
+  const UNKNOWN_SOURCE = {
+    ...ARR_A,
+    source: { kind: "collection" },
+  } as unknown as OrganizerArrangement;
+
+  it.each([
+    ["an extra field", UNKNOWN_SMART],
+    ["a new source kind", UNKNOWN_SOURCE],
+  ])(
+    "does not apply a remembered one with %s, and says why",
+    async (_what, entry) => {
+      remember(entry.id);
+      const store = makeReadyStore([entry]);
+      await loadQueries(store);
+      const { result, onApply } = setup(store);
+      await waitFor(() => expect(result.current.notice).not.toBeNull());
+      expect(result.current.notice).toMatch(/does not recognise/);
+      expect(result.current.appliedId).toBeNull();
+      let outcome: unknown;
+      act(() => {
+        outcome = result.current.apply(entry.id);
+      });
+      expect(outcome).toMatchObject({ ok: false });
+      expect(onApply).not.toHaveBeenCalled();
+      expect(storedList(store)).toEqual([entry]);
+    },
+  );
+
+  it("reports unrecognised, not a failed check, when the smart folders did not load", async () => {
+    const store = makeReadyStore([UNKNOWN_SMART]);
+    await failQueries(store);
+    const { result } = setup(store);
+    expect(result.current.availability[SMART_ID]).toMatchObject({
+      status: "unavailable",
+      reason: "unrecognised",
+    });
+  });
+
+  it("keeps every field of the others through save, rename and delete", async () => {
+    const store = makeReadyStore([UNKNOWN_SMART, ARR_A]);
+    await loadQueries(store);
+    const { result } = setup(store);
+    add.mockResolvedValueOnce({ ok: true, id: B_ID });
+    rename.mockResolvedValueOnce({ ok: true, id: SMART_ID });
+    del.mockResolvedValueOnce({ ok: true, id: A_ID });
+    await act(async () => {
+      await result.current.save("N");
+      await result.current.rename(SMART_ID, "Later");
+      await result.current.remove(A_ID);
+    });
+    expect(storedList(store)[0]).toStrictEqual({
+      ...UNKNOWN_SMART,
+      name: "Later",
+    });
+  });
+});
+
 describe("source guard", () => {
   it("does not call crypto.randomUUID", async () => {
     const spy = vi.spyOn(globalThis.crypto, "randomUUID");

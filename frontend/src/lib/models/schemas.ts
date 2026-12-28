@@ -17,6 +17,11 @@ import {
   getLineHeightError,
   LINE_HEIGHT_FLOOR_MESSAGE,
 } from "../editor-body-settings";
+import type {
+  OrganizerArrangement,
+  OrganizerAxis,
+  OrganizerSource,
+} from "./organizer-grid-types";
 export type {
   QueryAST,
   LeafNode,
@@ -274,55 +279,60 @@ export const OrganizerCardBodyConfigSchema = z.object({
 });
 
 /**
- * Saved Organizer grid arrangements (Feature 109, FR-14, OQ-2). Every object
- * is strict so an unknown key is refused, never carried. Rows and Columns share
- * the contract's one `OrganizerAxis` type, so this schema accepts `order` on
- * Rows too; refusing it there (Columns only) is the arrangements core's job
- * (Task 25). The
- * limits (50 arrangements, name 1 to 100) mirror the constants in
+ * Saved Organizer grid arrangements (Feature 109, FR-14, OQ-2), as read from
+ * storage. A stored arrangement may hold what this version does not know (a
+ * source or axis value, or a field at any depth): it is kept, so that one
+ * unknown entry never fails a project read or loses data
+ * (telling-and-date-order SR-27). Only what this version knows is checked: a
+ * UUID id, the name, and what each known kind needs. What this version writes
+ * stays strict (`validateOrganizerArrangementDraft`), and availability decides
+ * whether a stored entry is recognised. So the parsed types name the known
+ * shapes, and a reader of `source`, `rows` or `columns` checks availability
+ * first. The limits (50 arrangements, name 1 to 100) mirror the constants in
  * `organizer-grid-types.ts`, written as literals so this schema stays a leaf.
  */
-const OrganizerAxisObjectSchema = z.union([
-  z.object({ kind: z.literal("status") }).strict(),
-  z.object({ kind: z.literal("subtype") }).strict(),
-  z.object({ kind: z.literal("field"), key: z.string().min(1) }).strict(),
-]);
+function isStoredObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 
-const OrganizerAxisSchema = z.union([
-  z.literal("none"),
-  z.literal("order"),
-  z.literal("as-written"),
-  z
-    .object({ kind: z.literal("chronological"), key: z.string().min(1) })
-    .strict(),
-  OrganizerAxisObjectSchema,
-]);
+function isFilled(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0;
+}
 
-const OrganizerSourceSchema = z.union([
-  z
-    .object({
-      kind: z.literal("folder"),
-      folderId: z.string().uuid(),
-      scope: z.enum(["children", "descendants"]),
-    })
-    .strict(),
-  z
-    .object({ kind: z.literal("smart-folder"), queryId: z.string().uuid() })
-    .strict(),
-]);
+/** A plain word, or an object naming its kind; a date or field kind has a key. */
+function isStoredAxis(value: unknown): boolean {
+  if (typeof value === "string") return value.length > 0;
+  if (!isStoredObject(value) || !isFilled(value.kind)) return false;
+  if (value.kind !== "field" && value.kind !== "chronological") return true;
+  return isFilled(value.key);
+}
 
-const OrganizerArrangementSchema = z
-  .object({
-    id: z.string().uuid(),
+/** An object naming its kind; the two known kinds name what they show. */
+function isStoredSource(value: unknown): boolean {
+  if (!isStoredObject(value) || !isFilled(value.kind)) return false;
+  if (value.kind === "folder") {
+    return UUID.safeParse(value.folderId).success && isFilled(value.scope);
+  }
+  if (value.kind === "smart-folder") {
+    return UUID.safeParse(value.queryId).success;
+  }
+  return true;
+}
+
+// `z.custom` and `z.looseObject` hand unknown content through unchanged.
+const StoredOrganizerAxisSchema = z.custom<OrganizerAxis>(isStoredAxis);
+
+const StoredOrganizerArrangementSchema: z.ZodType<OrganizerArrangement> =
+  z.looseObject({
+    id: UUID,
     name: z.string().min(1).max(100),
-    source: OrganizerSourceSchema,
-    rows: OrganizerAxisSchema,
-    columns: OrganizerAxisSchema,
-  })
-  .strict();
+    source: z.custom<OrganizerSource>(isStoredSource),
+    rows: StoredOrganizerAxisSchema,
+    columns: StoredOrganizerAxisSchema,
+  });
 
 export const OrganizerArrangementListSchema = z
-  .array(OrganizerArrangementSchema)
+  .array(StoredOrganizerArrangementSchema)
   .max(50);
 
 /**
@@ -1043,7 +1053,7 @@ const PROJECT_TYPE_ARRANGEMENTS_MESSAGE =
   "Arrangements must each have a name, a folder source, rows (none or a field) and columns (order or a field), with no repeated names.";
 
 /**
- * Axis spelled as in `OrganizerAxisSchema`, with its own refusal text so a
+ * Axis spelled as `OrganizerAxis`, with its own refusal text so a
  * nested unknown key is never echoed. Rows offer `none` or a field, Columns
  * offer `order` or a field (the arrangements core's rule), so a seed that the
  * core would skip at creation is refused when the type is validated.

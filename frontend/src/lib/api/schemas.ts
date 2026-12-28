@@ -43,6 +43,11 @@ import {
   ProjectTypeSchema,
   TipTapDocumentSchema,
 } from "../models/schemas";
+import type {
+  OrganizerArrangement,
+  OrganizerAxis,
+  OrganizerSource,
+} from "../models/organizer-grid-types";
 import { UNUSABLE_PROJECT_REASONS } from "../models/unusable-project-reason";
 import {
   ENTITY_KIND_COLOR_SLOTS,
@@ -182,36 +187,28 @@ const ApiOrganizerCardBodyConfigSchema = z.object({
 
 /**
  * Saved Organizer grid arrangements (Feature 109, FR-14). Declared here or a
- * project load strips the key. Shapes follow `OrganizerArrangementSchema`;
- * the server has already validated, so this declares the shape without the
- * bounds.
+ * project load strips the key. The server has already validated, so this only
+ * declares the outline, and hands every value and field through as received,
+ * known or not (telling-and-date-order SR-27). Availability decides whether an
+ * entry is recognised.
  */
-const ApiOrganizerAxisObjectSchema = z.union([
-  z.object({ kind: z.literal("status") }),
-  z.object({ kind: z.literal("subtype") }),
-  z.object({ kind: z.literal("field"), key: z.string() }),
-]);
+const hasKind = (value: unknown): boolean =>
+  typeof value === "object" &&
+  value !== null &&
+  typeof (value as { kind?: unknown }).kind === "string";
 
-const ApiOrganizerArrangementSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  source: z.union([
-    z.object({
-      kind: z.literal("folder"),
-      folderId: z.string(),
-      scope: z.enum(["children", "descendants"]),
-    }),
-    z.object({ kind: z.literal("smart-folder"), queryId: z.string() }),
-  ]),
-  rows: z.union([z.literal("none"), ApiOrganizerAxisObjectSchema]),
-  columns: z.union([
-    z.literal("none"),
-    z.literal("order"),
-    z.literal("as-written"),
-    z.object({ kind: z.literal("chronological"), key: z.string() }),
-    ApiOrganizerAxisObjectSchema,
-  ]),
-});
+const ApiOrganizerAxisSchema = z.custom<OrganizerAxis>(
+  (value) => typeof value === "string" || hasKind(value),
+);
+
+const ApiOrganizerArrangementSchema: z.ZodType<OrganizerArrangement> =
+  z.looseObject({
+    id: z.string(),
+    name: z.string(),
+    source: z.custom<OrganizerSource>(hasKind),
+    rows: ApiOrganizerAxisSchema,
+    columns: ApiOrganizerAxisSchema,
+  });
 
 export const ApiTagSchema = z.object({
   id: z.string(),

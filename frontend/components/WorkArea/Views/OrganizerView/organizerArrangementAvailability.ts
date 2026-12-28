@@ -18,6 +18,7 @@ import type {
   OrganizerArrangement,
   OrganizerArrangementAvailability,
   OrganizerAxis,
+  OrganizerSource,
   OrganizerUnavailableReason,
 } from "../../../../src/lib/models/organizer-grid-types";
 import { isOrderAxis } from "./organizerAxisFields";
@@ -61,7 +62,61 @@ const MESSAGES: Record<OrganizerUnavailableReason, string> = {
     "A field this arrangement groups by can no longer be used to group cards.",
   "axis-not-allowed":
     "This arrangement uses a Rows or Columns choice that cannot be applied.",
+  unrecognised:
+    "This arrangement holds a setting this version of GetWrite does not recognise.",
 };
+
+const ARRANGEMENT_KEYS = ["id", "name", "source", "rows", "columns"];
+
+/** Whether `value` is an object holding no field outside `keys`. */
+function holdsOnly(value: unknown, keys: readonly string[]): boolean {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    Object.keys(value).every((key) => keys.includes(key))
+  );
+}
+
+function isKnownSource(source: OrganizerSource): boolean {
+  if (source.kind === "folder") {
+    return (
+      holdsOnly(source, ["kind", "folderId", "scope"]) &&
+      (source.scope === "children" || source.scope === "descendants")
+    );
+  }
+  return (
+    source.kind === "smart-folder" && holdsOnly(source, ["kind", "queryId"])
+  );
+}
+
+function isKnownAxis(axis: OrganizerAxis): boolean {
+  if (typeof axis === "string") {
+    return axis === "none" || axis === "order" || axis === "as-written";
+  }
+  if (axis.kind === "status" || axis.kind === "subtype") {
+    return holdsOnly(axis, ["kind"]);
+  }
+  return (
+    (axis.kind === "field" || axis.kind === "chronological") &&
+    holdsOnly(axis, ["kind", "key"])
+  );
+}
+
+/**
+ * Whether a stored arrangement holds only values and fields this version knows
+ * (telling-and-date-order SR-27). An unrecognised one is never applied, and
+ * nothing else of it is read.
+ */
+export function isRecognisedArrangement(
+  arrangement: OrganizerArrangement,
+): boolean {
+  return (
+    holdsOnly(arrangement, ARRANGEMENT_KEYS) &&
+    isKnownSource(arrangement.source) &&
+    isKnownAxis(arrangement.rows) &&
+    isKnownAxis(arrangement.columns)
+  );
+}
 
 const unavailable = (
   reason: OrganizerUnavailableReason,
@@ -90,13 +145,17 @@ function axisProblem(
 }
 
 /**
- * Availability of one saved arrangement. Checks source first, then rows, then
- * columns, and reports the first problem found.
+ * Availability of one saved arrangement. An unrecognised one is reported first,
+ * whether or not the lists have loaded. Otherwise checks source, then rows,
+ * then columns, and reports the first problem found.
  */
 export function getArrangementAvailability(
   arrangement: OrganizerArrangement,
   inputs: ArrangementAvailabilityInputs,
 ): OrganizerArrangementAvailability {
+  if (!isRecognisedArrangement(arrangement)) {
+    return unavailable("unrecognised");
+  }
   const { folders, queries, schema } = inputs;
   if (
     folders.state === "loading" ||

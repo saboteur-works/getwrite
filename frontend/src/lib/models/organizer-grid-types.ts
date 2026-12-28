@@ -52,7 +52,12 @@ export type OrganizerSource =
   | { kind: "folder"; folderId: string; scope: OrganizerFolderScope }
   | { kind: "smart-folder"; queryId: string };
 
-/** A saved arrangement: source, rows and columns, no filters (OQ-203). */
+/**
+ * A saved arrangement: source, rows and columns, no filters (OQ-203). A stored
+ * one may also hold values and fields this version does not know
+ * (telling-and-date-order SR-27); availability reports those as
+ * `unrecognised`, and only an available one is read as these shapes.
+ */
 export interface OrganizerArrangement {
   /** UUID. */
   id: string;
@@ -69,7 +74,8 @@ export type OrganizerUnavailableReason =
   | "query-missing"
   | "field-missing"
   | "field-not-axis-type"
-  | "axis-not-allowed";
+  | "axis-not-allowed"
+  | "unrecognised";
 
 /** Availability of a saved arrangement; `pending` while inputs still load. */
 export type OrganizerArrangementAvailability =

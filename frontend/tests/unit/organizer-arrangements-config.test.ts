@@ -29,6 +29,7 @@ import projectsReducer, {
 import type { OrganizerArrangement } from "../../src/lib/models/organizer-grid-types";
 import type { Project } from "../../src/lib/models/types";
 import { removeDirRetry } from "./helpers/fs-utils";
+import { UNRECOGNISED_ARRANGEMENTS } from "../helpers/unrecognisedArrangements";
 
 const PROJECT_ID = "11111111-1111-4111-8111-111111111111";
 const FOLDER_ID = "22222222-2222-4222-8222-222222222222";
@@ -202,23 +203,14 @@ describe("config.organizerArrangements plumbing (Feature 109 Task 24)", () => {
       }
     });
 
-    it("refuses unknown order values", () => {
+    it("refuses a chronological order with no date field", () => {
       for (const columns of [
-        "chronological",
         { kind: "chronological" },
         { kind: "chronological", key: "" },
-        { kind: "chronological", key: "storyDate", extra: 1 },
       ]) {
         const bad = [{ ...ARRANGEMENTS[0], columns }];
         expect(
           ProjectConfigSchema.safeParse({ organizerArrangements: bad }).success,
-        ).toBe(false);
-        expect(
-          ApiProjectSchema.safeParse(
-            projectWith({
-              organizerArrangements: [{ ...ARRANGEMENTS[0], columns: "nope" }],
-            }),
-          ).success,
         ).toBe(false);
       }
     });
@@ -274,11 +266,41 @@ describe("config.organizerArrangements plumbing (Feature 109 Task 24)", () => {
   });
 
   describe("schema bounds", () => {
-    it("refuses an unknown key on an arrangement", () => {
-      const bad = [{ ...ARRANGEMENTS[0], extra: 1 }];
-      expect(
-        ProjectConfigSchema.safeParse({ organizerArrangements: bad }).success,
-      ).toBe(false);
+    it("reads and keeps every unrecognised arrangement (telling-and-date-order SR-27)", () => {
+      const cfg = { organizerArrangements: UNRECOGNISED_ARRANGEMENTS };
+      for (const parsed of [
+        ProjectConfigSchema.parse(cfg),
+        PersistedProjectSchema.parse(projectWith(cfg)).config,
+        ApiProjectSchema.parse(projectWith(cfg)).config,
+        normalizeProjectConfig(cfg as never),
+      ]) {
+        expect(parsed?.organizerArrangements).toStrictEqual(
+          UNRECOGNISED_ARRANGEMENTS,
+        );
+      }
+    });
+
+    it("refuses a known kind that is missing what it needs", () => {
+      for (const over of [
+        { source: undefined },
+        { source: "folder" },
+        { source: {} },
+        { source: { kind: "folder", folderId: "nope", scope: "children" } },
+        { source: { kind: "folder", folderId: FOLDER_ID } },
+        { source: { kind: "smart-folder" } },
+        { rows: undefined },
+        { rows: 3 },
+        { rows: "" },
+        { rows: {} },
+        { columns: { kind: "field" } },
+        { columns: { kind: "chronological", key: "" } },
+      ]) {
+        expect(
+          ProjectConfigSchema.safeParse({
+            organizerArrangements: [{ ...ARRANGEMENTS[0], ...over }],
+          }).success,
+        ).toBe(false);
+      }
     });
 
     it("refuses a non-UUID id, a blank or long name and a malformed axis", () => {
@@ -286,7 +308,7 @@ describe("config.organizerArrangements plumbing (Feature 109 Task 24)", () => {
         { ...ARRANGEMENTS[0], id: "nope" },
         { ...ARRANGEMENTS[0], name: "" },
         { ...ARRANGEMENTS[0], name: "x".repeat(101) },
-        { ...ARRANGEMENTS[0], columns: "status" },
+        { ...ARRANGEMENTS[0], columns: 1 },
       ]) {
         expect(
           ProjectConfigSchema.safeParse({ organizerArrangements: [bad] })

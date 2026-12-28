@@ -123,6 +123,35 @@ describe("OrganizerArrangementControls", () => {
     expect(button("Delete Old query").disabled).toBe(false);
   });
 
+  it("shows an unrecognised arrangement's reason in text, cannot apply it and renames it by name alone", async () => {
+    const message =
+      "This arrangement holds a setting this version of GetWrite does not recognise.";
+    const unknown = {
+      ...B,
+      source: { kind: "collection" },
+      pinned: true,
+    } as unknown as OrganizerArrangement;
+    const { user, callbacks } = setup({
+      arrangements: [unknown],
+      availability: {
+        "b-2": { status: "unavailable", reason: "unrecognised", message },
+      },
+    });
+    await openList(user);
+    const apply = button("Apply Old query");
+    expect(apply.disabled).toBe(true);
+    expect(
+      document.getElementById(apply.getAttribute("aria-describedby") ?? "")
+        ?.textContent,
+    ).toBe(`Unavailable: ${message}`);
+    await user.click(button("Rename Old query"));
+    await user.clear(screen.getByLabelText("Arrangement name"));
+    await user.type(screen.getByLabelText("Arrangement name"), "Kept");
+    await user.click(button("Save"));
+    expect(callbacks.onRename).toHaveBeenCalledWith("b-2", "Kept");
+    expect(button("Delete Old query").disabled).toBe(false);
+  });
+
   it("does not call a pending arrangement unavailable", async () => {
     const { user } = setup({ availability: { "a-1": { status: "pending" } } });
     await openList(user);

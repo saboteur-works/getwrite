@@ -4,6 +4,7 @@ import {
   type ArrangementAvailabilityInputs,
 } from "../components/WorkArea/Views/OrganizerView/organizerArrangementAvailability";
 import type { OrganizerArrangement } from "../src/lib/models/organizer-grid-types";
+import { UNRECOGNISED_ARRANGEMENTS } from "./helpers/unrecognisedArrangements";
 
 const arrangement = (
   over: Partial<OrganizerArrangement> = {},
@@ -30,6 +31,46 @@ const inputs = (
     ],
   },
   ...over,
+});
+
+describe("unrecognised arrangements (telling-and-date-order SR-27)", () => {
+  it.each(UNRECOGNISED_ARRANGEMENTS)(
+    "is unavailable with its reason: $name",
+    (entry) => {
+      const result = getArrangementAvailability(
+        entry as unknown as OrganizerArrangement,
+        inputs({ folders: { state: "loaded", ids: [] } }),
+      );
+      expect(result).toEqual({
+        status: "unavailable",
+        reason: "unrecognised",
+        message:
+          "This arrangement holds a setting this version of GetWrite does not recognise.",
+      });
+    },
+  );
+
+  it("does not wait for the project's lists to load", () => {
+    const [entry] = UNRECOGNISED_ARRANGEMENTS;
+    expect(
+      getArrangementAvailability(
+        entry as unknown as OrganizerArrangement,
+        inputs({ queries: { state: "loading" } }),
+      ),
+    ).toMatchObject({ reason: "unrecognised" });
+  });
+
+  it("recognises the As written and Chronological order values", () => {
+    for (const columns of [
+      "as-written",
+      { kind: "chronological", key: "storyDate" },
+      { kind: "chronological", key: "storyEndDate" },
+    ] as const) {
+      expect(
+        getArrangementAvailability(arrangement({ columns }), inputs()),
+      ).toEqual({ status: "available" });
+    }
+  });
 });
 
 describe("getArrangementAvailability", () => {
