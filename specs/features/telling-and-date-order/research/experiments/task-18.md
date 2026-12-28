@@ -99,7 +99,16 @@ Fixes 14 and 15 came from the code review.
 14. Observed: with 500 documents, Timeline, Compare orders, Table, the document was 35124px high at 1280×800 and 63485px at 412×915, and wheel scrolling moved the app shell off screen. With `position: relative` on `.timeline-comparison` it was 800px. Changed: that rule. An end-to-end case covers both sizes.
 15. Observed: after a source change to "This folder" whose folder read failed, a chronological order that no document offered stayed applied (SR-14). Changed: a failed folder read counts as settled, and the order is checked against the fields the documents offer. The unit tests for the failed read and for the pending read followed by a failure failed before the change and pass after it.
 
+16. Observed: with a 50-document folder in the Organizer, Rows None and a word-count filter that kept all 50 cards, the document was 3755px high at 1280×800, and scrolling it moved the app shell off screen. Each card's hidden "Clear filters to reorder cards" text, and the grid's hidden "Rows" header, had `body` as `offsetParent`. This is also on main, and was found while checking fix 14. Changed: `position: relative` on the Organizer's scroll container. An end-to-end case covers 1280×800 and 412×915; it was not run by the implementer.
+17. Observed: "drags in chronological order by keyboard" failed 26 of 40 repeats. A key sent as soon as the pick-up was announced moved the card in 3 of 16 runs, and after a 50ms pause in 16 of 16; dnd-kit adds its keydown listener in a `setTimeout` after the lift. Changed: every keyboard drag in `organizer-view.e2e.spec.ts` pauses 100ms after the announcement. No app code changed.
+
 Fixes 14 and 15 came from a code review and are in `4684ee42`. On that code
 `pnpm test:e2e` gave 381 passed and 1 skipped. In the app, with 500 documents in
 the table, the document was as high as the window at both sizes, and scrolling
 reached the last row with the app in place. Fix 15 was not exercised in the app.
+
+Fixes 16 and 17 are in `adcb4d72`. On that code `pnpm test:e2e` gave 383 passed and
+1 skipped, each keyboard drag case passed 40 of 40 repeats, and `test:ci` gave
+16,231 passed, 8 expected failures and 1 skipped. In the app, the filtered
+50-card folder kept the document at window height at both sizes, and a dragged
+card followed the pointer in the list and the grid.

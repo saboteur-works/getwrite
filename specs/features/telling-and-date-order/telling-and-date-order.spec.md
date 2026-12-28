@@ -132,6 +132,10 @@ text stretched the page and scrolling moved the app off screen; and a
 chronological order could stay applied after a source change when folder details
 could not be read. `pnpm test:e2e` then gave 381 passed, 1 skipped.
 
+**Also fixed** (`adcb4d72`), already on `main`: filtering a large folder in the
+Organizer stretched the page in the same way. The final `pnpm test:e2e` gave 383
+passed, 1 skipped.
+
 **Changed after approval:** FR-290 is replaced by FR-297
 ([AMD-3](../../amendments/3-telling-gaps-between-days-use-larger-units.md)).
 
