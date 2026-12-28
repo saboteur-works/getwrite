@@ -371,3 +371,73 @@
     transparent 5px
   );
 }
+
+/* ── "No date" group ──
+ * Above the time axis and outside its scroll container, so it is in view
+ * however far the axis is scrolled (telling-and-date-order SR-3). Its height is
+ * bounded in viewport units, which hold where the host gives no height. Text
+ * reads the host's text tokens, which follow the colour scheme. Never red.
+ */
+.timeline-root .timeline-no-date {
+  flex-shrink: 0;
+  max-height: min(30vh, 220px);
+  overflow-y: auto;
+  padding: 6px 0;
+  border-bottom: 0.5px solid var(--timeline-axis-color);
+}
+
+.timeline-root .timeline-no-date-heading {
+  margin: 0 0 4px;
+  color: var(--color-gw-primary, #1a1a1a);
+  font-family: var(--timeline-font-family);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.timeline-root .timeline-no-date-empty {
+  margin: 0;
+  color: var(--color-gw-secondary, #616161);
+  font-family: var(--timeline-font-family);
+  font-size: 11px;
+}
+
+/* The padding leaves room for the focus ring inside the scrolling group. */
+.timeline-root .timeline-no-date-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 3px;
+  list-style: none;
+}
+
+.timeline-root .timeline-no-date-item {
+  max-width: 100%;
+  min-height: 28px;
+  padding: 3px 10px;
+  background: transparent;
+  border: 0.5px solid var(--color-gw-secondary, #616161);
+  border-radius: var(--timeline-item-radius);
+  color: var(--color-gw-primary, #1a1a1a);
+  font-family: var(--timeline-font-family);
+  font-size: 11px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.timeline-root .timeline-no-date-item:hover {
+  border-color: var(--color-gw-primary, #1a1a1a);
+}
+
+.timeline-root .timeline-no-date-item:focus-visible {
+  outline: 2px solid var(--color-gw-primary, #1a1a1a);
+  outline-offset: 1px;
+}
+
+.timeline-root .timeline-no-date-stored {
+  margin-left: 4px;
+  color: var(--color-gw-secondary, #616161);
+}

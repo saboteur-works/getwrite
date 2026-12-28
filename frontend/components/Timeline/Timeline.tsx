@@ -12,6 +12,7 @@ import TimelineAxis from "./TimelineAxis";
 import TimelineRow from "./TimelineRow";
 import TimelineTooltip from "./TimelineTooltip";
 import TimelinePanel from "./TimelinePanel";
+import TimelineNoDate from "./TimelineNoDate";
 
 const ZOOM_STEPS = [1, 1.5, 2, 3, 4, 6, 8, 10];
 const DEFAULT_ZOOM = 2;
@@ -36,6 +37,7 @@ function stepDown(z: number): number {
 export default function Timeline({
   items,
   groups,
+  undated,
   config,
   className = "",
   povNames = [],
@@ -408,6 +410,9 @@ export default function Timeline({
           {formatLeftOutCount(leftOutCount)}
         </div>
       )}
+
+      {/* Takes no part in the POV filter. */}
+      {undated && <TimelineNoDate items={undated} />}
 
       {/* ── POV legend ── */}
       {(shouldShowLegend || hasVagueBar) && (

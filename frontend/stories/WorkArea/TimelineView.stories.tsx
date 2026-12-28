@@ -281,3 +281,47 @@ export const Interactive: Story = {
     );
   },
 };
+
+/** Reads the selection out of the store, for the browser tests. */
+function SelectedProbe() {
+  const selectedId = useSelector(
+    (state: { resources: { selectedResourceId: string | null } }) =>
+      state.resources.selectedResourceId,
+  );
+  return (
+    <div data-testid="selected-resource-id" aria-hidden className="hidden">
+      {selectedId ?? ""}
+    </div>
+  );
+}
+
+/**
+ * A chart wider and taller than the window, with undated documents and one
+ * date that is not understood, in a host of fixed height.
+ */
+export const NoDateGroup: Story = {
+  render: () => {
+    // Equal dates stack in one row, more than a phone-height window can hold.
+    const dated = Array.from({ length: 40 }, (_, index) => ({
+      ...baseResource(`dated-${index}`, `Dated ${index + 1}`, "1847-03-04"),
+      orderIndex: index,
+    }));
+    const undated = [
+      ["loose-a", "Loose Notes", ""],
+      ["loose-b", "Kept Text", "the 1800s"],
+      ["loose-c", "A Portrait", ""],
+    ].map(([id, name, storyDate], index) => ({
+      ...baseResource(id, name, storyDate),
+      orderIndex: dated.length + index,
+    }));
+    const store = makeStore([...dated, ...undated]);
+    return (
+      <Provider store={store}>
+        <div className="flex h-screen flex-col bg-gw-editor">
+          <TimelineView />
+          <SelectedProbe />
+        </div>
+      </Provider>
+    );
+  },
+};

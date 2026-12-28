@@ -7,7 +7,9 @@ import {
 } from "../../../../src/store/projectsSlice";
 import { Timeline } from "../../../Timeline";
 import type { TimelineItem, TimelineGroup } from "../../../Timeline";
+import type { TimelineUndatedItem } from "../../../Timeline/types";
 import { hasStoredDate } from "../../../Timeline/utils";
+import { orderByTelling } from "../../../../src/lib/models/telling-order";
 import { resolveSmartFolderSource } from "../OrganizerView/organizerSource";
 
 export interface TimelineViewProps {
@@ -86,13 +88,41 @@ export default function TimelineView({
     );
   }, [resources, colors, isPovEnabled]);
 
+  // As written is the resource tree's order, folders left out.
+  const asWritten = React.useMemo(
+    () =>
+      resolveSmartFolderSource(
+        resources.map((r) => r.id),
+        [...folders, ...resources],
+      ).cards,
+    [resources, folders],
+  );
+
+  // Selects and nothing else: the host is told first, so it keeps the Timeline.
+  const selectItem = React.useCallback(
+    (id: string) => {
+      onSelectItem?.(id);
+      dispatch(setSelectedResourceId(id));
+    },
+    [dispatch, onSelectItem],
+  );
+
+  const undated = React.useMemo(
+    (): TimelineUndatedItem[] =>
+      orderByTelling(asWritten, "storyDate").undated.map(
+        ({ document, notUnderstood }) => ({
+          id: document.id,
+          label: document.name ?? document.id,
+          notUnderstood,
+          onClick: selectItem,
+        }),
+      ),
+    [asWritten, selectItem],
+  );
+
   const items = React.useMemo((): TimelineItem[] => {
-    // Tree order decides between items in equal positions (SR-17).
-    const inTreeOrder = resolveSmartFolderSource(
-      resources.map((r) => r.id),
-      [...folders, ...resources],
-    ).cards;
-    return inTreeOrder
+    // As written decides between items in equal positions (SR-17).
+    return asWritten
       .filter((r) => hasStoredDate(r.userMetadata?.storyDate))
       .map((r) => {
         const pov = isPovEnabled
@@ -120,19 +150,15 @@ export default function TimelineView({
           color: pov ? povColorMap[pov] : undefined,
           durationMinutes: readDurationMinutes(r.userMetadata?.storyDuration),
           status,
-          onClick: (id: string) => {
-            onSelectItem?.(id);
-            dispatch(setSelectedResourceId(id));
-          },
+          onClick: selectItem,
           metadata: { pov, status: statusArr, folder, notes },
         };
       });
   }, [
-    resources,
+    asWritten,
     povColorMap,
     folders,
-    dispatch,
-    onSelectItem,
+    selectItem,
     isPovEnabled,
     isNotesEnabled,
   ]);
@@ -153,6 +179,7 @@ export default function TimelineView({
       className={className}
       items={items}
       groups={groups}
+      undated={undated}
       povNames={povNames}
       config={{ initialZoom: 2 }}
     />

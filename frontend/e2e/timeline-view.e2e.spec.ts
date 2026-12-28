@@ -425,3 +425,118 @@ for (const scheme of ["light", "dark"] as const) {
     });
   }
 }
+
+/** WCAG contrast of an element's text against the nearest painted background. */
+async function readTextContrast(text: Locator): Promise<number> {
+  return text.evaluate((element) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    const context = canvas.getContext("2d", { willReadFrequently: true })!;
+    const luminance = (color: string): number => {
+      context.clearRect(0, 0, 1, 1);
+      context.fillStyle = color;
+      context.fillRect(0, 0, 1, 1);
+      const [r, g, b] = Array.from(
+        context.getImageData(0, 0, 1, 1).data.slice(0, 3),
+      ).map((channel) => {
+        const c = channel / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    let painted: Element | null = element;
+    while (
+      painted &&
+      getComputedStyle(painted).backgroundColor === "rgba(0, 0, 0, 0)"
+    ) {
+      painted = painted.parentElement;
+    }
+    // With nothing painted there is no ratio to report.
+    if (!painted) return 0;
+    const [high, low] = [
+      luminance(getComputedStyle(element).color),
+      luminance(getComputedStyle(painted).backgroundColor),
+    ].sort((a, b) => b - a);
+    return (high + 0.05) / (low + 0.05);
+  });
+}
+
+const NO_DATE_STORY = "/iframe.html?id=workarea-timelineview--no-date-group";
+
+const NO_DATE_CASES = [
+  { ...VIEWPORTS[0], scheme: "light" },
+  { ...VIEWPORTS[1], scheme: "light" },
+  { ...VIEWPORTS[0], scheme: "dark" },
+  { ...VIEWPORTS[1], scheme: "dark" },
+] as const;
+
+for (const { name, width, height, scheme } of NO_DATE_CASES) {
+  const where = `at ${name} width in ${scheme}`;
+
+  test(`timeline view No date group is in view without scrolling the time axis ${where}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto(`${NO_DATE_STORY}&globals=colorMode:${scheme}`);
+
+    const group = page.getByRole("region", { name: "No date" });
+    const heading = group.getByRole("heading", { name: "No date" });
+    const items = group.getByRole("button");
+    await expect(items).toHaveCount(3);
+    for (const locator of [heading, ...(await items.all())]) {
+      await expect(locator).toBeInViewport({ ratio: 1 });
+    }
+
+    // The axis really does scroll, and scrolling it leaves the group put.
+    const before = await group.boundingBox();
+    const scrolled = await page
+      .getByTestId("timeline-axis")
+      .evaluate((axis) => {
+        let node: HTMLElement | null = axis as HTMLElement;
+        while (node && node.style.overflowX !== "auto") {
+          node = node.parentElement;
+        }
+        node!.scrollTo(node!.scrollWidth, node!.scrollHeight);
+        return { left: node!.scrollLeft, top: node!.scrollTop };
+      });
+    expect(scrolled.left).toBeGreaterThan(0);
+    expect(scrolled.top).toBeGreaterThan(0);
+    expect(await group.boundingBox()).toEqual(before);
+
+    const stored = group.getByText("the 1800s, not understood");
+    for (const text of [heading, items.first(), stored]) {
+      expect(await readTextContrast(text)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  test(`timeline view No date group is reached and used by keyboard ${where}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto(`${NO_DATE_STORY}&globals=colorMode:${scheme}`);
+
+    const group = page.getByRole("region", { name: "No date" });
+    const first = group.getByRole("button", { name: "Loose Notes" });
+    await page.getByRole("button", { name: "Zoom in" }).focus();
+    await page.keyboard.press("Tab");
+    await expect(first).toBeFocused();
+    await expect(first).toHaveCSS("outline-style", "solid");
+    await expect(first).toHaveCSS("outline-width", "2px");
+
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("selected-resource-id")).toHaveText(
+      "loose-a",
+    );
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(first).toBeFocused();
+
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Space");
+    await expect(page.getByTestId("selected-resource-id")).toHaveText(
+      "loose-b",
+    );
+  });
+}
