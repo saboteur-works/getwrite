@@ -756,6 +756,41 @@ async function openFullBook(
   };
 }
 
+for (const { name, width, height } of VIEWPORTS) {
+  test(`timeline view comparison table does not stretch the page with 500 documents at ${name} width`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(FULL_BOOK_STORY);
+    // At phone width the table is the only form.
+    if (name === "desktop") {
+      await page.getByRole("button", { name: "Table", exact: true }).click();
+    }
+    const region = page.getByRole("region", { name: "Order comparison" });
+    await expect(region.getByRole("rowheader")).toHaveCount(500);
+
+    // The comparison scrolls its rows itself, as it does in the app.
+    expect(
+      await region.evaluate(
+        (section) => section.scrollHeight - section.clientHeight,
+      ),
+    ).toBeGreaterThan(height);
+    // Its hidden text is placed against it or something inside it, so the
+    // text is clipped and scrolled with the rows.
+    const outside = await region.evaluate(
+      (section) =>
+        Array.from(
+          section.querySelectorAll<HTMLElement>(".timeline-comparison-sr-only"),
+        ).filter((text) => !section.contains(text.offsetParent)).length,
+    );
+    expect(outside).toBe(0);
+    // Only the story's padding is beyond the window, not the rows.
+    expect(
+      await page.evaluate(() => document.documentElement.scrollHeight),
+    ).toBeLessThan(height + 100);
+  });
+}
+
 for (const scheme of ["light", "dark"] as const) {
   test(`timeline view comparison lists are readable at normal text size with 500 documents in ${scheme}`, async ({
     page,

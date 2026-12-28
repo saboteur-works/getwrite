@@ -1,5 +1,5 @@
 import React from "react";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   render,
   screen,
@@ -104,6 +104,7 @@ vi.mock("../src/lib/toast-service", async (importOriginal) => {
   return { ...actual, toastService, default: toastService };
 });
 import { toastService } from "../src/lib/toast-service";
+import { getFolderMetadata } from "../src/lib/api/folder-metadata";
 vi.mock("../src/lib/api/folder-metadata", () => ({
   getFolderMetadata: vi
     .fn()
@@ -2592,6 +2593,88 @@ describe("OrganizerView order choices (telling-and-date-order SR-14, SR-15, SR-1
     await waitFor(() => expect(columns()).toHaveDisplayValue("Folders first"));
     pick("Source", "descendants");
     expect(columns()).toHaveDisplayValue("As written");
+  });
+
+  /**
+   * A smart folder of one document, ordered by "Scene day", which only a
+   * Scene offers: the named document is made the only Scene.
+   */
+  async function orderSmartFolderBySceneDay(scene: "Alpha" | "Deep") {
+    const store = makeOrderStore();
+    store.dispatch(
+      setResources(
+        store
+          .getState()
+          .resources.resources.map((r) => ({
+            ...r,
+            resourceSubtype: r.name === scene ? "Scene" : undefined,
+          })),
+      ),
+    );
+    const sceneId = store
+      .getState()
+      .resources.resources.find((r) => r.name === scene)!.id;
+    vi.mocked(evaluateQueryAst).mockResolvedValue({ ids: [sceneId] } as any);
+    vi.mocked(fetchSavedQueryList).mockResolvedValueOnce({
+      queries: [
+        {
+          id: QUERY_ID,
+          name: "Scenes",
+          definition: { op: "eq", field: "status", value: "draft" },
+        },
+      ],
+    } as any);
+    await store.dispatch(loadSavedQueries({ projectId: PROJECT_ID }));
+    renderGrid(store);
+    pick("Source", `smart:${QUERY_ID}`);
+    await screen.findByText(scene);
+    pick("Columns", "chronological:sceneDay");
+  }
+
+  const FOLDER_READ_FAILURE = /Folder details could not be loaded/;
+
+  describe("a source change to This folder, whose folder cards are read", () => {
+    afterEach(() => {
+      vi.mocked(getFolderMetadata).mockResolvedValue({
+        notes: "",
+        fieldValues: {},
+        resourceSubtype: undefined,
+      });
+    });
+
+    it("takes the default where the read fails and no document offers the date order", async () => {
+      vi.mocked(getFolderMetadata).mockRejectedValue(new Error("disk"));
+      await orderSmartFolderBySceneDay("Deep");
+      pick("Source", "children");
+      expect(await screen.findByText(FOLDER_READ_FAILURE)).toBeInTheDocument();
+      await waitFor(() =>
+        expect(columns()).toHaveDisplayValue("Folders first"),
+      );
+    });
+
+    it("keeps the date order while the read is pending, then judges it", async () => {
+      let fail: (error: Error) => void = () => undefined;
+      vi.mocked(getFolderMetadata).mockReturnValue(
+        new Promise((_resolve, reject) => {
+          fail = reject;
+        }),
+      );
+      await orderSmartFolderBySceneDay("Deep");
+      pick("Source", "children");
+      expect(columnNames()).toContain("Chronological order by Scene day");
+      await act(async () => fail(new Error("disk")));
+      await waitFor(() =>
+        expect(columns()).toHaveDisplayValue("Folders first"),
+      );
+    });
+
+    it("keeps the date order where the read fails and a document offers it", async () => {
+      vi.mocked(getFolderMetadata).mockRejectedValue(new Error("disk"));
+      await orderSmartFolderBySceneDay("Alpha");
+      pick("Source", "children");
+      expect(await screen.findByText(FOLDER_READ_FAILURE)).toBeInTheDocument();
+      expect(columns()).toHaveValue("chronological:sceneDay");
+    });
   });
 
   it("drops a chosen Folders first for the default of a source that lacks it", () => {

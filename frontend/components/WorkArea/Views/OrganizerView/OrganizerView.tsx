@@ -243,6 +243,8 @@ export default function OrganizerView({
     childOrder: columnsAxis === "as-written" ? "as-written" : "folders-first",
   });
   const { allChildren, filterableChildren, folderMetadataById } = data;
+  // Folder cards are hidden when their details could not be read.
+  const isFolderReadFailed = data.folderReadError !== null;
 
   // The date fields a chronological order can use, for the source's cards.
   const isTimelineEnabled = useAppSelector(selectTimelineEnabled);
@@ -254,15 +256,18 @@ export default function OrganizerView({
         : effectiveSource.scope,
     documents: allChildren.filter((c) => c.type !== "folder"),
     folderSubtypes: allChildren
-      .filter((c) => c.type === "folder")
+      .filter((c) => c.type === "folder" && !isFolderReadFailed)
       .map((c) => folderMetadataById?.[c.id]?.resourceSubtype),
     browsedFolderId: folderId,
     isTimelineEnabled,
   });
-  // Cards and folder subtypes are both needed to say what a source offers.
+  // Cards and folder subtypes are both needed to say what a source offers. A
+  // failed folder read settles it too: the documents alone then decide.
   const isDateFieldsKnown =
     data.sourceProblem === null &&
-    (data.childFolderIdsKey === "" || folderMetadataById !== undefined);
+    (data.childFolderIdsKey === "" ||
+      folderMetadataById !== undefined ||
+      isFolderReadFailed);
   const { isDateOrderUnchecked, checkDateOrder } = picks;
   React.useEffect(() => {
     if (isDateOrderUnchecked && isDateFieldsKnown) {
@@ -320,9 +325,7 @@ export default function OrganizerView({
     filterableChildren,
     filterState,
     refFields,
-  ).filter(
-    (child) => !(data.folderReadError !== null && child.type === "folder"),
-  );
+  ).filter((child) => !(isFolderReadFailed && child.type === "folder"));
 
   // FR-9: whether any filter is currently active, used to distinguish a
   // genuinely empty folder from one filtered down to zero visible cards.

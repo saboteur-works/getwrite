@@ -498,6 +498,9 @@
  * direction and "not understood" are words. Never red.
  */
 .timeline-comparison {
+  /* Holds the absolutely positioned hidden text inside this scroll container,
+     so that it cannot stretch the page. */
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
