@@ -45,3 +45,19 @@
 - Reproduce: Not yet run. Make `getEffectiveResourceRefFieldKeys` throw a locked-access error during a resource delete.
 - Evidence: `frontend/src/lib/models/resource-crud-core.ts` and `frontend/src/lib/models/trash.ts` (the calls to `getEffectiveResourceRefFieldKeys`)
 - Found: flexible-dates, 2026-12-26
+
+### D-58: Compile can order a tied folder and document differently from the resource tree
+
+- Area: compile-and-export
+- What happens: When a subfolder and a document in the same folder have the same `orderIndex`, compile's selection order puts the document first, and the Organizer's flattened source, which the Timeline also uses, puts the folder first. Run on made-up data against the two modules, not in the app: with the two tied at 0, the Organizer's order was B, A, C and compile's was A, B, C. With distinct positions the two agreed. The rendered resource tree was read and not run; it also lists folders first on a tie. How often real projects hold such ties was not counted.
+- Reproduce: In a script, give a folder a document A and a subfolder S (holding B) both with `orderIndex` 0, and a later document C. Compare the order from `compileSelection.ts`, given resources and then folders, with `resolveSmartFolderSource`. In the app: not yet run.
+- Evidence: `frontend/components/common/compileSelection.ts:36-41` (sorts by `orderIndex` only), `frontend/components/Layout/AppShell.tsx:340, 735` and `frontend/components/Layout/ShellModalCoordinator.tsx:398` (list resources before folders), `frontend/components/WorkArea/Views/OrganizerView/organizerSource.ts`
+- Found: telling-and-date-order, 2026-12-27
+
+### D-59: A card drag in the Organizer's folders-first view moves folders ahead of documents in the tree
+
+- Area: organizer
+- What happens: In the "This folder" source's default order, which shows folder cards first, dragging one card renumbers all of the folder's children in the order shown. A folder that sat between documents therefore moves ahead of them, although it was not dragged. Run on made-up data with the current functions, in memory and not in the app: with the tree as A, B, Part (a folder), C, dropping C onto B left it as Part, A, C, B. The code of release 2.3.0 was read, not run, and does the same. The order as written changes with it; the effect on compile was not run.
+- Reproduce: In a folder holding documents A and B, a subfolder Part and a document C, in that order, open the Organizer on "This folder" and drag C onto B. Compare the resource tree before and after. In the app: not yet run.
+- Evidence: `frontend/components/WorkArea/Views/OrganizerView/useOrganizerCardReorder.ts:42-94` (new positions for every child in the order given). The owner chose to leave it as it is in telling-and-date-order (OQ-299).
+- Found: telling-and-date-order, 2026-12-28
