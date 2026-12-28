@@ -286,6 +286,8 @@ export default function OrganizerGridView({
 
   const handleOpen = (id: string) => dispatch(setSelectedResourceId(id));
   const handleSelect = (id: string) => {
+    // D-53: re-selecting changes nothing, so nothing would use up the flag.
+    if (id === selectedResourceId) return;
     dispatch(setSuppressNextViewAutoSwitch(true));
     dispatch(setSelectedResourceId(id));
   };
