@@ -71,6 +71,35 @@ export const Default: Story = {};
 export const NoDocuments: Story = { args: { documents: [], folders: [] } };
 
 /**
+ * Names of ordinary length, and one single word too long for any column, in the
+ * width the app's main area has at 1280px with both sidebars open (and the full
+ * width of a phone, as in the app). Only the long word may break.
+ */
+export const LongNames: Story = {
+  parameters: { layout: "fullscreen" },
+  args: {
+    folders: [],
+    documents: [
+      doc("childhood", "Childhood", 0, "1847-03-12"),
+      doc("aftermath", "Aftermath", 1, "1847-03-10"),
+      doc("interlude", "Interlude", 2, "the winter understood"),
+      doc("epilogue", "Epilogue", 3, "1847-09-20"),
+      doc("long", "Antidisestablishmentarianismagain", 4, "c. 1850"),
+    ],
+  },
+  render: (args: OrderComparisonProps) => (
+    <div
+      className="flex h-screen flex-col bg-gw-editor"
+      // The preview decorator pads every story by 16px a side; take it back,
+      // so that on a phone the comparison is as wide as it is in the app.
+      style={{ width: 630, maxWidth: "calc(100% + 32px)", margin: "0 -16px" }}
+    >
+      <OrderComparison {...args} />
+    </div>
+  ),
+};
+
+/**
  * A full book: 500 documents, one in twenty undated. "Scene 1" is dated last,
  * so its two places are far apart. The comparison scrolls inside its host, as
  * it does in the app.

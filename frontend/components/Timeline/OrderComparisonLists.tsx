@@ -169,7 +169,8 @@ export default function OrderComparisonLists({
       target?.focus({ preventScroll: true });
       target?.scrollIntoView?.({
         behavior: getScrollBehavior(),
-        block: "nearest",
+        // Centred: at the nearest edge, its details would be cut off.
+        block: "center",
         inline: "nearest",
       });
     },

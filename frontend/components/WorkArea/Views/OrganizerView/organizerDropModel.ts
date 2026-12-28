@@ -61,7 +61,7 @@ export interface OrganizerDropInput {
  * Why a drop is refused: a reason the field write also gives, or a drop that
  * stays in its row in a chronological order, which only the grid knows.
  */
-export type OrganizerDropRefusalReason =
+type OrganizerDropRefusalReason =
   | OrganizerFieldWriteRefusalReason
   | "chronological-same-row";
 

@@ -105,6 +105,8 @@ A jump is a step, as written, from one dated document to the next dated one that
 
 **Lists** shows **As written** on the left and **Chronological order** on the right, with a line joining the two places of each dated document. Undated documents are under **No date** on the right and have no line.
 
+Each place under **As written** also shows its gap, worded as in the table below.
+
 Select a name to select that document. GetWrite also marks its other place, moves the focus there and brings it into view. You can do this with a click, a tap, or Enter or Space.
 
 ### Table
@@ -119,10 +121,10 @@ Select a name to select that document. GetWrite also marks its other place, move
 
 A gap reads "later" or "earlier":
 
-- Between two dates given to the day, it is a number of days, such as "2 days later".
+- Between two dates given to the day, it is one figure, such as "2 days later" or "40 years later": in days under 2 months, in months under 2 years, then in years. It is rounded down.
 - Otherwise it runs from the shortest to the longest the dates allow, such as "2 to 14 months later", or is one figure when only one is possible, such as "45 minutes later". It is given in minutes, hours, days, months or years.
-- When the two periods overlap, it reads "same period".
-- A gap with an approximate date starts with "about", unless it reads "same period".
+- When the two periods overlap, it reads "same period", or "about the same period" if either date is approximate.
+- A gap with an approximate date starts with "about".
 
 On a screen 767 pixels wide or narrower, the comparison shows the table only.
 

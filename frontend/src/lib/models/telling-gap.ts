@@ -2,7 +2,7 @@
  * @module telling-gap
  * The gap between two Event Dates, and each document's gap from the last dated
  * document as written (`specs/features/telling-and-date-order/`, SR-10 and
- * SR-11; FR-290 for the wording). Pure, built on the minute positions of
+ * SR-11; FR-297 for the wording). Pure, built on the minute positions of
  * `flexible-date`, and free of time zones.
  */
 //Last Updated: 2026-12-28
@@ -18,10 +18,10 @@ const MINUTES_PER_DAY = 1440;
 const MONTHS_PER_YEAR = 12;
 
 /** The unit a gap is written in. */
-export type TellingGapUnit = "minutes" | "hours" | "days" | "months" | "years";
+type TellingGapUnit = "minutes" | "hours" | "days" | "months" | "years";
 
 /** Two periods that overlap. */
-export interface SamePeriodGap {
+interface SamePeriodGap {
   /** Discriminant. */
   kind: "same-period";
   /** Whether either date is approximate. */
@@ -31,7 +31,7 @@ export interface SamePeriodGap {
 }
 
 /** Two periods that do not overlap, and how far apart they can be. */
-export interface SpanGap {
+interface SpanGap {
   /** Discriminant. */
   kind: "span";
   /** `earlier` where the date goes back. */
@@ -60,7 +60,7 @@ export interface GapDocument {
 }
 
 /** The document a gap is measured from. */
-export interface GapSource {
+interface GapSource {
   /** Its id. */
   id: string;
   /**
@@ -129,7 +129,12 @@ function chooseUnit(longest: Stretch): TellingGapUnit {
   const minutes = longest.to - longest.from;
   if (minutes < MINUTES_PER_HOUR) return "minutes";
   if (minutes < 2 * MINUTES_PER_DAY) return "hours";
-  const months = wholeMonths(longest);
+  return calendarUnit(longest);
+}
+
+/** Days, months or years, by the calendar months the stretch holds. */
+function calendarUnit(stretch: Stretch): "days" | "months" | "years" {
+  const months = wholeMonths(stretch);
   if (months < 2) return "days";
   return months < 2 * MONTHS_PER_YEAR ? "months" : "years";
 }
@@ -163,12 +168,14 @@ function writeSpan(parts: Omit<SpanGap, "kind" | "text">): SpanGap {
 }
 
 /**
- * The gap from one date to another. Two dates given to the day are a count of
- * calendar days; any others run from the shortest to the longest they allow.
+ * The gap from one date to another. Two dates given to the day are one count,
+ * from start to start, in days, months or years by its size; any others run
+ * from the shortest to the longest they allow.
  *
  * @param from - The date measured from.
  * @param to - The date measured to; `earlier` when it comes before `from`.
- * @returns `same period` for overlapping periods, otherwise the span.
+ * @returns `same period` (`about the same period` where either date is
+ *   approximate) for overlapping periods, otherwise the span.
  * @example
  * getDateGap(parseFlexibleDate("1847")!, parseFlexibleDate("1848")!).text;
  * // "0 to 2 years later"
@@ -177,15 +184,18 @@ export function getDateGap(from: FlexibleDate, to: FlexibleDate): TellingGap {
   const isApproximate = from.isApproximate || to.isApproximate;
   // A time's parsed period is its one minute, so this holds for moments too.
   if (from.start < to.end && to.start < from.end) {
-    return { kind: "same-period", isApproximate, text: "same period" };
+    const text = isApproximate ? "about the same period" : "same period";
+    return { kind: "same-period", isApproximate, text };
   }
   const isBack = to.start < from.start;
   const [first, second] = isBack ? [to, from] : [from, to];
   const direction = isBack ? "earlier" : "later";
   if (from.precision === "day" && to.precision === "day") {
-    const days = (second.start - first.start) / MINUTES_PER_DAY;
-    const count = { unit: "days" as const, shortest: days, longest: days };
-    return writeSpan({ ...count, direction, isApproximate });
+    const between = { from: first.start, to: second.start };
+    const unit = calendarUnit(between);
+    const count = countUnits(between, unit);
+    const ends = { shortest: count, longest: count };
+    return writeSpan({ direction, unit, ...ends, isApproximate });
   }
   const near = { from: lastPosition(first), to: second.start };
   const far = { from: first.start, to: lastPosition(second) };

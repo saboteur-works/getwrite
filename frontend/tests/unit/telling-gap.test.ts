@@ -34,6 +34,8 @@ const LISTED: ReadonlyArray<[string, string, string]> = [
   ["1847", "1848", "0 to 2 years later"],
   ["1 BCE", "1 CE", "0 to 2 years later"],
   ["12 March 1847 21:30", "12 March 1849 08:00", "23 months later"],
+  ["12 March 1847", "13 March 1847", "1 day later"],
+  ["1 March 1847", "6 March 1887", "40 years later"],
 ];
 
 describe("getDateGap (SR-10)", () => {
@@ -72,12 +74,15 @@ describe("getDateGap (SR-10)", () => {
     expect(text(to, from)).toBe("same period");
   });
 
-  it("keeps the approximate mark beside the same period", () => {
+  it("reads about the same period where either date is approximate", () => {
     expect(gap("c. 1847", "1847")).toEqual({
       kind: "same-period",
       isApproximate: true,
-      text: "same period",
+      text: "about the same period",
     });
+    expect(text("12 March 1847", "c. 12 March 1847")).toBe(
+      "about the same period",
+    );
   });
 
   it("marks a gap about where either date is approximate", () => {
@@ -96,11 +101,24 @@ describe("getDateGap (SR-10)", () => {
     expect(text("March 1847", "April 1847")).toBe("0 to 2 months later");
   });
 
-  it("counts whole calendar days between days, however many", () => {
-    expect(text("12 March 1847", "13 March 1847")).toBe("1 day later");
-    expect(text("1 January 1847", "1 January 1849")).toBe("731 days later");
-    expect(text("31 December 1 BCE", "1 January 1 CE")).toBe("1 day later");
-    expect(text("28 February 1848", "1 March 1848")).toBe("2 days later");
+  it.each([
+    ["31 December 1 BCE", "1 January 1 CE", "1 day later"],
+    ["28 February 1848", "1 March 1848", "2 days later"],
+    // Start to start: 1 May to 30 June is 60 days, a day short of 2 months.
+    ["1 May 1847", "30 June 1847", "60 days later"],
+    ["1 May 1847", "1 July 1847", "2 months later"],
+    ["1 May 1847", "30 April 1849", "23 months later"],
+    ["1 May 1847", "1 May 1849", "2 years later"],
+    ["1 March 1847", "28 February 1887", "39 years later"],
+  ])("counts days as one value by size (%s to %s)", (from, to, expected) => {
+    expect(text(from, to)).toBe(expected);
+    expect(text(to, from)).toBe(expected.replace(/later$/, "earlier"));
+  });
+
+  it("marks a count in years about where a day is approximate", () => {
+    expect(text("c. 1 March 1847", "6 March 1887")).toBe(
+      "about 40 years later",
+    );
   });
 
   it.each([

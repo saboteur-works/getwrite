@@ -32,14 +32,14 @@ export type JumpDirection = "back" | "ahead";
  * A step, as written, from one dated document to the next dated one that is
  * not the next in chronological order (FR-288).
  */
-export interface TellingJump {
+interface TellingJump {
   fromId: string;
   toId: string;
   direction: JumpDirection;
 }
 
 /** A document whose date is understood. */
-export interface DatedEntry<T extends TellingDocument> {
+interface DatedEntry<T extends TellingDocument> {
   status: "dated";
   /** The object the caller passed in. */
   document: T;
@@ -53,7 +53,7 @@ export interface DatedEntry<T extends TellingDocument> {
 }
 
 /** A document with no date in the field, or one that is not understood. */
-export interface UndatedEntry<T extends TellingDocument> {
+interface UndatedEntry<T extends TellingDocument> {
   status: "undated";
   /** The object the caller passed in. */
   document: T;
@@ -67,9 +67,7 @@ export interface UndatedEntry<T extends TellingDocument> {
 }
 
 /** One document's entry. */
-export type TellingEntry<T extends TellingDocument> =
-  | DatedEntry<T>
-  | UndatedEntry<T>;
+type TellingEntry<T extends TellingDocument> = DatedEntry<T> | UndatedEntry<T>;
 
 /** Both orders over one list of documents. */
 export interface TellingOrder<T extends TellingDocument> {

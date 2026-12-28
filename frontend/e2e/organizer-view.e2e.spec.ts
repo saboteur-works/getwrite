@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 
 test("organizer view interactive variant tracks body toggle", async ({
   page,
@@ -28,6 +28,38 @@ test("organizer view displays resource cards", async ({ page }) => {
 
   await expect(page.getByRole("article")).toHaveCount(3);
 });
+
+/**
+ * The drag handle of a card in the grid. Scoped to the cell: for a moment after
+ * a drop, the drop animation's copy of the card is on the page too.
+ */
+function cellCardHandle(page: Page, title: string): Locator {
+  return page
+    .getByRole("gridcell")
+    .getByRole("article", { name: title })
+    .getByRole("button", { name: "Drag to reorder" });
+}
+
+/**
+ * While a card is dragged: reads how far the dragged copy (drawn after the
+ * grid's card) is from the grid's card, in card widths and heights. Relative
+ * to the card, not the window, because a key press may scroll the grid.
+ */
+async function dragOffset(
+  page: Page,
+  title: string,
+): Promise<() => Promise<{ x: number; y: number }>> {
+  const cards = page.getByRole("article", { name: title });
+  await expect(cards).toHaveCount(2);
+  return async () => {
+    const card = (await cards.first().boundingBox())!;
+    const copy = (await cards.last().boundingBox())!;
+    return {
+      x: (copy.x - card.x) / card.width,
+      y: (copy.y - card.y) / card.height,
+    };
+  };
+}
 
 const DESKTOP = { width: 1280, height: 800 };
 const PHONE = { width: 412, height: 915 };
@@ -91,18 +123,18 @@ test("reorders cards in As written by keyboard with visible focus (desktop, dark
   const titles = page.getByRole("heading", { level: 3 });
   await expect(titles).toHaveText(["Scene 1", "Scene 2", "Scene 3"]);
 
-  const handle = page
-    .getByRole("article", { name: "Scene 1" })
-    .getByRole("button", { name: "Drag to reorder" });
+  const handle = cellCardHandle(page, "Scene 1");
   await handle.focus();
   await page.keyboard.press("Space");
+  // "Picked up" is replaced by this at once, so this is what says it started.
   await expect(
-    page.getByRole("status").filter({ hasText: /Picked up Scene 1/ }),
+    page.getByRole("status").filter({ hasText: /Scene 1 is over the list/ }),
   ).toBeAttached();
+  // One column: the announcement reads the same after the arrow key, so wait
+  // for the dragged copy to move down.
+  const offset = await dragOffset(page, "Scene 1");
   await page.keyboard.press("ArrowDown");
-  await expect(
-    page.getByRole("status").filter({ hasText: /Scene 1 is over/ }),
-  ).toBeAttached();
+  await expect.poll(async () => (await offset()).y).toBeGreaterThan(0.5);
   await page.keyboard.press("Space");
 
   await expect(titles).toHaveText(["Scene 2", "Scene 1", "Scene 3"]);
@@ -149,9 +181,16 @@ test("heads the No date column and the folder group in text (desktop, dark)", as
   await expect(noDate).not.toHaveCSS("box-shadow", "none");
 });
 
-test("drags in chronological order by keyboard: nothing within a row, the status alone across rows (desktop, dark)", async ({
-  page,
-}) => {
+/** The status text that contains `text`. */
+function announced(page: Page, text: RegExp): Locator {
+  return page.getByRole("status").filter({ hasText: text });
+}
+
+/**
+ * The date-fields story with Status rows and chronological columns. Returns the
+ * field writes it sends, as they arrive.
+ */
+async function openStatusByDate(page: Page): Promise<unknown[]> {
   await page.setViewportSize(DESKTOP);
   // The static Storybook has no API: answer the one field write and keep it.
   const writes: unknown[] = [];
@@ -175,32 +214,43 @@ test("drags in chronological order by keyboard: nothing within a row, the status
   await columns.focus();
   await page.keyboard.type("Chronological order by Event Date");
   await expect(columns).toHaveValue("chronological:storyDate");
+  return writes;
+}
 
-  const handle = page
-    .getByRole("article", { name: "Scene 1" })
-    .getByRole("button", { name: "Drag to reorder" });
-  const announced = (text: RegExp) =>
-    page.getByRole("status").filter({ hasText: text });
-  const dragOneCell = async (arrow: string, over: RegExp) => {
-    await handle.focus();
-    await page.keyboard.press("Space");
-    await expect(announced(/Scene 1 is over/)).toBeAttached();
-    await page.keyboard.press(arrow);
-    await expect(announced(over)).toBeAttached();
-    await page.keyboard.press("Space");
-  };
+/** Lifts "Scene 1", which starts in row None, by its handle. */
+async function pickUpSceneOne(page: Page): Promise<Locator> {
+  const handle = cellCardHandle(page, "Scene 1");
+  await handle.focus();
+  await page.keyboard.press("Space");
+  // Chronological announcements name the row only, never a column.
+  await expect(announced(page, /Scene 1 is over row None\./)).toBeAttached();
+  return handle;
+}
+
+test("drags in chronological order by keyboard: nothing within a row, the status alone across rows (desktop, dark)", async ({
+  page,
+}) => {
+  const writes = await openStatusByDate(page);
 
   // Within the row, out of "No date": nothing is written and the grid says why.
-  await dragOneCell("ArrowLeft", /Scene 1 is over row None/);
+  // The announcement does not change, so wait for the copy to move sideways.
+  const handle = await pickUpSceneOne(page);
+  const offset = await dragOffset(page, "Scene 1");
+  await page.keyboard.press("ArrowLeft");
+  await expect.poll(async () => (await offset()).x).toBeLessThan(-0.5);
+  await page.keyboard.press("Space");
   await expect(
-    announced(/^A chronological order comes from dates/),
+    announced(page, /^A chronological order comes from dates/),
   ).toBeVisible();
   await expect(handle).toBeFocused();
   await expect(handle).not.toHaveCSS("outline-style", "none");
   expect(writes).toEqual([]);
 
   // Into the row above: the status alone is written.
-  await dragOneCell("ArrowUp", /Scene 1 is over row Final/);
+  await pickUpSceneOne(page);
+  await page.keyboard.press("ArrowUp");
+  await expect(announced(page, /Scene 1 is over row Final\./)).toBeAttached();
+  await page.keyboard.press("Space");
   await expect(
     page
       .getByRole("gridcell", { name: "Final, No date, 1 card" })
@@ -214,6 +264,26 @@ test("drags in chronological order by keyboard: nothing within a row, the status
       changes: [{ target: { kind: "status" }, op: "set", value: "Final" }],
     },
   ]);
+});
+
+test("a card dropped where it was picked up in chronological order writes nothing (desktop)", async ({
+  page,
+}) => {
+  const writes = await openStatusByDate(page);
+  const ownCell = page
+    .getByRole("gridcell", { name: /^None, No date/ })
+    .getByRole("article", { name: "Scene 1" });
+  await expect(ownCell).toBeVisible();
+
+  // Its cell is much taller than the empty rows above it.
+  await pickUpSceneOne(page);
+  await page.keyboard.press("Space");
+
+  await expect(
+    announced(page, /^A chronological order comes from dates/),
+  ).toBeVisible();
+  await expect(ownCell).toBeVisible();
+  expect(writes).toEqual([]);
 });
 
 test("organizer view default shows empty state", async ({ page }) => {

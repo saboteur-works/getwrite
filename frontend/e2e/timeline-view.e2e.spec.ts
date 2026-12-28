@@ -594,8 +594,10 @@ for (const { name, width, height, scheme } of NO_DATE_CASES) {
     await page.keyboard.press("Tab");
     const partOne = list.getByRole("button", { name: "Part One", exact: true });
     await expect(partOne).toBeFocused();
-    // The picker marks focus in its list by a fill.
+    // The picker marks focus in its list by a fill and an outline.
     await expect(partOne).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(partOne).toHaveCSS("outline-style", "solid");
+    await expect(partOne).toHaveCSS("outline-width", "2px");
     await page.keyboard.press("Enter");
     await expect(rows).toHaveText(["Alpha", "Bravo", "Charlie"]);
     await expect(scope).toBeFocused();
@@ -675,6 +677,63 @@ for (const { name, width, height, scheme } of NO_DATE_CASES) {
       ).toHaveCount(0);
       await expect(page.getByRole("tab")).toHaveCount(0);
     }
+  });
+}
+
+const LONG_NAMES_STORY = "/iframe.html?id=timeline-ordercomparison--long-names";
+
+/** The words in the table that are drawn on more than one line. */
+function findBrokenWords(table: Locator): Promise<string[]> {
+  return table.evaluate((element) => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    const broken: string[] = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.parentElement?.closest(".timeline-comparison-sr-only")) continue;
+      for (const match of node.textContent!.matchAll(/\S+/g)) {
+        const range = document.createRange();
+        range.setStart(node, match.index);
+        range.setEnd(node, match.index + match[0].length);
+        const tops = new Set(
+          Array.from(range.getClientRects(), (rect) => Math.round(rect.top)),
+        );
+        if (tops.size > 1) broken.push(match[0]);
+      }
+    }
+    return broken;
+  });
+}
+
+for (const { name, width, height } of [
+  { name: "desktop", width: 1280, height: 800 },
+  { name: "phone", width: 412, height: 915 },
+]) {
+  test(`timeline view comparison table keeps words whole at ${name} width`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(LONG_NAMES_STORY);
+    if (name === "desktop") {
+      await page.getByRole("button", { name: "Table", exact: true }).click();
+    }
+    const table = page.getByRole("table");
+    await expect(table.getByRole("rowheader")).toHaveCount(5);
+    await page.evaluate(() => document.fonts.ready);
+
+    // Only the one word too long for its column breaks.
+    await expect
+      .poll(() => findBrokenWords(table))
+      .toEqual(["Antidisestablishmentarianismagain"]);
+    const overflow = await page
+      .getByRole("region", { name: "Order comparison" })
+      .evaluate((section) => section.scrollWidth - section.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+    expect(
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth -
+          document.documentElement.clientWidth,
+      ),
+    ).toBeLessThanOrEqual(0);
   });
 }
 
@@ -767,11 +826,49 @@ for (const scheme of ["light", "dark"] as const) {
       await readTextContrast(marked.getByText(/^As written/)),
     ).toBeGreaterThanOrEqual(4.5);
     await expect(here).not.toBeInViewport();
+    // Brought to the middle of the comparison, its details with it.
+    const region = page.getByRole("region", { name: "Order comparison" });
+    await expect
+      .poll(async () => {
+        const outer = (await region.boundingBox())!;
+        const inner = (await there.boundingBox())!;
+        return Math.abs(
+          inner.y + inner.height / 2 - (outer.y + outer.height / 2),
+        );
+      })
+      .toBeLessThan(2);
+    await expect(marked).toBeInViewport({ ratio: 1 });
 
     await there.click();
     await expect(here).toBeInViewport({ ratio: 1 });
     await expect(written.locator('li[aria-current="true"]')).toHaveCount(1);
     await expect(page.locator('li[aria-current="true"]')).toHaveCount(1);
+  });
+
+  test(`timeline view comparison place numbers stay on one line, up to four digits, in ${scheme}`, async ({
+    page,
+  }) => {
+    const { written } = await openFullBook(page, scheme);
+    const numbers = written.locator(".timeline-comparison-number");
+    // The story stops at 500, so a four-digit place is written in by hand.
+    const [short, long] = await numbers.evaluateAll((elements) => {
+      elements[1].textContent = "8888";
+      return [elements[0], elements[1]].map((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const box = element.getBoundingClientRect();
+        return {
+          lines: range.getClientRects().length,
+          left: box.left,
+          right: box.right,
+          overflow: element.scrollWidth - element.clientWidth,
+        };
+      });
+    });
+    expect(long.lines).toBe(1);
+    expect(long.overflow).toBeLessThanOrEqual(0);
+    expect(long.left).toBe(short.left);
+    expect(long.right).toBe(short.right);
   });
 
   test(`timeline view comparison keyboard travels to an off-screen place in ${scheme}`, async ({

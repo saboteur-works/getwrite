@@ -533,10 +533,36 @@
   color: var(--color-gw-secondary, #616161);
 }
 
+/*
+ * Fixed column widths: a name's words stay whole, and only a word too long for
+ * its column breaks, without ever widening the table.
+ */
 .timeline-comparison-table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   line-height: 1.4;
+  overflow-wrap: break-word;
+}
+
+.timeline-comparison-table thead th:nth-child(1) {
+  width: 11%;
+}
+
+.timeline-comparison-table thead th:nth-child(2) {
+  width: 28%;
+}
+
+.timeline-comparison-table thead th:nth-child(3) {
+  width: 22%;
+}
+
+.timeline-comparison-table thead th:nth-child(4) {
+  width: 18.5%;
+}
+
+.timeline-comparison-table thead th:nth-child(5) {
+  width: 20.5%;
 }
 
 .timeline-comparison-table th,
@@ -565,7 +591,7 @@
   font-size: var(--text-gw-body, 14px);
   text-align: left;
   text-decoration: underline;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   cursor: pointer;
 }
 
@@ -638,10 +664,13 @@ h4.timeline-comparison-list-heading {
   outline-offset: -2px;
 }
 
+/* Wide enough for four digits on one line, so every name starts level. */
 .timeline-comparison-number {
-  flex: 0 0 3ch;
+  /* Not `ch`, which measured narrower than these monospaced digits. */
+  flex: 0 0 2.5em;
   padding-top: 3px;
   text-align: right;
+  white-space: nowrap;
 }
 
 .timeline-comparison-place-body {
@@ -693,12 +722,31 @@ h4.timeline-comparison-list-heading {
 
   .timeline-comparison-table th,
   .timeline-comparison-table td {
-    padding-right: 6px;
-    overflow-wrap: anywhere;
+    padding-right: 4px;
+    padding-left: 2px;
   }
 
   .timeline-comparison-table thead th {
     font-size: 10px;
-    overflow-wrap: break-word;
+  }
+
+  .timeline-comparison-table thead th:nth-child(1) {
+    width: 13%;
+  }
+
+  .timeline-comparison-table thead th:nth-child(2) {
+    width: 22.5%;
+  }
+
+  .timeline-comparison-table thead th:nth-child(3) {
+    width: 23%;
+  }
+
+  .timeline-comparison-table thead th:nth-child(4) {
+    width: 22%;
+  }
+
+  .timeline-comparison-table thead th:nth-child(5) {
+    width: 19.5%;
   }
 }

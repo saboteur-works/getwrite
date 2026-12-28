@@ -158,7 +158,7 @@ async function narrowTo(
 }
 
 describe("OrderComparison table", () => {
-  it("has FR-290's columns, headed As written and Chronological order", () => {
+  it("has FR-297's columns, headed As written and Chronological order", () => {
     renderTable();
     expect(
       screen
@@ -192,7 +192,7 @@ describe("OrderComparison table", () => {
       doc("One", 0, { storyDate: "c. 1850" }),
       doc("Two", 1, { storyDate: "1850s" }),
     ]);
-    expect(tableRows()[1][4]).toBe("same period");
+    expect(tableRows()[1][4]).toBe("about the same period");
   });
 
   it("ignores Event End Date and Duration", () => {
@@ -414,7 +414,8 @@ describe("OrderComparison lists", () => {
       expect(scrollIntoView.mock.contexts).toEqual([chronological]);
       expect(scrollIntoView).toHaveBeenCalledWith({
         behavior: "smooth",
-        block: "nearest",
+        // Centred, so the details under the name are not cut off by an edge.
+        block: "center",
         inline: "nearest",
       });
       expect(

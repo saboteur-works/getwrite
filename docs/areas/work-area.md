@@ -38,11 +38,11 @@ The scope is the whole project, or one folder and its subfolders, chosen with `F
 
 Gap wording:
 
-- Two dates given to the day, approximate or not: a count of calendar days ("2 days later").
+- Two dates given to the day, approximate or not: one count from start to start, rounded down and counted by the calendar, in days under 2 months, months under 2 years, then years, and never hours ("2 days later", "40 years later").
 - Any other two dates: the shortest to the longest they allow, in whole units rounded down, in one unit chosen by the longest (minutes under 1 hour, hours under 2 days, days under 2 months, months under 2 years, then years). A shortest of zero is written ("0 to 2 years later"), and equal ends are written as one value.
 - A later document in the telling with an earlier date reads "earlier".
-- Overlapping periods read "same period".
-- "about" leads a gap where either date is approximate, except "same period".
+- Overlapping periods read "same period", or "about the same period" where either date is approximate.
+- "about" leads a gap where either date is approximate.
 
 Counting is on the calendar positions of `flexible-date.ts`, with no time zone.
 
@@ -56,7 +56,7 @@ At tablet and desktop widths, **Lists** (the first shown) and **Table** buttons 
 
 Activating a place selects the document, marks its other place (`aria-current`, a dashed outline and fill, and a thicker line), moves focus there and scrolls it into view. The scroll is animated unless reduced motion is set in the app or by the system. In the table, activating a name selects only.
 
-**Open against SR-12:** SR-12 says the gaps apply to the comparison's table only. The "As written" list also shows them, so that the lists and the table give the same information (SR-9). The owner has not decided which holds.
+The gaps show in the table and the lists (SR-12), not on the chart.
 
 ## Tests and stories
 

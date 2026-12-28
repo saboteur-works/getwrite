@@ -617,6 +617,99 @@ describe("keyboard drag in chronological order", () => {
   });
 });
 
+/**
+ * A tall own cell under two short ones, with the rects measured in Chromium on
+ * the Status rows of a chronological grid: the card's centre is inside the tall
+ * cell, but nearer the short neighbour's centre than its own cell's.
+ */
+describe("the cell a card is over, with rows of different heights", () => {
+  const CELLS = [
+    { rowKey: "draft", top: 272, height: 96 },
+    { rowKey: "final", top: 368, height: 96 },
+    { rowKey: "other", top: 464, height: 610 },
+  ];
+  const chronological: OrganizerAxisValueList = {
+    axis: { kind: "chronological", key: "storyDate" },
+    values: [],
+  };
+
+  const overId = (cardTop: number, options = baseOptions()): string => {
+    const { result } = renderHook(() => useOrganizerGridDrag(options));
+    const containers = CELLS.map(({ rowKey }) => ({
+      id: cellDroppableId(rowKey, "One"),
+    }));
+    const droppableRects = new Map(
+      CELLS.map(({ rowKey, top, height }) => [
+        cellDroppableId(rowKey, "One"),
+        { left: 177, top, width: 520, height },
+      ]),
+    );
+    const args = {
+      collisionRect: { left: 185, top: cardTop, width: 504, height: 192 },
+      droppableContainers: containers,
+      droppableRects,
+      pointerCoordinates: null,
+    } as unknown as Parameters<typeof result.current.collisionDetection>[0];
+    return String(result.current.collisionDetection(args)[0]?.id);
+  };
+
+  it.each([
+    ["field", columns],
+    ["chronological", chronological],
+  ])("is the cell holding the card's centre (%s columns)", (_name, cols) => {
+    expect(overId(473, baseOptions({ columns: cols }))).toBe(
+      cellDroppableId("other", "One"),
+    );
+  });
+
+  it("is the nearest cell when the centre is outside every cell", () => {
+    expect(overId(1200)).toBe(cellDroppableId("other", "One"));
+    expect(overId(0)).toBe(cellDroppableId("draft", "One"));
+  });
+
+  function Tall(props: {
+    options: UseOrganizerGridDragOptions;
+  }): React.ReactElement {
+    const drag = useOrganizerGridDrag(props.options);
+    return (
+      <DndContext {...drag.dndContextProps}>
+        {CELLS.map(({ rowKey, top, height }) => (
+          <Cell
+            key={rowKey}
+            rowKey={rowKey}
+            columnKey="One"
+            rect={`177,${top},520,${height}`}
+          />
+        ))}
+        <Card
+          cardId="A"
+          rowKey="other"
+          columnKey="One"
+          rect="185,473,504,192"
+        />
+      </DndContext>
+    );
+  }
+
+  it.each([
+    ["field", columns],
+    ["chronological", chronological],
+  ])(
+    "picking up and dropping in place writes nothing (%s columns)",
+    async (_name, cols) => {
+      const options = baseOptions({
+        columns: cols,
+        getCard: () => ({ id: "A", kind: "resource", userMetadata: {} }),
+      });
+      render(<Tall options={options} />);
+      await keyboardDrag("Drag A", ["Space", "Space"]);
+      await new Promise((r) => setTimeout(r, 20));
+      expect(options.onFieldDrop).not.toHaveBeenCalled();
+      expect(options.onOrderDrop).not.toHaveBeenCalled();
+    },
+  );
+});
+
 describe("announcements", () => {
   const announcements = (
     over: Partial<UseOrganizerGridDragOptions> = {},

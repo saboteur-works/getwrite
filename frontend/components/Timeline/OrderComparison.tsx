@@ -48,7 +48,7 @@ export interface ComparisonRow {
  * Both orders over the documents in scope, in As written order. Every place,
  * jump and gap is worked out over that list alone (SR-5).
  */
-export function buildComparisonRows(
+function buildComparisonRows(
   documents: readonly AnyResource[],
 ): ComparisonRow[] {
   const names = new Map(

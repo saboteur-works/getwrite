@@ -118,13 +118,15 @@ const overlap = (
 /**
  * The cell the dragged card is in: the one whose rect holds the card's centre
  * (the card starts inside its own cell and each move centres it in a cell),
- * else the one with the nearest centre.
+ * else the one with the nearest centre. Both the keyboard coordinate getter
+ * and the cell collision detection use it, so an arrow press and a drop agree
+ * on the cell.
  */
-function currentCellRect(
-  cells: readonly TargetRect[],
+function currentCellRect<Rect extends TargetRect>(
+  cells: readonly Rect[],
   cx: number,
   cy: number,
-): TargetRect | undefined {
+): Rect | undefined {
   const holding = cells.find(
     (r) =>
       cx >= r.left &&
@@ -133,7 +135,7 @@ function currentCellRect(
       cy <= r.top + r.height,
   );
   if (holding) return holding;
-  let nearest: TargetRect | undefined;
+  let nearest: Rect | undefined;
   let nearestDistance = Number.POSITIVE_INFINITY;
   for (const r of cells) {
     const distance = Math.hypot(
@@ -249,15 +251,42 @@ function createCoordinateGetter(prefix: string): KeyboardCoordinateGetter {
   };
 }
 
-const prefixCollision =
-  (prefix: string): CollisionDetection =>
-  (args) =>
-    closestCenter({
-      ...args,
-      droppableContainers: args.droppableContainers.filter((c) =>
-        String(c.id).startsWith(prefix),
-      ),
-    });
+/**
+ * Over cells: the one cell of `currentCellRect`. Comparing centres alone would
+ * let a short neighbour beat the tall cell the card is still inside.
+ */
+const cellCollision: CollisionDetection = ({
+  collisionRect,
+  droppableRects,
+  droppableContainers,
+}) => {
+  const containers = new Map(
+    droppableContainers.flatMap((container) => {
+      if (!String(container.id).startsWith(CELL_PREFIX)) return [];
+      const rect = droppableRects.get(container.id);
+      return rect ? [[rect, container] as const] : [];
+    }),
+  );
+  const cell = currentCellRect(
+    [...containers.keys()],
+    collisionRect.left + collisionRect.width / 2,
+    collisionRect.top + collisionRect.height / 2,
+  );
+  const container = cell && containers.get(cell);
+  if (!container) return [];
+  return [
+    { id: container.id, data: { droppableContainer: container, value: 0 } },
+  ];
+};
+
+/** Over cards (order mode): the card with the nearest centre. */
+const cardCollision: CollisionDetection = (args) =>
+  closestCenter({
+    ...args,
+    droppableContainers: args.droppableContainers.filter((c) =>
+      String(c.id).startsWith(CARD_PREFIX),
+    ),
+  });
 
 /** What a drop resolved to, before any callback runs. */
 interface OrganizerFieldDropContext {
@@ -351,10 +380,7 @@ export function useOrganizerGridDrag(
     () => createCoordinateGetter(prefix),
     [prefix],
   );
-  const collisionDetection = React.useMemo(
-    () => prefixCollision(prefix),
-    [prefix],
-  );
+  const collisionDetection = isOrder ? cardCollision : cellCollision;
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: { distance: ORGANIZER_GRID_DRAG_DISTANCE },
