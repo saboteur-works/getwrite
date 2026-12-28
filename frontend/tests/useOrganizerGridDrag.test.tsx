@@ -542,6 +542,79 @@ describe("keyboard drag in order mode", () => {
       ),
     );
   });
+
+  it("As written columns refuse a card in another row too", async () => {
+    const options = orderOptions({
+      columns: { axis: "as-written", values: [] },
+    });
+    function Two(): React.ReactElement {
+      const drag = useOrganizerGridDrag(options);
+      return (
+        <DndContext {...drag.dndContextProps}>
+          <Card
+            cardId="A"
+            rowKey="draft"
+            columnKey="order"
+            rect={rectAttr(0, 0)}
+          />
+          <Card
+            cardId="B"
+            rowKey="final"
+            columnKey="order"
+            rect={rectAttr(0, 100)}
+          />
+        </DndContext>
+      );
+    }
+    render(<Two />);
+    await keyboardDrag("Drag A", ["Space", "ArrowDown", "Space"]);
+    await waitFor(() =>
+      expect(options.onRefuse).toHaveBeenCalledWith(
+        "Use a field drag to change a card's row. A drop in As written only reorders within a row.",
+      ),
+    );
+    expect(options.onOrderDrop).not.toHaveBeenCalled();
+    expect(options.onFieldDrop).not.toHaveBeenCalled();
+  });
+});
+
+describe("keyboard drag in chronological order", () => {
+  const dateOptions = (): UseOrganizerGridDragOptions =>
+    baseOptions({
+      columns: {
+        axis: { kind: "chronological", key: "storyDate" },
+        values: [],
+      },
+    });
+  const sameRow =
+    "A chronological order comes from dates, so a drop within a row changes nothing.";
+
+  it.each([
+    ["another column", ["ArrowRight"]],
+    ["its own cell", []],
+  ])("a drop on %s of its row goes to onRefuse", async (_name, moves) => {
+    const options = dateOptions();
+    render(<Harness options={options} />);
+    await keyboardDrag("Drag A", ["Space", ...moves, "Space"]);
+    await waitFor(() => expect(options.onRefuse).toHaveBeenCalledWith(sameRow));
+    expect(options.onFieldDrop).not.toHaveBeenCalled();
+    expect(options.onOrderDrop).not.toHaveBeenCalled();
+  });
+
+  it("a drop in another row passes only the row field", async () => {
+    const options = dateOptions();
+    render(<Harness options={options} />);
+    await keyboardDrag("Drag A", ["Space", "ArrowRight", "ArrowDown", "Space"]);
+    await waitFor(() => expect(options.onFieldDrop).toHaveBeenCalledTimes(1));
+    const [input, ctx] = vi.mocked(options.onFieldDrop).mock.calls[0];
+    expect(input).toEqual({
+      resourceId: "A",
+      changes: [{ target: { kind: "status" }, op: "set", value: "final" }],
+    });
+    expect(ctx.cellLabel).toBe("row Final");
+    expect(options.onOrderDrop).not.toHaveBeenCalled();
+    expect(options.onRefuse).not.toHaveBeenCalled();
+  });
 });
 
 describe("announcements", () => {

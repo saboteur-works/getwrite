@@ -149,6 +149,73 @@ test("heads the No date column and the folder group in text (desktop, dark)", as
   await expect(noDate).not.toHaveCSS("box-shadow", "none");
 });
 
+test("drags in chronological order by keyboard: nothing within a row, the status alone across rows (desktop, dark)", async ({
+  page,
+}) => {
+  await page.setViewportSize(DESKTOP);
+  // The static Storybook has no API: answer the one field write and keep it.
+  const writes: unknown[] = [];
+  await page.route("**/api/project/organizer-field", async (route) => {
+    const body = route.request().postDataJSON() as {
+      input: { resourceId: string };
+    };
+    writes.push(body.input);
+    await route.fulfill({
+      json: { ok: true, resourceId: body.input.resourceId },
+    });
+  });
+  await page.goto(
+    "/iframe.html?id=workarea-organizerview--with-date-fields&globals=colorMode:dark",
+  );
+  const rows = page.getByRole("combobox", { name: "Rows" });
+  await rows.focus();
+  await page.keyboard.type("Status");
+  await expect(rows.locator("option:checked")).toHaveText("Status");
+  const columns = page.getByRole("combobox", { name: "Columns" });
+  await columns.focus();
+  await page.keyboard.type("Chronological order by Event Date");
+  await expect(columns).toHaveValue("chronological:storyDate");
+
+  const handle = page
+    .getByRole("article", { name: "Scene 1" })
+    .getByRole("button", { name: "Drag to reorder" });
+  const announced = (text: RegExp) =>
+    page.getByRole("status").filter({ hasText: text });
+  const dragOneCell = async (arrow: string, over: RegExp) => {
+    await handle.focus();
+    await page.keyboard.press("Space");
+    await expect(announced(/Scene 1 is over/)).toBeAttached();
+    await page.keyboard.press(arrow);
+    await expect(announced(over)).toBeAttached();
+    await page.keyboard.press("Space");
+  };
+
+  // Within the row, out of "No date": nothing is written and the grid says why.
+  await dragOneCell("ArrowLeft", /Scene 1 is over row None/);
+  await expect(
+    announced(/^A chronological order comes from dates/),
+  ).toBeVisible();
+  await expect(handle).toBeFocused();
+  await expect(handle).not.toHaveCSS("outline-style", "none");
+  expect(writes).toEqual([]);
+
+  // Into the row above: the status alone is written.
+  await dragOneCell("ArrowUp", /Scene 1 is over row Final/);
+  await expect(
+    page
+      .getByRole("gridcell", { name: "Final, No date, 1 card" })
+      .getByRole("article", { name: "Scene 1" }),
+  ).toBeVisible();
+  await expect(handle).toBeFocused();
+  await expect(handle).not.toHaveCSS("outline-style", "none");
+  expect(writes).toEqual([
+    {
+      resourceId: "org-res-0",
+      changes: [{ target: { kind: "status" }, op: "set", value: "Final" }],
+    },
+  ]);
+});
+
 test("organizer view default shows empty state", async ({ page }) => {
   await page.goto("/iframe.html?id=workarea-organizerview--default");
 

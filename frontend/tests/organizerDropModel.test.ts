@@ -622,3 +622,98 @@ describe("planOrganizerDrop: purity", () => {
     expect(tags).toEqual(["a", "b"]);
   });
 });
+
+describe("planOrganizerDrop: chronological order (telling-and-date-order SR-21)", () => {
+  const dates: OrganizerAxisValueList = {
+    axis: { kind: "chronological", key: "storyDate" },
+    values: [],
+  };
+  const sameRow =
+    "A chronological order comes from dates, so a drop within a row changes nothing.";
+
+  it.each([
+    ["order", "order"],
+    ["order", "no-date"],
+    ["no-date", "order"],
+    ["no-date", "no-date"],
+    ["folders", "order"],
+  ])("within a row, %s to %s, writes nothing and says why", (from, to) => {
+    const plan = expectRefused(
+      planOrganizerDrop(
+        base({
+          rows: statusAxis(),
+          columns: dates,
+          from: { rowKey: "Draft", columnKey: from },
+          to: { rowKey: "Draft", columnKey: to },
+        }),
+      ),
+    );
+    expect(plan.message).toBe(sameRow);
+  });
+
+  it("within the Other values row says the same", () => {
+    const plan = expectRefused(
+      planOrganizerDrop(
+        base({
+          rows: statusAxis(),
+          columns: dates,
+          from: { rowKey: "other", columnKey: "order" },
+          to: { rowKey: "other", columnKey: "no-date" },
+        }),
+      ),
+    );
+    expect(plan.message).toBe(sameRow);
+  });
+
+  it("with no row field there is one row, so every drop writes nothing with the reason", () => {
+    const plan = expectRefused(
+      planOrganizerDrop(
+        base({
+          columns: dates,
+          from: { rowKey: "none", columnKey: "no-date" },
+          to: { rowKey: "none", columnKey: "order" },
+        }),
+      ),
+    );
+    expect(plan.message).toBe(sameRow);
+  });
+
+  it.each([
+    ["order", "order"],
+    ["order", "no-date"],
+    ["no-date", "order"],
+    ["no-date", "no-date"],
+  ])("into another row, %s to %s, writes the row field only", (from, to) => {
+    const plan = planOrganizerDrop(
+      base({
+        card: {
+          id: "r1",
+          kind: "resource",
+          userMetadata: { status: "Draft", storyDate: "1848" },
+        },
+        rows: statusAxis(),
+        columns: dates,
+        from: { rowKey: "Draft", columnKey: from },
+        to: { rowKey: "Final", columnKey: to },
+      }),
+    );
+    expect(expectWrite(plan).changes).toEqual([
+      { target: { kind: "status" }, op: "set", value: "Final" },
+    ]);
+  });
+
+  it("a folder card into another row writes the row field only", () => {
+    const plan = planOrganizerDrop(
+      base({
+        card: { id: "f1", kind: "folder" },
+        rows: moodAxis(),
+        columns: dates,
+        from: { rowKey: "calm", columnKey: "folders" },
+        to: { rowKey: "tense", columnKey: "order" },
+      }),
+    );
+    expect(expectWrite(plan).changes).toEqual([
+      { target: { kind: "field", key: "mood" }, op: "set", value: "tense" },
+    ]);
+  });
+});

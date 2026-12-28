@@ -57,15 +57,19 @@ export interface OrganizerDropInput {
   subtypes: readonly string[];
 }
 
+/**
+ * Why a drop is refused: a reason the field write also gives, or a drop that
+ * stays in its row in a chronological order, which only the grid knows.
+ */
+export type OrganizerDropRefusalReason =
+  | OrganizerFieldWriteRefusalReason
+  | "chronological-same-row";
+
 /** The outcome of a drop. */
 export type OrganizerDropPlan =
   | { kind: "noop" }
   | { kind: "write"; input: OrganizerFieldWriteInput }
-  | {
-      kind: "refused";
-      reason: OrganizerFieldWriteRefusalReason;
-      message: string;
-    };
+  | { kind: "refused"; reason: OrganizerDropRefusalReason; message: string };
 
 /** Locked built-in fields the sidebar gives a working control to. */
 const SIDEBAR_EDITABLE_LOCKED_KEYS: ReadonlySet<string> = new Set([
@@ -73,7 +77,9 @@ const SIDEBAR_EDITABLE_LOCKED_KEYS: ReadonlySet<string> = new Set([
   "pov",
 ]);
 
-const MESSAGES: Record<OrganizerFieldWriteRefusalReason, string> = {
+const MESSAGES: Record<OrganizerDropRefusalReason, string> = {
+  "chronological-same-row":
+    "A chronological order comes from dates, so a drop within a row changes nothing.",
   "invalid-input": "This drop cannot be applied to these rows and columns.",
   "unknown-field": "The field for this row or column no longer exists.",
   "value-not-in-list": "That row or column is not a value this field allows.",
@@ -351,23 +357,30 @@ const axisTargetId = (list: OrganizerAxisValueList): string | null => {
   return axis.kind === "field" ? `field:${axis.key}` : axis.kind;
 };
 
-const refused = (
-  reason: OrganizerFieldWriteRefusalReason,
-): OrganizerDropPlan => ({
+const refused = (reason: OrganizerDropRefusalReason): OrganizerDropPlan => ({
   kind: "refused",
   reason,
   message: MESSAGES[reason],
 });
 
+const isChronological = (axis: OrganizerAxisValueList["axis"]): boolean =>
+  typeof axis === "object" && axis.kind === "chronological";
+
 /**
  * Plans one drop. A drop on the same cell, or one that changes no stored
  * value, is a no-op. A refusal on either axis refuses the whole drop, so a
- * two-field drop never writes half. Pure: does not mutate its input.
+ * two-field drop never writes half. In a chronological order a drop that
+ * stays in its row, the card's own cell included, is refused so that the
+ * grid says why (telling-and-date-order SR-21); its columns are never
+ * written. Pure: does not mutate its input.
  */
 export function planOrganizerDrop(
   input: OrganizerDropInput,
 ): OrganizerDropPlan {
   const { from, to } = input;
+  if (isChronological(input.columns.axis) && from.rowKey === to.rowKey) {
+    return refused("chronological-same-row");
+  }
   if (from.rowKey === to.rowKey && from.columnKey === to.columnKey) {
     return { kind: "noop" };
   }

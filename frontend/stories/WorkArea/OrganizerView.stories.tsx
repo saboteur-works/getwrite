@@ -247,6 +247,7 @@ const dateOrderStore = configureStore({
           name: "Date Order Project",
           rootPath: "/story/date-proj",
           features: { timeline: true },
+          statuses: ["Draft", "Final"],
           metadataSchema: {
             groups: [
               {

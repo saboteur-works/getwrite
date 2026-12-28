@@ -2750,6 +2750,12 @@ describe("OrganizerView order choices (telling-and-date-order SR-14, SR-15, SR-1
     await drop("Draft", "no-date");
     await drop("Draft", "folders");
     expect(vi.mocked(setOrganizerFields)).not.toHaveBeenCalled();
+    expect(
+      screen.getByText(
+        "A chronological order comes from dates, so a drop within a row changes nothing.",
+        { selector: 'div[role="status"]' },
+      ),
+    ).toBeInTheDocument();
     await drop("Final", "no-date");
     expect(vi.mocked(setOrganizerFields)).toHaveBeenCalledWith("p1", {
       resourceId: alphaId,
