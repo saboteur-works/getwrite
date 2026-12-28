@@ -24,7 +24,8 @@ import { applyCardCap } from "./organizerGridCap";
  *
  * A chronological order (telling-and-date-order SR-20) has columns for the
  * dated cards, for "No date" and, when there are folder cards, for "Folders".
- * The order itself is `orderByTelling`'s.
+ * The order itself is `orderByTelling`'s. The phone groups list the cards in
+ * the same sequence and say on each card what a column heading says here.
  */
 
 /** Key of the single row or column of an axis that is `none` (rows) or an order (columns). */
@@ -73,6 +74,8 @@ export interface OrganizerGridResult extends OrganizerGridModel {
   hasColumnValues: boolean;
   /** Ids of the shown cards in the order given. */
   shownCardIds: string[];
+  /** Whether the columns are those of a chronological order. */
+  isByDate: boolean;
   /**
    * Stored date text that is not understood, by card id, in a chronological
    * order; empty in every other arrangement.
@@ -327,6 +330,7 @@ export function buildOrganizerGridModel(
       input.rows.axis === "none" && isSourceOrderAxis(input.columns.axis),
     hasColumnValues: isFieldLike(input.columns.axis),
     shownCardIds: cards.map((c) => c.id),
+    isByDate: byDate !== null,
     notUnderstoodDates: byDate?.notUnderstood ?? new Map<string, string>(),
   };
 }
@@ -344,6 +348,10 @@ export interface OrganizerPhoneGroupCard {
   appearance: number;
   /** Number of other groups holding the same card. */
   alsoInOtherGroups: number;
+  /** In a chronological order, set on a card that is not dated. */
+  dateGroup?: "no-date" | "folder";
+  /** Stored date text that is not understood, in a chronological order. */
+  notUnderstoodDate?: string;
 }
 
 /** One group per row value; empty groups are kept. */
@@ -354,20 +362,33 @@ export interface OrganizerPhoneGroup {
   cards: OrganizerPhoneGroupCard[];
 }
 
-/** Builds the phone grouped lists from a placed grid; no card is dropped. */
+/** What a card's column says about it in a chronological order. */
+function dateGroupOf(
+  columnKeys: readonly string[],
+): OrganizerPhoneGroupCard["dateGroup"] {
+  if (columnKeys.includes(NO_DATE_COLUMN_KEY)) return "no-date";
+  return columnKeys.includes(FOLDERS_COLUMN_KEY) ? "folder" : undefined;
+}
+
+/**
+ * Builds the phone grouped lists from a placed grid; no card is dropped. A
+ * group lists its cards in the source's order or, for a chronological order,
+ * column by column: dated by date, then undated, then folders.
+ */
 export function buildOrganizerPhoneGroups(
   model: OrganizerGridResult,
 ): OrganizerPhoneGroup[] {
   const columnLabel = new Map(model.columns.map((c) => [c.key, c.label]));
   const order = new Map(model.shownCardIds.map((id, i) => [id, i]));
   const perRow = model.rows.map((row) => {
+    // Column keys per card, in the order the row's cells hold them.
     const byCard = new Map<string, string[]>();
     for (const cell of model.cells) {
       if (cell.rowKey !== row.key) continue;
       for (const p of cell.placements) {
-        const labels = byCard.get(p.cardId) ?? [];
-        labels.push(columnLabel.get(p.columnKey) ?? p.columnKey);
-        byCard.set(p.cardId, labels);
+        const keys = byCard.get(p.cardId) ?? [];
+        keys.push(p.columnKey);
+        byCard.set(p.cardId, keys);
       }
     }
     return { row, byCard };
@@ -380,17 +401,23 @@ export function buildOrganizerPhoneGroups(
   }
   const seen = new Map<string, number>();
   return perRow.map(({ row, byCard }) => {
-    const ids = [...byCard.keys()].sort(
-      (a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0),
-    );
-    const cards = ids.map((cardId) => {
+    const ids = [...byCard.keys()];
+    if (!model.isByDate) {
+      ids.sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
+    }
+    const cards = ids.map((cardId): OrganizerPhoneGroupCard => {
       const appearance = seen.get(cardId) ?? 0;
       seen.set(cardId, appearance + 1);
+      const columnKeys = byCard.get(cardId) ?? [];
       return {
         cardId,
-        columnLabels: model.hasColumnValues ? (byCard.get(cardId) ?? []) : [],
+        columnLabels: model.hasColumnValues
+          ? columnKeys.map((key) => columnLabel.get(key) ?? key)
+          : [],
         appearance,
         alsoInOtherGroups: (groupsHolding.get(cardId) ?? 1) - 1,
+        dateGroup: model.isByDate ? dateGroupOf(columnKeys) : undefined,
+        notUnderstoodDate: model.notUnderstoodDates.get(cardId),
       };
     });
     return { rowKey: row.key, label: row.label, kind: row.kind, cards };

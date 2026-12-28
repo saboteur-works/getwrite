@@ -376,6 +376,36 @@ export const PhoneGroups: Story = {
   },
 };
 
+/**
+ * Phone list in chronological order: undated cards say "No date", the folder
+ * card says "Folder" and one stored value is not understood. Story id
+ * `workarea-organizergrid--chronological-phone-list`.
+ */
+export const ChronologicalPhoneList: Story = {
+  render: () => {
+    const scenario = buildChronologicalScenario();
+    return (
+      <div className="p-2">
+        <OrganizerPhoneGroups
+          groups={buildOrganizerPhoneGroups(scenario.model)}
+          resourcesById={Object.fromEntries(scenario.byId)}
+          rowsNone
+          onSelect={action("onSelect")}
+          onOpen={action("onOpen")}
+        />
+      </div>
+    );
+  },
+  play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getAllByText("No date")).toHaveLength(2);
+    await expect(canvas.getByText("Folder")).toBeInTheDocument();
+    await expect(
+      canvas.getByText("the winter after the flood, not understood"),
+    ).toBeInTheDocument();
+  },
+};
+
 // ---------------------------------------------------------------------------
 // Toolbar
 // ---------------------------------------------------------------------------
