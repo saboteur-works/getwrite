@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
-import OrderComparison from "../../components/Timeline/OrderComparison";
+import OrderComparison, {
+  type OrderComparisonProps,
+} from "../../components/Timeline/OrderComparison";
 import type { AnyResource, Folder } from "../../src/lib/models/types";
 
 const PART_ONE = "a1b2c3d4-e5f6-4890-abcd-ef1234567890";
@@ -67,3 +69,29 @@ type Story = StoryObj<typeof OrderComparison>;
 export const Default: Story = {};
 
 export const NoDocuments: Story = { args: { documents: [], folders: [] } };
+
+/**
+ * A full book: 500 documents, one in twenty undated. "Scene 1" is dated last,
+ * so its two places are far apart. The comparison scrolls inside its host, as
+ * it does in the app.
+ */
+export const FiveHundredDocuments: Story = {
+  args: {
+    folders: [],
+    documents: Array.from({ length: 500 }, (_, index) => {
+      // Fixed arithmetic, so the story is the same on every run.
+      const year = index === 0 ? 2300 : 1400 + ((index * 379) % 500);
+      return doc(
+        `scene-${index + 1}`,
+        `Scene ${index + 1}`,
+        index,
+        index % 20 === 19 ? "" : String(year),
+      );
+    }),
+  },
+  render: (args: OrderComparisonProps) => (
+    <div className="flex h-screen flex-col bg-gw-editor">
+      <OrderComparison {...args} />
+    </div>
+  ),
+};

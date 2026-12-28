@@ -9,10 +9,20 @@ import { formatDisplayDate } from "../../src/lib/models/flexible-date-format";
 import type { AnyResource, Folder } from "../../src/lib/models/types";
 import FolderTreePicker from "../ResourceTree/FolderTreePicker";
 import { listDescendantsSource } from "../WorkArea/Views/OrganizerView/organizerSource";
+import useViewportTier from "../../src/lib/hooks/useViewportTier";
+import OrderComparisonLists from "./OrderComparisonLists";
 import OrderComparisonTable from "./OrderComparisonTable";
 
 const DATE_FIELD = "storyDate";
 const WHOLE_PROJECT = "Whole project";
+
+/** The two forms the comparison can be shown in. */
+const FORMS = [
+  { id: "lists", label: "Lists" },
+  { id: "table", label: "Table" },
+] as const;
+
+type Form = (typeof FORMS)[number]["id"];
 
 /** One document of the comparison, with what both orders say about it. */
 export interface ComparisonRow {
@@ -84,8 +94,9 @@ export interface OrderComparisonProps {
 
 /**
  * The order as written beside the chronological order, over the whole project
- * or one folder and its subfolders (telling-and-date-order SR-4 to SR-6). It
- * only reads: opening and narrowing write nothing (SR-19).
+ * or one folder and its subfolders (telling-and-date-order SR-4 to SR-6), as
+ * two lists or a table. At phone width it is the table only (SR-13). It only
+ * reads: opening and narrowing write nothing (SR-19).
  */
 export default function OrderComparison({
   documents,
@@ -95,6 +106,9 @@ export default function OrderComparison({
 }: OrderComparisonProps): JSX.Element {
   const headingId = React.useId();
   const [folderId, setFolderId] = React.useState<string | undefined>(undefined);
+  const [chosenForm, setChosenForm] = React.useState<Form>("lists");
+  const isPhone = useViewportTier() === "phone";
+  const form: Form = isPhone ? "table" : chosenForm;
 
   // A folder deleted or merged away must not read as an empty one.
   const folder = folders.find((candidate) => candidate.id === folderId);
@@ -122,6 +136,25 @@ export default function OrderComparison({
         <h2 id={headingId} className="timeline-comparison-heading">
           Order comparison
         </h2>
+        {!isPhone && (
+          <div
+            className="timeline-comparison-forms"
+            role="group"
+            aria-label="Comparison shown as"
+          >
+            {FORMS.map(({ id, label }) => (
+              <button
+                key={id}
+                type="button"
+                className="timeline-view-toggle"
+                aria-pressed={form === id}
+                onClick={() => setChosenForm(id)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="timeline-comparison-scope">
           <FolderTreePicker
             folders={folders}
@@ -143,6 +176,8 @@ export default function OrderComparison({
             ? "No documents in this folder."
             : "No documents in this project."}
         </p>
+      ) : form === "lists" ? (
+        <OrderComparisonLists rows={rows} onSelect={onSelect} />
       ) : (
         <OrderComparisonTable
           rows={rows}

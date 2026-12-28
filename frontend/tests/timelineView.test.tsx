@@ -464,6 +464,11 @@ describe("TimelineView — order comparison", () => {
     within(screen.getByRole("table"))
       .getAllByRole("rowheader")
       .map((cell: HTMLElement) => cell.textContent);
+  // The comparison opens on its lists; these cases read the table.
+  const openTable = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(toggle());
+    await user.click(screen.getByRole("button", { name: "Table" }));
+  };
 
   it("is off at first, and replaces the chart while on", async () => {
     fakeState.resources.resources = [
@@ -475,7 +480,7 @@ describe("TimelineView — order comparison", () => {
     expect(toggle()).toHaveAttribute("aria-pressed", "false");
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
 
-    await user.click(toggle());
+    await openTable(user);
     expect(toggle()).toHaveAttribute("aria-pressed", "true");
     expect(rowNames()).toEqual(["Dated", "Loose"]);
     expect(screen.queryByTestId("timeline-axis")).not.toBeInTheDocument();
@@ -494,7 +499,7 @@ describe("TimelineView — order comparison", () => {
     const user = userEvent.setup();
     render(<TimelineView />);
     await user.click(screen.getByRole("button", { name: "Bob" }));
-    await user.click(toggle());
+    await openTable(user);
     expect(rowNames()).toEqual(["First", "Second"]);
   });
 
@@ -506,7 +511,7 @@ describe("TimelineView — order comparison", () => {
     mockDispatch.mockClear();
     const user = userEvent.setup();
     render(<TimelineView onSelectItem={onSelectItem} />);
-    await user.click(toggle());
+    await openTable(user);
     await user.click(screen.getByRole("button", { name: /^Folder compared/ }));
     await user.click(screen.getByRole("button", { name: "Whole project" }));
     expect(mockDispatch).not.toHaveBeenCalled();

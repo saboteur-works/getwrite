@@ -561,6 +561,8 @@
   border: 0;
   color: inherit;
   font: inherit;
+  /* The interface's normal text size, however many documents there are. */
+  font-size: var(--text-gw-body, 14px);
   text-align: left;
   text-decoration: underline;
   overflow-wrap: anywhere;
@@ -582,6 +584,103 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+.timeline-comparison-forms {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+/*
+ * The two lists, with the lines in the gap between them. Nothing is clipped or
+ * left out: the comparison scrolls, and both lists scroll with it.
+ */
+.timeline-comparison-lists {
+  --timeline-comparison-gutter: 96px;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: var(--timeline-comparison-gutter);
+  align-items: start;
+  line-height: 1.4;
+}
+
+.timeline-comparison-list-heading {
+  margin: 0 0 4px;
+  color: var(--color-gw-secondary, #616161);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+h4.timeline-comparison-list-heading {
+  margin-top: 16px;
+}
+
+.timeline-comparison-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.timeline-comparison-place {
+  display: flex;
+  gap: 8px;
+  padding: 4px 6px;
+  border-bottom: 0.5px solid var(--timeline-axis-color);
+  overflow-wrap: anywhere;
+}
+
+/* The other place is told apart by a dashed outline, not by hue. */
+.timeline-comparison-place[aria-current="true"] {
+  background: var(--color-gw-chrome3, #e4e2dc);
+  outline: 2px dashed var(--color-gw-primary, #1a1a1a);
+  outline-offset: -2px;
+}
+
+.timeline-comparison-number {
+  flex: 0 0 3ch;
+  padding-top: 3px;
+  text-align: right;
+}
+
+.timeline-comparison-place-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Room for the focus ring when a place is scrolled to the edge. */
+.timeline-comparison-place .timeline-comparison-name {
+  scroll-margin: 12px;
+}
+
+.timeline-comparison-details {
+  color: var(--color-gw-secondary, #616161);
+  font-size: 12px;
+}
+
+/* The marked place's fill takes the stronger text colour, for contrast. */
+.timeline-comparison-place[aria-current="true"] .timeline-comparison-details {
+  color: var(--color-gw-primary, #1a1a1a);
+}
+
+.timeline-comparison-lines {
+  position: absolute;
+  top: 0;
+  left: calc(50% - var(--timeline-comparison-gutter) / 2);
+  width: var(--timeline-comparison-gutter);
+  height: 100%;
+  pointer-events: none;
+}
+
+.timeline-comparison-lines line {
+  stroke: var(--color-gw-secondary, #616161);
+  stroke-width: 1;
+}
+
+.timeline-comparison-lines line[data-marked="true"] {
+  stroke: var(--color-gw-primary, #1a1a1a);
+  stroke-width: 3;
 }
 
 /* The five columns share a phone's width and wrap inside their cells. */
