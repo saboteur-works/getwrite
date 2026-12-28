@@ -127,6 +127,11 @@ could be written to a shorter neighbouring row (seen in Storybook). The
 nearest-centre rule the grid then used is also on `main` at `1fcc557c`, where
 this was not run. Release 2.3.0 has no grid.
 
+**Found and fixed in code review** (`4684ee42`): with a long comparison table, hidden
+text stretched the page and scrolling moved the app off screen; and a
+chronological order could stay applied after a source change when folder details
+could not be read. `pnpm test:e2e` then gave 381 passed, 1 skipped.
+
 **Changed after approval:** FR-290 is replaced by FR-297
 ([AMD-3](../../amendments/3-telling-gaps-between-days-use-larger-units.md)).
 

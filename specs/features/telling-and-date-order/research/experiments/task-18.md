@@ -8,10 +8,10 @@ they were committed.
 
 ## Automated checks
 
-| Check | First build | Fixed build |
-| --- | --- | --- |
-| `pnpm test:e2e` | 368 passed, 2 failed, 1 passed on a retry, 1 skipped | 379 passed, 1 skipped |
-| `pnpm knip` | exits 1, ten of its lines new from this feature | exits 1, none of those ten left |
+| Check           | First build                                          | Fixed build                     |
+| --------------- | ---------------------------------------------------- | ------------------------------- |
+| `pnpm test:e2e` | 368 passed, 2 failed, 1 passed on a retry, 1 skipped | 379 passed, 1 skipped           |
+| `pnpm knip`     | exits 1, ten of its lines new from this feature      | exits 1, none of those ten left |
 
 On the fixed build these also passed: root `format:check`; frontend typecheck,
 lint (0 errors), `check:no-hex`, `test:ci` (16,228 passed, 8 expected failures,
@@ -22,23 +22,23 @@ investigated and passed first time in the second full run.
 
 ## In the app (`pnpm dev`, Chromium)
 
-| Check | Build | Result |
-| --- | --- | --- |
-| Unrecognised arrangements (SR-27): project listed and opens, both shown unavailable with a reason, not applied; after saving another and renaming one, only that name changed on disk | First | Pass |
-| Order choices, "No date" and "Folders" columns, date not understood (SR-14, SR-20), 1280×800, dark | First | Pass |
-| "As written" keyboard drag moves only the dragged card; focus returns, visible (SR-22, SR-23) | First | Pass |
-| Chronological drag: within a row writes nothing and says why; to another row writes the status only (SR-21) | First | Pass |
-| Card dropped where it was picked up writes nothing (SR-21) | First | Fail in Storybook, see fix 7 |
-| The same, six cards by keyboard and one by mouse | Fixed | Pass |
-| D-53 in list, grid and chronological grid, after one and two title clicks (SR-25) | First | Pass |
-| Timeline "No date" group; comparison lists, lines, table, jumps and gaps | First | Pass, except the layout in fixes 1 to 3 |
-| The same table at both sizes, and the new gap wording | Fixed | Pass |
-| Narrowing to a folder by keyboard | First | Pass, except the faint focus in fix 4 |
-| Activating a place marks, focuses and shows the other one; the Timeline stays open (SR-28) | Both | Pass |
-| Reduced motion: the scroll is immediate | First | Pass |
-| Light scheme: lowest text contrast in the comparison 5.6:1 | First | Pass |
-| Phone width 412×915: table only, no sideways scroll; undated and folder cards identified | First | Pass, except word breaks (fix 1) |
-| Timeline fields turned off with a grid ordered by Event End Date: source and rows kept, order back to "Folders first"; the saved arrangement gives the reason (SR-17, SR-18) | Fixed | Pass |
+| Check                                                                                                                                                                                 | Build | Result                                  |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | --------------------------------------- |
+| Unrecognised arrangements (SR-27): project listed and opens, both shown unavailable with a reason, not applied; after saving another and renaming one, only that name changed on disk | First | Pass                                    |
+| Order choices, "No date" and "Folders" columns, date not understood (SR-14, SR-20), 1280×800, dark                                                                                    | First | Pass                                    |
+| "As written" keyboard drag moves only the dragged card; focus returns, visible (SR-22, SR-23)                                                                                         | First | Pass                                    |
+| Chronological drag: within a row writes nothing and says why; to another row writes the status only (SR-21)                                                                           | First | Pass                                    |
+| Card dropped where it was picked up writes nothing (SR-21)                                                                                                                            | First | Fail in Storybook, see fix 7            |
+| The same, six cards by keyboard and one by mouse                                                                                                                                      | Fixed | Pass                                    |
+| D-53 in list, grid and chronological grid, after one and two title clicks (SR-25)                                                                                                     | First | Pass                                    |
+| Timeline "No date" group; comparison lists, lines, table, jumps and gaps                                                                                                              | First | Pass, except the layout in fixes 1 to 3 |
+| The same table at both sizes, and the new gap wording                                                                                                                                 | Fixed | Pass                                    |
+| Narrowing to a folder by keyboard                                                                                                                                                     | First | Pass, except the faint focus in fix 4   |
+| Activating a place marks, focuses and shows the other one; the Timeline stays open (SR-28)                                                                                            | Both  | Pass                                    |
+| Reduced motion: the scroll is immediate                                                                                                                                               | First | Pass                                    |
+| Light scheme: lowest text contrast in the comparison 5.6:1                                                                                                                            | First | Pass                                    |
+| Phone width 412×915: table only, no sideways scroll; undated and folder cards identified                                                                                              | First | Pass, except word breaks (fix 1)        |
+| Timeline fields turned off with a grid ordered by Event End Date: source and rows kept, order back to "Folders first"; the saved arrangement gives the reason (SR-17, SR-18)          | Fixed | Pass                                    |
 
 Contrast in the dark scheme was measured by the end-to-end suite, not by hand.
 Accessible names were read by finding every control by role and name; no screen
@@ -59,13 +59,13 @@ Packaged apps, each with its own data folder and a copy of a project holding
 "As written", chronological order by Event Date, by Event End Date and by a
 custom field, and a plain "order".
 
-| | Released 2.3.0 | Build of `1fcc557c` |
-| --- | --- | --- |
-| Expected | Opens, keeps the values | Refuses the project |
-| Project listed | Yes | Yes, as "Cannot be opened", with a reason |
-| Project opens | Yes | No |
-| Arrangements listed or applied | No: it predates them | Not reachable |
-| After a save | A project setting was changed and saved; all five arrangements identical on disk | No save possible; unchanged on disk |
+|                                | Released 2.3.0                                                                   | Build of `1fcc557c`                       |
+| ------------------------------ | -------------------------------------------------------------------------------- | ----------------------------------------- |
+| Expected                       | Opens, keeps the values                                                          | Refuses the project                       |
+| Project listed                 | Yes                                                                              | Yes, as "Cannot be opened", with a reason |
+| Project opens                  | Yes                                                                              | No                                        |
+| Arrangements listed or applied | No: it predates them                                                             | Not reachable                             |
+| After a save                   | A project setting was changed and saved; all five arrangements identical on disk | No save possible; unchanged on disk       |
 
 Both are as expected.
 
@@ -93,3 +93,13 @@ Playwright cases and the story were not run by the implementer.
 11. Observed: the pointer case of the folder picker failed in the in-dialog story, where the trigger keeps `:focus-visible`. Changed: the case uses a story outside a dialog.
 12. Observed: the As written reorder case failed because the list scrolls on ArrowDown, and the chronological case expected a column in an announcement that names only the row. Changed: both wait for the dragged copy to move relative to the grid's card.
 13. Added: an end-to-end case that a card dropped where it was picked up writes nothing.
+
+Fixes 14 and 15 came from the code review.
+
+14. Observed: with 500 documents, Timeline, Compare orders, Table, the document was 35124px high at 1280×800 and 63485px at 412×915, and wheel scrolling moved the app shell off screen. With `position: relative` on `.timeline-comparison` it was 800px. Changed: that rule. An end-to-end case covers both sizes.
+15. Observed: after a source change to "This folder" whose folder read failed, a chronological order that no document offered stayed applied (SR-14). Changed: a failed folder read counts as settled, and the order is checked against the fields the documents offer. The unit tests for the failed read and for the pending read followed by a failure failed before the change and pass after it.
+
+Fixes 14 and 15 came from a code review and are in `4684ee42`. On that code
+`pnpm test:e2e` gave 381 passed and 1 skipped. In the app, with 500 documents in
+the table, the document was as high as the window at both sizes, and scrolling
+reached the last row with the app in place. Fix 15 was not exercised in the app.

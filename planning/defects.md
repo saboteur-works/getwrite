@@ -77,3 +77,11 @@
 - Reproduce: In the grid with Rows None and Columns "As written", pick up a card by its drag handle with Space, press the arrow keys and read the live region.
 - Evidence: `frontend/components/WorkArea/Views/OrganizerView/useOrganizerGridDrag.ts` (`describeCell`, `onDragOver`)
 - Found: telling-and-date-order, 2026-12-28
+
+### D-63: Renaming a custom field's key leaves saved arrangements and smart folders on the old key
+
+- Area: metadata
+- What happens: Read in code, not run. "Rename key" in the metadata settings updates the field's key in the schema and moves the resources' stored values, dates included, to the new key. It does not update `config.organizerArrangements` or the saved queries in `meta/queries/`. A saved Organizer arrangement that names the old key for Rows, Columns or a chronological order is then shown as unavailable, saying the field no longer exists; it is not rewritten, and there is no way in the arrangement controls to point it at the new key. An open grid in a chronological order by the field returns to its default Columns with no message of its own. A saved query whose definition compares the old key finds no value under it on any resource, so what the smart folder lists changes. The rename is the same on `main` at `1fcc557c`, where arrangements can use a field for Rows or Columns and there is no chronological order.
+- Reproduce: Not yet run. Save an arrangement with Rows by a custom Select field, and a smart folder that matches one of its values. Rename the field's key in the metadata settings, then look at the arrangement in the Organizer's list and at what the smart folder holds.
+- Evidence: `frontend/components/SchemaManager/SchemaManager.tsx` (`confirmKeyRename`), `frontend/src/lib/models/metadata-schema.ts` (`renameFieldKey`, `migrateFieldKeyInSidecars`), `frontend/components/WorkArea/Views/OrganizerView/organizerArrangementAvailability.ts` (`axisProblem`, `getDateOrderProblem`), `frontend/components/WorkArea/Views/OrganizerView/useOrganizerPicks.ts` (`useDropLostDateOrder`), `frontend/src/lib/models/saved-queries.ts`, `frontend/src/lib/models/query-evaluator.ts` (`resolveFieldValue`)
+- Found: telling-and-date-order, 2026-12-28
