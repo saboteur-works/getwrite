@@ -35,7 +35,7 @@ You can compile only the documents tied to one [entity](../story/metadata.md), s
 2. Choose **Compile this entity's resources**.
 3. In the **Compile Entity Resources** dialog, choose a format under **Compile as**, then **Compile (n)**.
 
-The dialog lists that same set of resources in resource-tree order, and you can't add or remove any. Only documents go into the file. An image in the set is listed and marked **excluded — not a text resource**.
+The dialog lists that same set of resources **As written**, which means the order of the items in the Resource Tree, and you can't add or remove any. Only documents go into the file. An image in the set is listed and marked **excluded — not a text resource**.
 
 ## Save a project default
 
