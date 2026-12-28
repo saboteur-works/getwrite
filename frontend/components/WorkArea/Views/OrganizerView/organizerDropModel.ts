@@ -25,6 +25,7 @@ import type {
   MetadataValue,
   ResourceRef,
 } from "../../../../src/lib/models/types";
+import { isOrderAxis } from "./organizerAxisFields";
 
 /** A cell's coordinates: the line key of each axis. */
 export interface OrganizerDropCoordinates {
@@ -326,7 +327,7 @@ function axisOutcome(
   input: OrganizerDropInput,
 ): AxisOutcome {
   const axis = list.axis;
-  if (axis === "none" || axis === "order") return UNCHANGED;
+  if (axis === "none" || isOrderAxis(axis)) return UNCHANGED;
   if (fromKey === toKey) return UNCHANGED;
   const resolved = targetLine(list, toKey);
   if (isOutcome(resolved)) return resolved;
@@ -346,7 +347,7 @@ const targetId = (t: OrganizerFieldTarget): string =>
 
 const axisTargetId = (list: OrganizerAxisValueList): string | null => {
   const axis = list.axis;
-  if (axis === "none" || axis === "order") return null;
+  if (axis === "none" || isOrderAxis(axis)) return null;
   return axis.kind === "field" ? `field:${axis.key}` : axis.kind;
 };
 

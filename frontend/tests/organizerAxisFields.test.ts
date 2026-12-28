@@ -188,6 +188,13 @@ describe("buildAxisValueList", () => {
     presentValues: [] as unknown[],
   };
 
+  it.each([
+    "as-written" as const,
+    { kind: "chronological" as const, key: "mood" },
+  ])("gives the order %j no lines: it is not a field axis", (axis) => {
+    expect(buildAxisValueList({ ...base, axis }).values).toEqual([]);
+  });
+
   it("lists select options in the field's order, then Other values, then None", () => {
     const list = buildAxisValueList({
       ...base,

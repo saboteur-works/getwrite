@@ -207,6 +207,8 @@ const ApiOrganizerArrangementSchema = z.object({
   columns: z.union([
     z.literal("none"),
     z.literal("order"),
+    z.literal("as-written"),
+    z.object({ kind: z.literal("chronological"), key: z.string() }),
     ApiOrganizerAxisObjectSchema,
   ]),
 });

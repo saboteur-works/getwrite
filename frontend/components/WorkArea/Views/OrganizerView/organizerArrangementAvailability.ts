@@ -20,6 +20,7 @@ import type {
   OrganizerAxis,
   OrganizerUnavailableReason,
 } from "../../../../src/lib/models/organizer-grid-types";
+import { isOrderAxis } from "./organizerAxisFields";
 
 /** One list that is either still loading or loaded with the ids it holds. */
 type LoadableIds =
@@ -75,10 +76,10 @@ function axisProblem(
   fields: ReadonlyArray<AvailabilityField>,
   position: "rows" | "columns",
 ): OrganizerUnavailableReason | null {
-  // The core refuses to save Columns "none" or Rows "order"; a stored one
+  // The core refuses to save Columns "none" or an order on Rows; a stored one
   // (the schema still loads it) is shown as unavailable, never applied.
   if (position === "columns" && axis === "none") return "axis-not-allowed";
-  if (position === "rows" && axis === "order") return "axis-not-allowed";
+  if (position === "rows" && isOrderAxis(axis)) return "axis-not-allowed";
   if (typeof axis === "string" || axis.kind !== "field") return null;
   const field = fields.find((f) => f.key === axis.key);
   if (!field) return "field-missing";

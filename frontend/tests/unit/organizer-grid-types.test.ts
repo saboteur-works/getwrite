@@ -54,6 +54,8 @@ describe("organizer-grid-types shapes", () => {
       { kind: "status" },
       { kind: "subtype" },
       { kind: "field", key: "plotline" },
+      "as-written",
+      { kind: "chronological", key: "storyDate" },
     ];
     const arrangement: OrganizerArrangement = {
       id: "00000000-0000-4000-8000-000000000001",
@@ -66,7 +68,7 @@ describe("organizer-grid-types shapes", () => {
       ...arrangement,
       source: { kind: "smart-folder", queryId: "q1" },
     };
-    expect(axes).toHaveLength(5);
+    expect(axes).toHaveLength(7);
     expect(smart.source.kind).toBe("smart-folder");
   });
 });

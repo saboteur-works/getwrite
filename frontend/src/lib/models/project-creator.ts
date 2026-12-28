@@ -71,6 +71,7 @@ import {
 import {
   ORGANIZER_ARRANGEMENT_LIMIT,
   type OrganizerArrangement,
+  type OrganizerAxis,
 } from "./organizer-grid-types";
 
 /**
@@ -425,6 +426,15 @@ function resolveSeedFolderId(
   return folders.find((f) => f.slug === wanted)?.id;
 }
 
+/**
+ * Whether an axis is one a seed may not supply (telling-and-date-order SR-29):
+ * the core accepts these from a normal save, so seeds need their own check.
+ */
+function isUnseedableAxis(axis: OrganizerAxis): boolean {
+  if (axis === "as-written") return true;
+  return typeof axis === "object" && axis.kind === "chronological";
+}
+
 /** Case-folded name key, the arrangements core's uniqueness rule. */
 function seedNameKey(seedName: string): string {
   return seedName.trim().toLowerCase();
@@ -467,6 +477,10 @@ function buildSeededArrangements(params: {
       });
     } catch (error) {
       if (!(error instanceof OrganizerArrangementRefusalError)) throw error;
+      skip("invalid");
+      continue;
+    }
+    if (isUnseedableAxis(draft.rows) || isUnseedableAxis(draft.columns)) {
       skip("invalid");
       continue;
     }

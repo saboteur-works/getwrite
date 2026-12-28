@@ -257,6 +257,68 @@ describe("add", () => {
   });
 });
 
+const NEW_ORDERS = [
+  "as-written",
+  { kind: "chronological", key: "storyDate" },
+  { kind: "chronological", key: "my-own-date" },
+] as const;
+
+describe("new order values (telling-and-date-order SR-15)", () => {
+  it.each(NEW_ORDERS)(
+    "stores %j on Columns as given and keeps it through a rename",
+    async (columns) => {
+      const id = await add({ rows: "none", columns });
+      expect((await stored())[0].columns).toEqual(columns);
+      await renameOrganizerArrangementCore(PID, { id, name: "Renamed" });
+      expect((await stored())[0].columns).toEqual(columns);
+    },
+  );
+
+  it.each(NEW_ORDERS)("refuses %j on Rows", async (rows) => {
+    const out = await addOrganizerArrangementCore(PID, draft({ rows }));
+    expect(out).toMatchObject({ ok: false, reason: "invalid-axis" });
+    expect(await stored()).toHaveLength(0);
+  });
+
+  it("still refuses unknown order values, extra keys and reserved or malformed date keys", async () => {
+    const bad: ReadonlyArray<unknown> = [
+      "chronological",
+      "As written",
+      "folders-first",
+      { kind: "as-written" },
+      { kind: "date", key: "storyDate" },
+      { kind: "chronological" },
+      { kind: "chronological", key: "" },
+      { kind: "chronological", key: 5 },
+      { kind: "chronological", key: "k".repeat(201) },
+      { kind: "chronological", key: "__proto__" },
+      { kind: "chronological", key: "constructor" },
+      { kind: "chronological", key: "prototype" },
+      { kind: "chronological", key: "storyDate", extra: 1 },
+    ];
+    for (const columns of bad) {
+      const out = await addOrganizerArrangementCore(PID, {
+        ...draft(),
+        columns,
+      } as unknown as OrganizerArrangementAddInput);
+      expect(out, JSON.stringify(columns)).toMatchObject({
+        ok: false,
+        reason: "invalid-axis",
+      });
+    }
+    expect(await stored()).toHaveLength(0);
+  });
+
+  it("leaves a stored `order` as written when the list is rewritten", async () => {
+    await add({ name: "Old", columns: "order" });
+    await add({ name: "New", columns: "as-written" });
+    expect((await stored()).map((a) => a.columns)).toEqual([
+      "order",
+      "as-written",
+    ]);
+  });
+});
+
 describe("rename", () => {
   it("renames, trimming, keeping every other field", async () => {
     const id = await add({ name: "One" });

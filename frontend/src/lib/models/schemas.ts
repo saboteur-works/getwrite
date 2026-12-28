@@ -291,6 +291,10 @@ const OrganizerAxisObjectSchema = z.union([
 const OrganizerAxisSchema = z.union([
   z.literal("none"),
   z.literal("order"),
+  z.literal("as-written"),
+  z
+    .object({ kind: z.literal("chronological"), key: z.string().min(1) })
+    .strict(),
   OrganizerAxisObjectSchema,
 ]);
 

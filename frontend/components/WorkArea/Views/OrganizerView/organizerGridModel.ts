@@ -9,6 +9,7 @@ import type {
   OrganizerGridPlacement,
 } from "../../../../src/lib/models/organizer-grid-types";
 import type { MetadataValue } from "../../../../src/lib/models/types";
+import { isOrderAxis } from "./organizerAxisFields";
 import { applyCardCap } from "./organizerGridCap";
 
 /**
@@ -21,7 +22,7 @@ import { applyCardCap } from "./organizerGridCap";
  * are an input (they are produced elsewhere), and the cap is a parameter.
  */
 
-/** Key of the single row or column of an axis that is `none` (rows) or `order` (columns). */
+/** Key of the single row or column of an axis that is `none` (rows) or an order (columns). */
 export const ORGANIZER_ALL_ROWS_KEY = "all";
 export const ORGANIZER_ORDER_COLUMN_KEY = "order";
 
@@ -33,7 +34,7 @@ const NONE_LABEL = "None";
 /** One axis as the model reads it. */
 export interface OrganizerGridAxisInput {
   axis: OrganizerAxis;
-  /** The axis lines; required for status, subtype and field axes, `null` for `none` and `order`. */
+  /** The axis lines; required for status, subtype and field axes, `null` for `none` and order axes. */
   list: OrganizerAxisValueList | null;
   /** Raw stored value per card id; an absent or blank entry places the card in None. */
   values: ReadonlyMap<string, MetadataValue | undefined>;
@@ -58,7 +59,8 @@ export interface OrganizerGridResult extends OrganizerGridModel {
   shownCardIds: string[];
 }
 
-const isFieldLike = (axis: OrganizerAxis): boolean => typeof axis !== "string";
+const isFieldLike = (axis: OrganizerAxis): boolean =>
+  axis !== "none" && !isOrderAxis(axis);
 
 function singleLine(key: string, label: string): OrganizerAxisValue {
   return { key, kind: "value", label, isDropTarget: false };
@@ -71,7 +73,7 @@ function buildAxisLines(
 ): OrganizerAxisValue[] {
   const { axis, list } = input;
   if (axis === "none") return [singleLine(ORGANIZER_ALL_ROWS_KEY, "All")];
-  if (axis === "order") {
+  if (isOrderAxis(axis)) {
     return [singleLine(ORGANIZER_ORDER_COLUMN_KEY, "Document order")];
   }
   if (list === null) {
@@ -131,7 +133,7 @@ function lineKeysFor(
   cardId: string,
 ): string[] {
   if (input.axis === "none") return [ORGANIZER_ALL_ROWS_KEY];
-  if (input.axis === "order") return [ORGANIZER_ORDER_COLUMN_KEY];
+  if (isOrderAxis(input.axis)) return [ORGANIZER_ORDER_COLUMN_KEY];
   const isSubtype =
     typeof input.axis !== "string" && input.axis.kind === "subtype";
   const norm = (s: string): string =>
@@ -224,7 +226,7 @@ export function buildOrganizerGridModel(
     shownCardCount: shown,
     notShownCount: notShown,
     isSingleSequence:
-      input.rows.axis === "none" && input.columns.axis === "order",
+      input.rows.axis === "none" && isOrderAxis(input.columns.axis),
     hasColumnValues: isFieldLike(input.columns.axis),
     shownCardIds: cards.map((c) => c.id),
   };

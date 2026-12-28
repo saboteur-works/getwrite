@@ -21,7 +21,22 @@ import type {
   OrganizerAxis,
   OrganizerAxisValue,
   OrganizerAxisValueList,
+  OrganizerOrderAxis,
 } from "../../../../src/lib/models/organizer-grid-types";
+
+/** Whether an axis orders the cards (one column, no field value per line). */
+export function isOrderAxis(axis: OrganizerAxis): axis is OrganizerOrderAxis {
+  if (typeof axis === "string") return axis !== "none";
+  return axis.kind === "chronological";
+}
+
+/**
+ * Whether an axis shows the source's own order, where a drag reorders:
+ * `order` and `as-written`.
+ */
+export function isSourceOrderAxis(axis: OrganizerAxis): boolean {
+  return axis === "order" || axis === "as-written";
+}
 
 /** Heading of the line that holds stored values outside the field's list. */
 export const OTHER_VALUES_LABEL = "Other values";
@@ -253,14 +268,14 @@ function listValueLines(input: AxisValueListInput): OrganizerAxisValue[] {
  * present among the cards in first-appearance order with the first saved
  * name), then "Other values" (never a drop target), then "None" last. A
  * reference with a null id gets no line of its own: it belongs to "Other
- * values". The `none` and `order` axes have no lines (the grid model treats
+ * values". The `none` and order axes have no lines (the grid model treats
  * them as a single sequence). A field with no values, or one missing from
  * the schema, yields only the Other and None lines.
  */
 export function buildAxisValueList(
   input: AxisValueListInput,
 ): OrganizerAxisValueList {
-  if (input.axis === "none" || input.axis === "order") {
+  if (input.axis === "none" || isOrderAxis(input.axis)) {
     return { axis: input.axis, values: [] };
   }
   return {

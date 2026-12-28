@@ -153,6 +153,77 @@ describe("config.organizerArrangements plumbing (Feature 109 Task 24)", () => {
     });
   });
 
+  describe("with the new order values (telling-and-date-order SR-15)", () => {
+    const columnsList: OrganizerArrangement["columns"][] = [
+      "as-written",
+      { kind: "chronological", key: "storyDate" },
+      { kind: "chronological", key: "storyEndDate" },
+      "order",
+    ];
+    const list: OrganizerArrangement[] = columnsList.map((columns, i) => ({
+      ...ARRANGEMENTS[0],
+      id: `44444444-4444-4444-8444-44444444444${i}`,
+      name: `Order ${i}`,
+      columns,
+    }));
+    const cfg = { organizerArrangements: list };
+
+    it("survives the persisted and API ProjectSchema parses", () => {
+      expect(
+        PersistedProjectSchema.parse(projectWith(cfg)).config
+          ?.organizerArrangements,
+      ).toEqual(list);
+      expect(
+        ApiProjectSchema.parse(projectWith(cfg)).config?.organizerArrangements,
+      ).toEqual(list);
+    });
+
+    it("survives a project load: disk, loadProjectConfig, client parse, Redux, with `order` not rewritten", async () => {
+      const root = await fs.mkdtemp(path.join(os.tmpdir(), "getwrite-oac-"));
+      try {
+        await writeProjectFile(root, cfg);
+        const file = path.join(root, PROJECT_FILENAME);
+        const before = await fs.readFile(file, "utf8");
+        const loaded = await loadProjectConfig(root);
+        expect(loaded.organizerArrangements).toEqual(list);
+        const client = ApiProjectSchema.parse(
+          JSON.parse(JSON.stringify(projectWith(loaded as never))),
+        );
+        const store = makeStore();
+        store.dispatch(
+          setProject(buildStoredProject(client as Project, [], [])),
+        );
+        expect(
+          store.getState().projects.projects[PROJECT_ID].organizerArrangements,
+        ).toEqual(list);
+        expect(await fs.readFile(file, "utf8")).toBe(before);
+      } finally {
+        await removeDirRetry(root);
+      }
+    });
+
+    it("refuses unknown order values", () => {
+      for (const columns of [
+        "chronological",
+        { kind: "chronological" },
+        { kind: "chronological", key: "" },
+        { kind: "chronological", key: "storyDate", extra: 1 },
+      ]) {
+        const bad = [{ ...ARRANGEMENTS[0], columns }];
+        expect(
+          ProjectConfigSchema.safeParse({ organizerArrangements: bad }).success,
+        ).toBe(false);
+        expect(
+          ApiProjectSchema.safeParse(
+            projectWith({
+              organizerArrangements: [{ ...ARRANGEMENTS[0], columns: "nope" }],
+            }),
+          ).success,
+        ).toBe(false);
+      }
+    });
+  });
+
   describe("with no key", () => {
     const cfg = { maxRevisions: 50 };
 

@@ -44,7 +44,11 @@ import {
   resolveCardTitle,
   resolveOrganizerCardBody,
 } from "./cardBody";
-import { buildAxisValueList } from "./organizerAxisFields";
+import {
+  buildAxisValueList,
+  isOrderAxis,
+  isSourceOrderAxis,
+} from "./organizerAxisFields";
 import {
   buildOrganizerGridModel,
   buildOrganizerPhoneGroups,
@@ -139,7 +143,7 @@ function storedValueOf(
   card: AnyResource,
   folderSubtype: string | undefined,
 ): MetadataValue | undefined {
-  if (typeof axis === "string") return undefined;
+  if (axis === "none" || isOrderAxis(axis)) return undefined;
   if (axis.kind === "status") return card.userMetadata?.status;
   if (axis.kind === "subtype") {
     return card.type === "folder"
@@ -152,7 +156,10 @@ function storedValueOf(
 const axisLines = (
   axis: OrganizerAxis,
   lines: OrganizerAxisValue[] | undefined,
-) => ({ axis, values: typeof axis === "string" || !lines ? [] : lines });
+) => ({
+  axis,
+  values: axis === "none" || isOrderAxis(axis) || !lines ? [] : lines,
+});
 
 export interface OrganizerGridViewProps {
   /** The effective source (a followed folder already resolved). */
@@ -224,7 +231,7 @@ export default function OrganizerGridView({
   const axisInput = (axis: OrganizerAxis): OrganizerGridAxisInput => ({
     axis,
     list:
-      typeof axis === "string"
+      axis === "none" || isOrderAxis(axis)
         ? null
         : buildAxisValueList({
             axis,
@@ -462,7 +469,7 @@ export default function OrganizerGridView({
               renderCard={(info) => (
                 <DraggableGridCard
                   info={info}
-                  isOrderMode={columnsAxis === "order"}
+                  isOrderMode={isSourceOrderAxis(columnsAxis)}
                 />
               )}
             />

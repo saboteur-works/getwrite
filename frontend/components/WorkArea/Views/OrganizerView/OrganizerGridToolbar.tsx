@@ -48,7 +48,7 @@ const MISSING_SMART_FOLDER_LABEL = "Smart folder (not found)";
 /** Select value for an axis. */
 function axisValue(axis: OrganizerAxis): string {
   if (typeof axis === "string") return axis;
-  return axis.kind === "field" ? `field:${axis.key}` : axis.kind;
+  return "key" in axis ? `${axis.kind}:${axis.key}` : axis.kind;
 }
 
 /** Parses a select value back into an axis, or null when unknown. */

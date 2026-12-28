@@ -373,6 +373,21 @@ describe("buildOrganizerGridModel: rows none with columns order", () => {
     expect(cellIds(m, "all", "order")).toEqual(["b", "a", "c"]);
   });
 
+  it.each([
+    "as-written" as const,
+    { kind: "chronological" as const, key: "storyDate" },
+  ])("places the order %j in the one order column, not a field", (axis) => {
+    const m = buildOrganizerGridModel({
+      cards: [card("b"), card("a")],
+      rows: noAxis,
+      columns: { axis, list: null, values: new Map() },
+      cap: null,
+    });
+    expect(m.isSingleSequence).toBe(true);
+    expect(m.hasColumnValues).toBe(false);
+    expect(cellIds(m, "all", "order")).toEqual(["b", "a"]);
+  });
+
   it("is not a single sequence once rows are a field", () => {
     const m = buildOrganizerGridModel({
       cards: [card("a")],

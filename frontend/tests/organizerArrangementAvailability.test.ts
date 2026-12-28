@@ -176,6 +176,15 @@ describe("getArrangementAvailability", () => {
     },
   );
 
+  it.each([
+    "as-written" as const,
+    { kind: "chronological" as const, key: "storyDate" },
+  ])("does not apply the order %j stored on Rows", (rows) => {
+    expect(
+      getArrangementAvailability(arrangement({ rows }), inputs()),
+    ).toMatchObject({ status: "unavailable", reason: "axis-not-allowed" });
+  });
+
   it("does not mutate its inputs", () => {
     const a = arrangement();
     const i = inputs();

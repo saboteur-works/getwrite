@@ -45,6 +45,7 @@ import {
   type OrganizerDropCoordinates,
 } from "./organizerDropModel";
 import { resolveOrderDrop, type OrderDropSource } from "./organizerOrderDrop";
+import { isOrderAxis, isSourceOrderAxis } from "./organizerAxisFields";
 
 /** Pointer drags start after this many pixels (as the existing Organizer). */
 const ORGANIZER_GRID_DRAG_DISTANCE = 8;
@@ -342,7 +343,7 @@ export interface UseOrganizerGridDragResult {
 export function useOrganizerGridDrag(
   options: UseOrganizerGridDragOptions,
 ): UseOrganizerGridDragResult {
-  const isOrder = options.columns.axis === "order";
+  const isOrder = isSourceOrderAxis(options.columns.axis);
   const prefix = isOrder ? CARD_PREFIX : CELL_PREFIX;
   const [activeId, setActiveId] = React.useState<string | null>(null);
 
@@ -375,7 +376,7 @@ export function useOrganizerGridDrag(
         : parseCellDroppableId(overId);
       if (!overCell) return { kind: "none" };
       const cellLabel = describeCell(o, overCell);
-      if (o.columns.axis === "order") {
+      if (isSourceOrderAxis(o.columns.axis)) {
         return resolveOrder(o, active, overCard, overCell, cellLabel);
       }
       const card = o.getCard(active.cardId);
@@ -494,7 +495,7 @@ function describeCell(
 ): string {
   const named: string[] = [];
   if (o.rows.axis !== "none") named.push(`row ${labelOf(o.rows, cell.rowKey)}`);
-  if (o.columns.axis !== "order") {
+  if (!isOrderAxis(o.columns.axis)) {
     named.push(`column ${labelOf(o.columns, cell.columnKey)}`);
   }
   return named.length > 0 ? named.join(", ") : "the list";

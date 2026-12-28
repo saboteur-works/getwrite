@@ -12,10 +12,11 @@
  *   arrangements). Objects are strict: an unknown key is refused. A refusal is
  *   a result (`ok: false`) whose message is fixed text and echoes no client
  *   input; nothing is truncated or rewritten.
- * - Rows refuse `order` (Columns only) and Columns refuse `none` (Rows only),
- *   as the pickers offer (FR-2). The stored Zod schema accepts both on both
- *   axes because the contract has one axis type; it stays lenient on read so
- *   a project that already holds one still loads, and this is the write check.
+ * - Rows refuse the order values (`order`, `as-written`, `chronological`;
+ *   Columns only) and Columns refuse `none` (Rows only), as the pickers offer
+ *   (FR-2). The stored Zod schema accepts all on both axes because the
+ *   contract has one axis type; it stays lenient on read so a project that
+ *   already holds one still loads, and this is the write check.
  * - An arrangement whose folder, query or field no longer exists is stored as
  *   written; availability is read-side and never rewrites it.
  * - A stored list that does not parse is not treated as empty: the operation
@@ -131,33 +132,40 @@ function validateSource(raw: unknown): OrganizerSource {
   throw invalid;
 }
 
-/** Rows offer none or a field; Columns offer order or a field (FR-2). */
+/** A field key as stored in a field or date-order axis. */
+function isAxisFieldKey(key: unknown): key is string {
+  return (
+    typeof key === "string" &&
+    key.length > 0 &&
+    key.length <= MAX_FIELD_KEY_LENGTH &&
+    !RESERVED_KEYS.includes(key)
+  );
+}
+
+/** Rows offer none or a field; Columns offer an order or a field (FR-2). */
 function validateAxis(raw: unknown, axis: "rows" | "columns"): OrganizerAxis {
   const invalid = new OrganizerArrangementRefusalError("invalid-axis");
   if (raw === "none") {
     if (axis === "columns") throw invalid;
     return "none";
   }
-  if (raw === "order") {
+  if (raw === "order" || raw === "as-written") {
     if (axis === "rows") throw invalid;
-    return "order";
+    return raw;
   }
   if (!isPlainObject(raw)) throw invalid;
+  if (raw.kind === "chronological") {
+    if (axis === "rows" || !hasOnlyKeys(raw, ["kind", "key"])) throw invalid;
+    if (!isAxisFieldKey(raw.key)) throw invalid;
+    return { kind: "chronological", key: raw.key };
+  }
   if (raw.kind === "status" || raw.kind === "subtype") {
     if (!hasOnlyKeys(raw, ["kind"])) throw invalid;
     return { kind: raw.kind };
   }
   if (raw.kind !== "field" || !hasOnlyKeys(raw, ["kind", "key"])) throw invalid;
-  const key = raw.key;
-  if (
-    typeof key !== "string" ||
-    key.length === 0 ||
-    key.length > MAX_FIELD_KEY_LENGTH ||
-    RESERVED_KEYS.includes(key)
-  ) {
-    throw invalid;
-  }
-  return { kind: "field", key };
+  if (!isAxisFieldKey(raw.key)) throw invalid;
+  return { kind: "field", key: raw.key };
 }
 
 /**
