@@ -10,6 +10,28 @@ import {
 } from "../src/lib/models/resource";
 
 describe("OrganizerCard", () => {
+  it.each([true, false])(
+    "shows a date that is not understood, as stored and marked in text (showBody %s)",
+    (showBody) => {
+      const res = createTextResource({ name: "Winter" });
+      render(
+        <OrganizerCard
+          resource={res}
+          showBody={showBody}
+          notUnderstoodDate="the winter after the flood"
+        />,
+      );
+      expect(
+        screen.getByText("the winter after the flood, not understood"),
+      ).toBeInTheDocument();
+    },
+  );
+
+  it("says nothing about a date when none is passed", () => {
+    render(<OrganizerCard resource={createTextResource({ name: "Plain" })} />);
+    expect(screen.queryByText(/not understood/)).toBeNull();
+  });
+
   it("shows no Status line when the resource has no stored status (FR-5)", () => {
     const res = createTextResource({ name: "No Status Doc", plainText: "a b" });
     render(<OrganizerCard resource={res} showBody={false} />);

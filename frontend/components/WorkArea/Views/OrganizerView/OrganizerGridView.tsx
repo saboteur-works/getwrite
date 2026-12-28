@@ -144,7 +144,8 @@ function storedValueOf(
   card: AnyResource,
   folderSubtype: string | undefined,
 ): MetadataValue | undefined {
-  if (axis === "none" || isOrderAxis(axis)) return undefined;
+  if (axis === "none" || isSourceOrderAxis(axis)) return undefined;
+  if (typeof axis === "string") return undefined;
   if (axis.kind === "status") return card.userMetadata?.status;
   if (axis.kind === "subtype") {
     return card.type === "folder"
@@ -314,6 +315,7 @@ export default function OrganizerGridView({
         textExcerpt: excerpts[id],
       }),
       folderSubtype: folderMetadataById?.[id]?.resourceSubtype,
+      notUnderstoodDate: gridModel?.notUnderstoodDates.get(id),
       isSelected: id === selectedResourceId,
       onOpen: () => handleOpen(id),
       onSelect: () => handleSelect(id),

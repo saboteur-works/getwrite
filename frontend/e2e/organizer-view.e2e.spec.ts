@@ -111,6 +111,44 @@ test("reorders cards in As written by keyboard with visible focus (desktop, dark
   await expect(handle).not.toHaveCSS("outline-style", "none");
 });
 
+test("heads the No date column and the folder group in text (desktop, dark)", async ({
+  page,
+}) => {
+  await page.setViewportSize(DESKTOP);
+  await page.goto(
+    "/iframe.html?id=workarea-organizergrid--chronological-order&globals=colorMode:dark",
+  );
+  const headings = page.getByRole("columnheader");
+  await expect(headings).toHaveText([
+    "Rows",
+    "Chronological order by Event Date",
+    "No date",
+    "Folders",
+  ]);
+  for (const name of ["No date", "Folders"]) {
+    await expect(page.getByRole("columnheader", { name })).toBeVisible();
+  }
+  // Dated cards by date, then each other column in the order given.
+  await expect(page.getByRole("heading", { level: 3 })).toHaveText([
+    "The Lighthouse Keeper",
+    "The Crossing",
+    "Letters Home",
+    "Unsorted Fragments",
+    "Research",
+  ]);
+  await expect(
+    page.getByText("the winter after the flood, not understood"),
+  ).toBeVisible();
+
+  const dated = page.getByRole("gridcell", { name: /^All, Chronological/ });
+  await dated.focus();
+  await page.keyboard.press("ArrowRight");
+  const noDate = page.getByRole("gridcell", { name: "All, No date, 2 cards" });
+  await expect(noDate).toBeFocused();
+  // The focus ring is drawn as a box shadow.
+  await expect(noDate).not.toHaveCSS("box-shadow", "none");
+});
+
 test("organizer view default shows empty state", async ({ page }) => {
   await page.goto("/iframe.html?id=workarea-organizerview--default");
 

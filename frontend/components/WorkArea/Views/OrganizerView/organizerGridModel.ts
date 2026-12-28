@@ -8,8 +8,9 @@ import type {
   OrganizerGridModel,
   OrganizerGridPlacement,
 } from "../../../../src/lib/models/organizer-grid-types";
+import { orderByTelling } from "../../../../src/lib/models/telling-order";
 import type { MetadataValue } from "../../../../src/lib/models/types";
-import { isOrderAxis } from "./organizerAxisFields";
+import { isOrderAxis, isSourceOrderAxis } from "./organizerAxisFields";
 import { applyCardCap } from "./organizerGridCap";
 
 /**
@@ -20,11 +21,18 @@ import { applyCardCap } from "./organizerGridCap";
  * a card with several values in every matching cell, the card cap, and the
  * phone grouping. No React, Redux or `@dnd-kit` import. The axis value lists
  * are an input (they are produced elsewhere), and the cap is a parameter.
+ *
+ * A chronological order (telling-and-date-order SR-20) has columns for the
+ * dated cards, for "No date" and, when there are folder cards, for "Folders".
+ * The order itself is `orderByTelling`'s.
  */
 
 /** Key of the single row or column of an axis that is `none` (rows) or an order (columns). */
 export const ORGANIZER_ALL_ROWS_KEY = "all";
 export const ORGANIZER_ORDER_COLUMN_KEY = "order";
+/** The other columns of a chronological order, whose dated cards sit under the order column. */
+const NO_DATE_COLUMN_KEY = "no-date";
+const FOLDERS_COLUMN_KEY = "folders";
 
 const OTHER_KEY = "other";
 const NONE_KEY = "none";
@@ -36,14 +44,20 @@ export interface OrganizerGridAxisInput {
   axis: OrganizerAxis;
   /** The axis lines; required for status, subtype and field axes, `null` for `none` and order axes. */
   list: OrganizerAxisValueList | null;
-  /** Raw stored value per card id; an absent or blank entry places the card in None. */
+  /**
+   * Raw stored value per card id; an absent or blank entry places the card in
+   * None. For a chronological order, the value of its date field.
+   */
   values: ReadonlyMap<string, MetadataValue | undefined>;
   /** The order's name, heading the one column of an order axis. */
   heading?: string;
 }
 
 export interface OrganizerGridInput {
-  /** Cards in tree order. */
+  /**
+   * Cards in the source's order, which the cap counts along. Documents among
+   * themselves must be in tree order (As written), which breaks date ties.
+   */
   cards: readonly OrganizerGridCard[];
   rows: OrganizerGridAxisInput;
   columns: OrganizerGridAxisInput;
@@ -57,8 +71,13 @@ export interface OrganizerGridResult extends OrganizerGridModel {
   isSingleSequence: boolean;
   /** Whether the columns carry values a phone card should name. */
   hasColumnValues: boolean;
-  /** Ids of the shown cards in tree order. */
+  /** Ids of the shown cards in the order given. */
   shownCardIds: string[];
+  /**
+   * Stored date text that is not understood, by card id, in a chronological
+   * order; empty in every other arrangement.
+   */
+  notUnderstoodDates: ReadonlyMap<string, string>;
 }
 
 const isFieldLike = (axis: OrganizerAxis): boolean =>
@@ -106,6 +125,70 @@ function buildAxisLines(
     },
   );
   return lines;
+}
+
+/** The cards of a chronological order, placed along it and beside it. */
+interface DateArrangement {
+  /** Dated cards by date, then undated ones, then folder cards. */
+  cards: OrganizerGridCard[];
+  columnOf: ReadonlyMap<string, string>;
+  notUnderstood: ReadonlyMap<string, string>;
+}
+
+function arrangeByDate(
+  cards: readonly OrganizerGridCard[],
+  dateKey: string,
+  values: OrganizerGridAxisInput["values"],
+): DateArrangement {
+  // Folder cards are dropped by the ordering and keep the order given.
+  const order = orderByTelling(
+    cards.map((card) => ({
+      id: card.id,
+      type: card.kind,
+      userMetadata: { [dateKey]: values.get(card.id) },
+      card,
+    })),
+    dateKey,
+  );
+  const dated = order.chronological.map((entry) => entry.document.card);
+  const undated = order.undated.map((entry) => entry.document.card);
+  const folders = cards.filter((card) => card.kind === "folder");
+  const columnOf = new Map<string, string>();
+  for (const [group, key] of [
+    [dated, ORGANIZER_ORDER_COLUMN_KEY],
+    [undated, NO_DATE_COLUMN_KEY],
+    [folders, FOLDERS_COLUMN_KEY],
+  ] as const) {
+    for (const card of group) columnOf.set(card.id, key);
+  }
+  const notUnderstood = new Map<string, string>();
+  for (const entry of order.undated) {
+    if (entry.notUnderstood !== null) {
+      notUnderstood.set(entry.document.id, entry.notUnderstood);
+    }
+  }
+  return { cards: [...dated, ...undated, ...folders], columnOf, notUnderstood };
+}
+
+/**
+ * The columns of a chronological order. None of them refuses a drop by itself:
+ * a drop's column is not written, and the row decides what is.
+ */
+function buildDateColumns(
+  heading: string | undefined,
+  hasFolders: boolean,
+): OrganizerAxisValue[] {
+  const column = (key: string, label: string): OrganizerAxisValue => ({
+    key,
+    kind: "value",
+    label,
+    isDropTarget: true,
+  });
+  return [
+    column(ORGANIZER_ORDER_COLUMN_KEY, heading ?? "Chronological order"),
+    column(NO_DATE_COLUMN_KEY, "No date"),
+    ...(hasFolders ? [column(FOLDERS_COLUMN_KEY, "Folders")] : []),
+  ];
 }
 
 /** Tokens a stored value names; `null` entries are values no list can match. */
@@ -168,9 +251,10 @@ function needsOther(
 const cellKey = (r: string, c: string): string => `${r}\u0000${c}`;
 
 /**
- * Places the cards (after the cap, in tree order) into the grid. Every
- * row-by-column cell exists, empty or not. A card is counted once however many
- * cells hold it; each of its placements says how many other cells hold it.
+ * Places the cards left by the cap into the grid, in the order given or, for a
+ * chronological order, by date. Every row-by-column cell exists, empty or not.
+ * A card is counted once however many cells hold it; each of its placements
+ * says how many other cells hold it.
  */
 export function buildOrganizerGridModel(
   input: OrganizerGridInput,
@@ -178,10 +262,17 @@ export function buildOrganizerGridModel(
   const { shown, notShown } = applyCardCap(input.cards.length, input.cap);
   const cards = input.cards.slice(0, shown);
   const rows = buildAxisLines(input.rows, needsOther(input.rows, cards));
-  const columns = buildAxisLines(
-    input.columns,
-    needsOther(input.columns, cards),
-  );
+  const columnsAxis = input.columns.axis;
+  const byDate =
+    typeof columnsAxis === "object" && columnsAxis.kind === "chronological"
+      ? arrangeByDate(cards, columnsAxis.key, input.columns.values)
+      : null;
+  const columns = byDate
+    ? buildDateColumns(
+        input.columns.heading,
+        cards.some((c) => c.kind === "folder"),
+      )
+    : buildAxisLines(input.columns, needsOther(input.columns, cards));
   const rowValueLines = rows.filter((l) => l.kind === "value");
   const colValueLines = columns.filter((l) => l.kind === "value");
 
@@ -201,9 +292,12 @@ export function buildOrganizerGridModel(
 
   const rowIndex = new Map(rows.map((r, i) => [r.key, i]));
   const colIndex = new Map(columns.map((c, i) => [c.key, i]));
-  for (const card of cards) {
+  for (const card of byDate?.cards ?? cards) {
     const rowKeys = lineKeysFor(input.rows, rowValueLines, card.id);
-    const colKeys = lineKeysFor(input.columns, colValueLines, card.id);
+    const dateColumn = byDate?.columnOf.get(card.id);
+    const colKeys = dateColumn
+      ? [dateColumn]
+      : lineKeysFor(input.columns, colValueLines, card.id);
     const coords = rowKeys
       .flatMap((r) => colKeys.map((c) => ({ r, c })))
       .sort(
@@ -230,9 +324,10 @@ export function buildOrganizerGridModel(
     shownCardCount: shown,
     notShownCount: notShown,
     isSingleSequence:
-      input.rows.axis === "none" && isOrderAxis(input.columns.axis),
+      input.rows.axis === "none" && isSourceOrderAxis(input.columns.axis),
     hasColumnValues: isFieldLike(input.columns.axis),
     shownCardIds: cards.map((c) => c.id),
+    notUnderstoodDates: byDate?.notUnderstood ?? new Map<string, string>(),
   };
 }
 

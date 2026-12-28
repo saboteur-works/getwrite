@@ -16,7 +16,10 @@ import {
   buildOrganizerPhoneGroups,
   type OrganizerGridResult,
 } from "../../components/WorkArea/Views/OrganizerView/organizerGridModel";
-import { createTextResource } from "../../src/lib/models/resource-factory";
+import {
+  createFolderResource,
+  createTextResource,
+} from "../../src/lib/models/resource-factory";
 import type { AnyResource } from "../../src/lib/models/types";
 import type {
   OrganizerArrangement,
@@ -155,7 +158,13 @@ function bodyOf(scenario: Scenario, cardId: string): string {
   return resource && "plainText" in resource ? (resource.plainText ?? "") : "";
 }
 
-function GridFrame({ scenario }: { scenario: Scenario }): JSX.Element {
+function GridFrame({
+  scenario,
+  label = "Organizer grid by status and act",
+}: {
+  scenario: Scenario;
+  label?: string;
+}): JSX.Element {
   return (
     <div className="p-4">
       <OrganizerGrid
@@ -164,10 +173,11 @@ function GridFrame({ scenario }: { scenario: Scenario }): JSX.Element {
         getCardProps={(cardId) => ({
           showBody: true,
           body: bodyOf(scenario, cardId),
+          notUnderstoodDate: scenario.model.notUnderstoodDates.get(cardId),
           onOpen: action("onOpen"),
           onSelect: action("onSelect"),
         })}
-        label="Organizer grid by status and act"
+        label={label}
       />
     </div>
   );
@@ -209,6 +219,63 @@ export const TwoAxisGrid: Story = {
     ).toBeInTheDocument();
     // The duplicate's first appearance is unmarked; the second is marked.
     await expect(canvas.getAllByText("also in 1 other cell")).toHaveLength(1);
+  },
+};
+
+function buildChronologicalScenario(): Scenario {
+  const document = (name: string, storyDate?: string): AnyResource =>
+    createTextResource({
+      name,
+      plainText: "",
+      userMetadata: storyDate ? { storyDate } : {},
+    });
+  const resources: AnyResource[] = [
+    document("The Crossing", "March 1848"),
+    document("The Lighthouse Keeper", "1847-03-12"),
+    document("Letters Home", "the winter after the flood"),
+    document("Unsorted Fragments"),
+    createFolderResource({ name: "Research" }),
+  ];
+  const model = buildOrganizerGridModel({
+    cards: resources.map((r) => ({
+      id: r.id,
+      kind: r.type === "folder" ? ("folder" as const) : ("resource" as const),
+    })),
+    rows: { axis: "none", list: null, values: new Map() },
+    columns: {
+      axis: { kind: "chronological", key: "storyDate" },
+      list: null,
+      values: new Map(resources.map((r) => [r.id, r.userMetadata?.storyDate])),
+      heading: "Chronological order by Event Date",
+    },
+    cap: null,
+  });
+  return { byId: new Map(resources.map((r) => [r.id, r])), model };
+}
+
+/**
+ * Chronological order: dated cards by date, a "No date" column (one stored
+ * value not understood) and a group of folder cards. Story id
+ * `workarea-organizergrid--chronological-order`.
+ */
+export const ChronologicalOrder: Story = {
+  render: () => (
+    <GridFrame
+      scenario={buildChronologicalScenario()}
+      label="Organizer grid by Event Date"
+    />
+  ),
+  play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      canvas.getByRole("columnheader", { name: "No date" }),
+    ).toBeInTheDocument();
+    await expect(
+      canvas.getByRole("columnheader", { name: "Folders" }),
+    ).toBeInTheDocument();
+    await expect(
+      canvas.getByText("the winter after the flood, not understood"),
+    ).toBeInTheDocument();
   },
 };
 

@@ -53,6 +53,19 @@ export const Selected: Story = {
   },
 };
 
+// In a chronological order, a date that is not understood is shown as stored
+// and marked in text, with or without a body.
+export const DateNotUnderstood: Story = {
+  args: {
+    resource: sample,
+    showBody: true,
+    body: "A short body preview, sourced from the project's configured card-body source (a metadata field or a text excerpt).",
+    notUnderstoodDate: "the winter after the flood",
+    onOpen: action("onOpen"),
+    onSelect: action("onSelect"),
+  },
+};
+
 // Demonstrates the drag handle in its normal, enabled state (FR-1, FR-2,
 // FR-5): a plausible `dragHandleAttributes`/`dragHandleListeners` pair (the
 // shape `@dnd-kit/sortable`'s `useSortable()` returns) is passed through so

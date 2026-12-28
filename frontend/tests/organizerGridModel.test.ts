@@ -373,14 +373,11 @@ describe("buildOrganizerGridModel: rows none with columns order", () => {
     expect(cellIds(m, "all", "order")).toEqual(["b", "a", "c"]);
   });
 
-  it.each([
-    "as-written" as const,
-    { kind: "chronological" as const, key: "storyDate" },
-  ])("places the order %j in the one order column, not a field", (axis) => {
+  it("places As written in the one order column, not a field", () => {
     const m = buildOrganizerGridModel({
       cards: [card("b"), card("a")],
       rows: noAxis,
-      columns: { axis, list: null, values: new Map() },
+      columns: { axis: "as-written", list: null, values: new Map() },
       cap: null,
     });
     expect(m.isSingleSequence).toBe(true);
@@ -490,7 +487,156 @@ describe("order column heading (telling-and-date-order SR-1)", () => {
         ...orderAxis,
         axis: { kind: "chronological", key: "storyDate" },
       }),
-    ).toEqual(["Chronological order"]);
+    ).toEqual(["Chronological order", "No date"]);
+  });
+});
+
+describe("chronological order (telling-and-date-order SR-2, SR-20)", () => {
+  const folder = (id: string): OrganizerGridCard => ({ id, kind: "folder" });
+  const byDate = (
+    values: Record<string, MetadataValue | undefined>,
+  ): OrganizerGridAxisInput => ({
+    axis: { kind: "chronological", key: "storyDate" },
+    list: null,
+    values: new Map(Object.entries(values)),
+    heading: "Chronological order by Event Date",
+  });
+  const build = (
+    cards: OrganizerGridCard[],
+    values: Record<string, MetadataValue | undefined>,
+    rows: OrganizerGridAxisInput = noAxis,
+    cap: number | null = null,
+  ) => buildOrganizerGridModel({ cards, rows, columns: byDate(values), cap });
+  const columnLabels = (m: OrganizerGridResult) =>
+    m.columns.map((c) => c.label);
+
+  it("orders dated cards by date in each cell, equal dates as written", () => {
+    const m = build(["a", "b", "c", "d"].map(card), {
+      a: "1900",
+      b: "1850",
+      c: "1900",
+      d: "1847-03-12",
+    });
+    expect(cellIds(m, "all", "order")).toEqual(["d", "b", "a", "c"]);
+    expect(m.isSingleSequence).toBe(false);
+    expect(m.hasColumnValues).toBe(false);
+  });
+
+  it("puts undated cards in a No date column in the order given, shown when empty", () => {
+    const m = build(["a", "b", "c", "d"].map(card), {
+      b: "the winter",
+      c: "1850",
+      d: "",
+    });
+    expect(columnLabels(m)).toEqual([
+      "Chronological order by Event Date",
+      "No date",
+    ]);
+    expect(cellIds(m, "all", "no-date")).toEqual(["a", "b", "d"]);
+    const full = build([card("a")], { a: "1850" });
+    expect(columnLabels(full)).toContain("No date");
+    expect(cellIds(full, "all", "no-date")).toEqual([]);
+  });
+
+  it("keeps the stored text only of dates that are not understood", () => {
+    const m = build([card("a"), card("b"), card("c"), card("d"), folder("f")], {
+      b: "the winter",
+      c: "1850",
+      d: "",
+      f: "spring",
+    });
+    expect([...m.notUnderstoodDates]).toEqual([["b", "the winter"]]);
+  });
+
+  it("groups folder cards in the order given, only when there are any", () => {
+    const m = build([folder("f2"), card("a"), folder("f1")], {
+      a: "1850",
+      f2: "1900",
+      f1: "1800",
+    });
+    expect(columnLabels(m)).toEqual([
+      "Chronological order by Event Date",
+      "No date",
+      "Folders",
+    ]);
+    expect(cellIds(m, "all", "folders")).toEqual(["f2", "f1"]);
+    expect(cellIds(m, "all", "order")).toEqual(["a"]);
+    expect(cellIds(m, "all", "no-date")).toEqual([]);
+    expect(columnLabels(build([card("a")], {}))).not.toContain("Folders");
+  });
+
+  it("keeps every card in its row or rows", () => {
+    const m = build(
+      [card("a"), card("b"), card("c"), folder("f")],
+      { a: "1900", b: "1800" },
+      fieldAxis({ kind: "field", key: "t" }, ["p", "q"], {
+        a: ["p", "q"],
+        b: "p",
+        c: "q",
+        f: "q",
+      }),
+    );
+    expect(cellIds(m, "p", "order")).toEqual(["b", "a"]);
+    expect(cellIds(m, "q", "order")).toEqual(["a"]);
+    expect(cellIds(m, "q", "no-date")).toEqual(["c"]);
+    expect(cellIds(m, "q", "folders")).toEqual(["f"]);
+    expect(cellIds(m, "p", "no-date")).toEqual([]);
+    const second = m.cells
+      .find((c) => c.rowKey === "q" && c.columnKey === "order")!
+      .placements.at(0);
+    expect(second).toMatchObject({ appearance: 1, alsoInOtherCells: 1 });
+  });
+
+  it("caps the order given first, then shows those cards by date", () => {
+    const m = build(
+      [folder("f"), card("c"), card("a"), card("b")],
+      { c: "1900", a: "1800", b: "1700" },
+      noAxis,
+      3,
+    );
+    expect(m.notShownCount).toBe(1);
+    expect(m.shownCardIds).toEqual(["f", "c", "a"]);
+    expect(cellIds(m, "all", "order")).toEqual(["a", "c"]);
+    expect(cellIds(m, "all", "folders")).toEqual(["f"]);
+  });
+
+  it("past 500 keeps the cards today's order keeps", () => {
+    const cards = Array.from({ length: 502 }, (_, i) => card(`d${i}`));
+    // The latest in the source order are the earliest dated.
+    const values = Object.fromEntries(
+      cards.map((c, i) => [c.id, String(2000 - i)]),
+    );
+    const m = build(cards, values, noAxis, 500);
+    const today = buildOrganizerGridModel({
+      cards,
+      rows: noAxis,
+      columns: orderAxis,
+      cap: 500,
+    });
+    expect(m.notShownCount).toBe(2);
+    expect(m.shownCardIds).toEqual(today.shownCardIds);
+    expect(cellIds(m, "all", "order")).toEqual(
+      [...today.shownCardIds].reverse(),
+    );
+  });
+
+  it("does not say a cell cannot take a drop because of its column", () => {
+    const m = build(
+      [card("a"), folder("f")],
+      {},
+      fieldAxis({ kind: "status" }, ["d"], {}),
+    );
+    expect(m.columns.map((c) => c.isDropTarget)).toEqual([true, true, true]);
+  });
+
+  it("has no stored date text in any other order", () => {
+    const m = buildOrganizerGridModel({
+      cards: [card("a")],
+      rows: noAxis,
+      columns: { ...orderAxis, values: new Map([["a", "the winter"]]) },
+      cap: null,
+    });
+    expect(m.notUnderstoodDates.size).toBe(0);
   });
 });
 

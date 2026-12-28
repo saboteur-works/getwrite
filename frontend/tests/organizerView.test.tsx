@@ -2611,6 +2611,153 @@ describe("OrganizerView order choices (telling-and-date-order SR-14, SR-15, SR-1
     expect(columns()).toHaveDisplayValue("Folders first");
   });
 
+  /**
+   * The order store with Event Dates: Alpha 1900, Bravo 1850, Charlie not
+   * understood, Deep none, and the folder card Sub.
+   */
+  function makeDatedStore(cardBody?: OrganizerCardBodyConfig) {
+    const store = makeOrderStore();
+    if (cardBody) {
+      store.dispatch(
+        setProject({
+          id: PROJECT_ID,
+          name: "Proj",
+          rootPath: "/projects/p1",
+          folders: [],
+          resources: [],
+          statuses: ["Draft", "Final"],
+          metadataSchema: orderSchema,
+          features: { timeline: true },
+          organizerCardBody: cardBody,
+        }),
+      );
+    }
+    const dates: Record<string, string> = {
+      Alpha: "1900",
+      Bravo: "1850",
+      Charlie: "the winter",
+    };
+    store.dispatch(
+      setResources(
+        store
+          .getState()
+          .resources.resources.map((r) => ({
+            ...r,
+            userMetadata: { ...r.userMetadata, storyDate: dates[r.name] ?? "" },
+          })),
+      ),
+    );
+    return store;
+  }
+
+  const titlesIn = (name: RegExp): (string | null)[] =>
+    within(screen.getByRole("gridcell", { name }))
+      .queryAllByRole("heading", { level: 3 })
+      .map((h: HTMLElement) => h.textContent);
+  const columnNames = (): (string | null)[] =>
+    screen
+      .getAllByRole("columnheader")
+      .map((h: HTMLElement) => h.textContent)
+      .slice(1);
+
+  it("shows dated cards by date, a No date column and a folder group, and writes nothing", () => {
+    renderGrid(makeDatedStore());
+    pick("Columns", eventDate);
+    expect(columnNames()).toEqual([
+      "Chronological order by Event Date",
+      "No date",
+      "Folders",
+    ]);
+    expect(titlesIn(/^All, Chronological/)).toEqual(["Bravo", "Alpha"]);
+    expect(titlesIn(/^All, No date/)).toEqual(["Charlie"]);
+    expect(titlesIn(/^All, Folders/)).toEqual(["Sub"]);
+    expect(vi.mocked(reorderResources)).not.toHaveBeenCalled();
+    expect(vi.mocked(setOrganizerFields)).not.toHaveBeenCalled();
+  });
+
+  it("keeps each card in its row, with no folder group where there are no folder cards", () => {
+    renderGrid(makeDatedStore());
+    pick("Source", "descendants");
+    pick("Columns", eventDate);
+    pick("Rows", "status");
+    expect(columnNames()).toEqual([
+      "Chronological order by Event Date",
+      "No date",
+    ]);
+    expect(titlesIn(/^Draft, Chronological/)).toEqual(["Alpha"]);
+    expect(titlesIn(/^Draft, No date/)).toEqual(["Deep"]);
+    expect(titlesIn(/^Final, Chronological/)).toEqual(["Bravo"]);
+    expect(titlesIn(/^None, No date/)).toEqual(["Charlie"]);
+  });
+
+  it.each<[string, OrganizerCardBodyConfig | undefined, boolean]>([
+    ["unset", undefined, true],
+    ["none", { source: "none" }, true],
+    ["the date field", { source: "field", fieldKey: "storyDate" }, true],
+    ["a text excerpt", { source: "text-excerpt", excerptLength: 50 }, true],
+    ["hidden bodies", undefined, false],
+  ])(
+    "shows stored text marked not understood with the card body %s",
+    (_name, cardBody, showBody) => {
+      vi.mocked(fetchResourceExcerptsOrThrow).mockResolvedValue({});
+      renderGrid(makeDatedStore(cardBody), { showBody });
+      pick("Columns", eventDate);
+      expect(
+        screen.getByText("the winter, not understood"),
+      ).toBeInTheDocument();
+    },
+  );
+
+  it("applies the filters, keeping the No date column when it is empty", () => {
+    renderGrid(makeDatedStore());
+    pick("Columns", eventDate);
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+    pick("Filter by status", "Draft");
+    expect(titlesIn(/^All, Chronological/)).toEqual(["Alpha"]);
+    expect(titlesIn(/^All, No date/)).toEqual([]);
+    expect(columnNames()).not.toContain("Folders");
+  });
+
+  it("caps the cards of Folders first, then shows them by date, with N not shown", () => {
+    renderGrid(makeDatedStore(), { cardCap: 3 });
+    pick("Columns", eventDate);
+    // Folders first keeps Sub, Alpha and Bravo; Charlie is past the cap.
+    expect(titlesIn(/^All, Chronological/)).toEqual(["Bravo", "Alpha"]);
+    expect(titlesIn(/^All, No date/)).toEqual([]);
+    expect(titlesIn(/^All, Folders/)).toEqual(["Sub"]);
+    expect(screen.getByText(/1 not shown/)).toBeInTheDocument();
+  });
+
+  it("writes nothing for a drop on another column of the card's row, and only the row field for another row", async () => {
+    vi.mocked(setOrganizerFields).mockResolvedValue({
+      status: "done",
+      resourceId: "x",
+    });
+    const store = makeDatedStore();
+    const alphaId = store
+      .getState()
+      .resources.resources.find((r) => r.name === "Alpha")!.id;
+    renderGrid(store);
+    pick("Columns", eventDate);
+    pick("Rows", "status");
+    const drop = async (rowKey: string, columnKey: string) =>
+      act(async () => {
+        (capturedOnDragEnd as (e: unknown) => void)({
+          active: { id: cardDraggableId(alphaId, "Draft", "order") },
+          over: { id: cellDroppableId(rowKey, columnKey) },
+        });
+      });
+    await drop("Draft", "no-date");
+    await drop("Draft", "folders");
+    expect(vi.mocked(setOrganizerFields)).not.toHaveBeenCalled();
+    await drop("Final", "no-date");
+    expect(vi.mocked(setOrganizerFields)).toHaveBeenCalledWith("p1", {
+      resourceId: alphaId,
+      changes: [{ target: { kind: "status" }, op: "set", value: "Final" }],
+    });
+    expect(vi.mocked(reorderResources)).not.toHaveBeenCalled();
+  });
+
   async function loadedOrderStore(arrangements: OrganizerArrangement[]) {
     const store = makeOrderStore({ timeline: true }, arrangements);
     vi.mocked(fetchSavedQueryList).mockResolvedValueOnce({

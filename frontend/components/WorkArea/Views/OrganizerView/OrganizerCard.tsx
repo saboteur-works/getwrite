@@ -108,6 +108,12 @@ export interface OrganizerCardProps {
    * notes preview or a child count, whatever `showBody` and `body` say.
    */
   folderSubtype?: string;
+  /**
+   * The stored value of the card's date that is not understood, in a
+   * chronological order (telling-and-date-order SR-20). Shown with its mark
+   * whatever `showBody` and `body` say.
+   */
+  notUnderstoodDate?: string;
 }
 
 /**
@@ -159,6 +165,7 @@ export default function OrganizerCard({
   isDragDisabled = false,
   dragDisabledReason,
   folderSubtype,
+  notUnderstoodDate,
 }: OrganizerCardProps): JSX.Element {
   /** Best-effort display title fallback chain. */
   const title = (resource as any).title ?? resource.name ?? "Untitled";
@@ -192,7 +199,8 @@ export default function OrganizerCard({
     <Card
       as="article"
       ref={cardRef}
-      className={`h-48 border${isSelected ? " resource-tree-item--selected" : ""}`}
+      // The date line needs its own room, so such a card may grow.
+      className={`${notUnderstoodDate === undefined ? "h-48" : "min-h-48"} border${isSelected ? " resource-tree-item--selected" : ""}`}
       style={composedStyle}
       aria-labelledby={`res-${resource.id}-title`}
     >
@@ -248,6 +256,12 @@ export default function OrganizerCard({
           {updated ? new Date(updated).toLocaleDateString() : ""}
         </div>
       </header>
+
+      {notUnderstoodDate !== undefined && (
+        <p className="text-xs mb-2 break-words text-gw-primary">
+          {notUnderstoodDate}, not understood
+        </p>
+      )}
 
       {showBody && body && resource.type !== "folder" && (
         <div className="text-sm mb-3 overflow-y-auto h-16 text-gw-primary">
