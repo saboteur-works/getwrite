@@ -21,6 +21,7 @@ import { validateResource } from "./resource-factory";
 import { plainTextToTipTapDocument } from "./tiptap-doc";
 import { countWords } from "../word-count";
 import { writeSidecar } from "./sidecar";
+import { isLockedAccessError } from "./locked-access";
 import type {
   AnyResource,
   AudioResource,
@@ -39,16 +40,23 @@ function isFolderResource(resource: AnyResource): resource is Folder {
 }
 
 /**
- * Reads the `id` from a `folder.json` at `dir`, or `null` if the descriptor is
- * absent or unreadable. Used to detect slug collisions before overwriting.
+ * Whether `folderId` may write its `folder.json` in `dir`: only where there is
+ * none yet, or where the one there is its own. One that cannot be read or has
+ * no id may be another folder's, so its directory is taken.
+ *
+ * @throws A locked-access error, as it is.
  */
-async function readFolderDescriptorId(dir: string): Promise<string | null> {
+async function isFolderDirUsable(
+  dir: string,
+  folderId: string,
+): Promise<boolean> {
   try {
     const raw = await readFile(path.join(dir, "folder.json"), "utf8");
-    const parsed = JSON.parse(raw) as { id?: unknown };
-    return typeof parsed.id === "string" ? parsed.id : null;
-  } catch {
-    return null;
+    const parsed = JSON.parse(raw) as { id?: unknown } | null;
+    return parsed?.id === folderId;
+  } catch (err) {
+    if (isLockedAccessError(err)) throw err;
+    return (err as NodeJS.ErrnoException).code === "ENOENT";
   }
 }
 
@@ -66,8 +74,9 @@ const SAFE_FOLDER_SLUG = /^[a-z0-9_-]+$/i;
  * own directory:
  * - If `folders/<slug>/` is free or already holds *this* folder, use it.
  * - Otherwise fall back to `folders/<slug>-<id-prefix>/`, and finally to
- *   `folders/<slug>-<full-id>/` in the astronomically unlikely event the
- *   prefixed directory is itself taken by a different folder.
+ *   `folders/<slug>-<full-id>/` if the prefixed directory is taken too.
+ *
+ * @throws When all three are taken, or a locked-access error.
  */
 async function resolveFolderDir(
   projectPath: string,
@@ -80,19 +89,18 @@ async function resolveFolderDir(
   const slug =
     folder.slug && SAFE_FOLDER_SLUG.test(folder.slug) ? folder.slug : folder.id;
 
-  const preferred = path.join(foldersRoot, slug);
-  const preferredOwner = await readFolderDescriptorId(preferred);
-  if (preferredOwner === null || preferredOwner === folder.id) {
-    return preferred;
+  const names = [
+    slug,
+    `${slug}-${folder.id.slice(0, 8)}`,
+    `${slug}-${folder.id}`,
+  ];
+  for (const name of names) {
+    const dir = path.join(foldersRoot, name);
+    if (await isFolderDirUsable(dir, folder.id)) return dir;
   }
-
-  const prefixed = path.join(foldersRoot, `${slug}-${folder.id.slice(0, 8)}`);
-  const prefixedOwner = await readFolderDescriptorId(prefixed);
-  if (prefixedOwner === null || prefixedOwner === folder.id) {
-    return prefixed;
-  }
-
-  return path.join(foldersRoot, `${slug}-${folder.id}`);
+  throw new Error(
+    `The folder was not saved: folders/${slug}/folder.json is taken or cannot be read, and so are the other places it could go.`,
+  );
 }
 
 /**
