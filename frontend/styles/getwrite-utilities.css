@@ -43,7 +43,7 @@
      * Placed here (not :root) so this class-selector wins over the :root defaults
      * in the component-scoped timeline.css, regardless of stylesheet load order.
      * var(--color-gw-*) references lazy-resolve to whichever mode is active. */
-  --timeline-bg: var(--color-gw-chrom2);
+  --timeline-bg: var(--color-gw-chrome2);
   --timeline-track-bg: var(--color-gw-chrome);
   --timeline-axis-color: var(--color-gw-border);
   --timeline-axis-label-size: 9px;

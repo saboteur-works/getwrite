@@ -150,6 +150,24 @@ describe("DateBox: commit", () => {
     },
   );
 
+  it("shows an imported date and leaves it unwritten (D-47)", async () => {
+    const { user, box, onCommit, unmount } = setup({
+      value: "2024-01-05 10:00:30.12345 -0500",
+    });
+    expect(box).toHaveValue("5 January 2024, 10:00");
+    expect(box).toHaveAccessibleDescription(
+      "Read as day and time: 5 January 2024, 10:00. CE.",
+    );
+    await user.click(box);
+    await user.keyboard("{Enter}");
+    await user.tab();
+    await act(async () => {
+      await flushPendingSaves();
+    });
+    unmount();
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+
   it("commits nothing when typing returns to what was shown", async () => {
     const { user, box, onCommit } = setup({ value: "12 March 1847" });
     await user.type(box, "x{Backspace}");

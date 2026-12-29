@@ -85,8 +85,9 @@ describe("EditContextMenu", () => {
   it("clicking Copy writes selected text to clipboard", async () => {
     renderWithInput();
     openMenu(0, 5); // "hello" selected
+    fireEvent.click(screen.getByText("Copy"));
     await act(async () => {
-      fireEvent.click(screen.getByText("Copy"));
+      vi.runAllTimers();
     });
     expect(clipboardWriteText).toHaveBeenCalledWith("hello");
   });
@@ -95,14 +96,34 @@ describe("EditContextMenu", () => {
     renderWithInput();
     openMenu(0, 5);
     fireEvent.click(screen.getByText("Cut"));
+    act(() => vi.runAllTimers());
     expect(execCommand).toHaveBeenCalledWith("cut");
+  });
+
+  it("cuts with the field focused and its selection in place, not from under the open menu", () => {
+    renderWithInput();
+    const input = screen.getByTestId("field") as HTMLInputElement;
+    let atCut: [Element | null, number | null, number | null] | null = null;
+    execCommand.mockImplementation(() => {
+      atCut = [
+        document.activeElement,
+        input.selectionStart,
+        input.selectionEnd,
+      ];
+      return true;
+    });
+    openMenu(0, 5);
+    fireEvent.click(screen.getByText("Cut"));
+    act(() => vi.runAllTimers());
+    expect(atCut).toEqual([input, 0, 5]);
   });
 
   it("clicking Paste reads from clipboard and inserts text at cursor", async () => {
     renderWithInput();
     openMenu(0, 0); // cursor at start, no selection
+    fireEvent.click(screen.getByText("Paste"));
     await act(async () => {
-      fireEvent.click(screen.getByText("Paste"));
+      vi.runAllTimers();
     });
     expect(clipboardReadText).toHaveBeenCalled();
     const input = screen.getByTestId("field") as HTMLInputElement;
@@ -113,6 +134,7 @@ describe("EditContextMenu", () => {
     renderWithInput();
     openMenu(0, 0);
     fireEvent.click(screen.getByText("Select All"));
+    act(() => vi.runAllTimers());
     const input = screen.getByTestId("field") as HTMLInputElement;
     expect(input.selectionStart).toBe(0);
     expect(input.selectionEnd).toBe("hello world".length);

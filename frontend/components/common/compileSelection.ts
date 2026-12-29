@@ -33,12 +33,20 @@ export function buildCompileTree(resources: AnyResource[]): CompileTree {
   return buildResourceTree(resources);
 }
 
-/** Returns child IDs of a node sorted by orderIndex. */
+/**
+ * Returns child IDs of a node in the resource tree's order: by orderIndex,
+ * with a folder before a document on a tie. The tree gets that tie rule from
+ * the store listing folders first (D-58); compile's callers list documents
+ * first, so it is stated here. Two tied items of one kind keep the order the
+ * resources were given in, as in the tree.
+ */
 export function sortedChildren(nodeId: string, tree: CompileTree): string[] {
   const node = tree[nodeId];
   if (!node) return [];
   return [...node.children].sort(
-    (a, b) => (tree[a]?.orderIndex ?? 0) - (tree[b]?.orderIndex ?? 0),
+    (a, b) =>
+      (tree[a]?.orderIndex ?? 0) - (tree[b]?.orderIndex ?? 0) ||
+      Number(tree[b]?.isFolder ?? false) - Number(tree[a]?.isFolder ?? false),
   );
 }
 

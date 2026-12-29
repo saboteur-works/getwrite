@@ -346,3 +346,68 @@ describe("orderResourceIdsByTreePosition", () => {
     expect(result).toEqual(["r1", "r2", "r3", "r4"]);
   });
 });
+
+describe("tied orderIndex (D-58): compile follows the resource tree", () => {
+  const item = (
+    id: string,
+    type: "folder" | "text",
+    orderIndex: number,
+    folderId?: string,
+  ): AnyResource =>
+    ({
+      id,
+      slug: id,
+      name: id,
+      type,
+      createdAt: "",
+      updatedAt: "",
+      userMetadata: {},
+      orderIndex,
+      folderId,
+    }) as AnyResource;
+
+  // Documents listed before folders, as compile's callers pass them.
+  const tied = [
+    item("A", "text", 0),
+    item("C", "text", 1),
+    item("B", "text", 0, "S"),
+    item("S", "folder", 0),
+  ];
+
+  it("puts a folder before a document that has the same orderIndex", () => {
+    const tree = buildCompileTree(tied);
+    expect(getDescendantLeafIds(ROOT_ITEM_ID, tree)).toEqual(["B", "A", "C"]);
+    expect([...initAllChecked(tree)]).toEqual(["B", "A", "C"]);
+    expect(orderResourceIdsByTreePosition(tied, ["A", "B"])).toEqual([
+      "B",
+      "A",
+    ]);
+  });
+
+  it("keeps the given order for two tied items of the same kind", () => {
+    const tree = buildCompileTree([
+      item("x", "text", 0),
+      item("y", "text", 0),
+      item("g", "text", 0, "G"),
+      item("h", "text", 0, "H"),
+      item("H", "folder", 0),
+      item("G", "folder", 0),
+    ]);
+    expect(getDescendantLeafIds(ROOT_ITEM_ID, tree)).toEqual([
+      "h",
+      "g",
+      "x",
+      "y",
+    ]);
+  });
+
+  it("leaves an untied order alone, folders and documents mixed", () => {
+    const tree = buildCompileTree([
+      item("A", "text", 0),
+      item("C", "text", 2),
+      item("B", "text", 0, "S"),
+      item("S", "folder", 1),
+    ]);
+    expect(getDescendantLeafIds(ROOT_ITEM_ID, tree)).toEqual(["A", "B", "C"]);
+  });
+});

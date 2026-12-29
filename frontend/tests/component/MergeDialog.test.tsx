@@ -339,7 +339,7 @@ describe("MergeDialog date fields (SR-7)", () => {
     render(
       dialog({ preview: offering("storyDate", "1847-03-12", "the 1800s") }),
     );
-    const options = optionTexts(/storyDate/);
+    const options = optionTexts(/Event Date/);
     expect(options[1]).toBe("Chapter 2: 12 March 1847");
     expect(options[2]).toBe("Chapter 3: the 1800s");
   });
@@ -351,18 +351,18 @@ describe("MergeDialog date fields (SR-7)", () => {
         {dialog({ preview: offering("founded", "c. 1847-03-04T21:30") })}
       </Provider>,
     );
-    expect(optionTexts(/founded/)[1]).toBe("Chapter 2: c. 4 March 1847, 21:30");
+    expect(optionTexts(/Founded/)[1]).toBe("Chapter 2: c. 4 March 1847, 21:30");
     rerender(
       <Provider store={store}>
         {dialog({ preview: offering("note", "1847-03-12") })}
       </Provider>,
     );
-    expect(optionTexts(/note/)[1]).toBe("Chapter 2: 1847-03-12");
+    expect(optionTexts(/Note/)[1]).toBe("Chapter 2: 1847-03-12");
   });
 
   it("shows a value that is not a string as before", () => {
     render(dialog({ preview: offering("storyDate", 1847) }));
-    expect(optionTexts(/storyDate/)[1]).toBe("Chapter 2: 1847");
+    expect(optionTexts(/Event Date/)[1]).toBe("Chapter 2: 1847");
   });
 
   it("confirms with the source of the chosen value, so the stored value is what is kept", async () => {
@@ -370,7 +370,7 @@ describe("MergeDialog date fields (SR-7)", () => {
     const preview = offering("storyDate", "1847-03-12");
     render(dialog({ preview }));
     await user.selectOptions(
-      screen.getByRole("combobox", { name: /storyDate/ }),
+      screen.getByRole("combobox", { name: /Event Date/ }),
       A,
     );
     await user.click(screen.getByRole("button", { name: "Merge" }));
@@ -378,6 +378,70 @@ describe("MergeDialog date fields (SR-7)", () => {
       { field: "storyDate", sourceDocumentId: A },
     ]);
     expect(preview.metadata[0].values[0].value).toBe("1847-03-12");
+  });
+});
+
+describe("MergeDialog field headings (D-54)", () => {
+  const OFFERS: MergePreviewData["metadata"] = [
+    { field: "status", values: [{ documentId: A, value: "Final" }] },
+    { field: "storyDate", values: [{ documentId: A, value: "1847-03-12" }] },
+    { field: "mood-key", values: [{ documentId: A, value: ["calm"] }] },
+    { field: "era-key", values: [{ documentId: A, value: "Victorian" }] },
+    { field: "orphan", values: [{ documentId: A, value: "kept" }] },
+  ];
+
+  function renderWithCustomFields(): void {
+    const store = makeStore();
+    store.dispatch(
+      setProject({
+        id: T,
+        rootPath: "/p",
+        metadataSchema: {
+          groups: [
+            {
+              id: "g",
+              label: "G",
+              fields: [
+                { key: "status", label: "Status", type: "select" },
+                { key: "storyDate", label: "Event Date", type: "date" },
+                { key: "mood-key", label: "Mood", type: "multiselect" },
+                { key: "era-key", label: "Era", type: "text" },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    store.dispatch(setSelectedProjectId(T));
+    render(
+      <Provider store={store}>
+        {dialog({ preview: { ...PREVIEW, metadata: OFFERS } })}
+      </Provider>,
+    );
+  }
+
+  it("names each control by the field's label, built-in or custom", () => {
+    renderWithCustomFields();
+    for (const name of ["Status", "Event Date", "Era"])
+      expect(screen.getByRole("combobox", { name })).toBeTruthy();
+    expect(
+      screen.getByRole("group", {
+        name: "Mood (combined with the base document's values)",
+      }),
+    ).toBeTruthy();
+    expect(screen.queryByText("storyDate")).toBeNull();
+    expect(screen.queryByText("era-key")).toBeNull();
+  });
+
+  it("falls back to the key for a field with no definition", () => {
+    renderWithCustomFields();
+    expect(screen.getByRole("combobox", { name: "orphan" })).toBeTruthy();
+  });
+
+  it("labels built-in fields when there is no store", () => {
+    render(dialog({ preview: { ...PREVIEW, metadata: OFFERS.slice(0, 2) } }));
+    expect(screen.getByRole("combobox", { name: "Status" })).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "Event Date" })).toBeTruthy();
   });
 });
 

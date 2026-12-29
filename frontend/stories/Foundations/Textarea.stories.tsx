@@ -65,3 +65,23 @@ export const AllStates: Story = {
   ),
   args: {},
 };
+
+function ControlledTextarea(): JSX.Element {
+  const [value, setValue] = React.useState("");
+  return (
+    <div className="flex flex-col gap-2">
+      <Textarea
+        aria-label="controlled"
+        value={value}
+        onChange={(event) => setValue(event.target.value)}
+      />
+      <output data-testid="textarea-state">{value}</output>
+    </div>
+  );
+}
+
+/** A controlled textarea that shows the state its `onChange` has received. */
+export const Controlled: Story = {
+  render: () => <ControlledTextarea />,
+  args: {},
+};

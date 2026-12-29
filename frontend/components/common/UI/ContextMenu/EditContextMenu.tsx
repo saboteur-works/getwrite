@@ -109,20 +109,21 @@ function isTextField(
 }
 
 /**
- * For a field that must not lose focus to its own menu. While `isHeld`, the
- * field's blur into the menu does not reach its handlers, and a chosen action
- * waits until the menu has gone: while it is open it traps focus, so the field
- * could not take it. If the field then cannot be focused, the blur is
- * delivered after all.
+ * Runs a chosen action once the menu has gone, with the field focused and its
+ * selection restored: while the menu is open it traps focus, so the field
+ * could not take it, and an editing command such as Cut would not reach it.
+ *
+ * While `isHeld`, for a field that must not lose focus to its own menu, the
+ * field's blur into the menu also does not reach its handlers. If the field
+ * then cannot be focused, the blur is delivered after all.
  */
-function useHeldFocus(saved: SavedSelection | null, isHeld: boolean) {
+function useMenuActions(saved: SavedSelection | null, isHeld: boolean) {
   const contentRef = React.useRef<HTMLDivElement>(null);
   const blurredRef = React.useRef<HTMLElement | null>(null);
   const actionRef = React.useRef<(() => void) | null>(null);
 
   const perform = (action: () => void): void => {
-    if (isHeld) actionRef.current = action;
-    else action();
+    actionRef.current = action;
   };
 
   const handleBlurCapture = (e: React.FocusEvent): void => {
@@ -133,9 +134,10 @@ function useHeldFocus(saved: SavedSelection | null, isHeld: boolean) {
   };
 
   const handleCloseAutoFocus = (e: Event): void => {
-    if (!isHeld) return;
-    e.preventDefault();
     const action = actionRef.current;
+    // With nothing to run, a field that is not held keeps the menu's default.
+    if (!isHeld && !action) return;
+    e.preventDefault();
     const blurred = blurredRef.current;
     actionRef.current = null;
     blurredRef.current = null;
@@ -171,21 +173,11 @@ export default function EditContextMenu({
 }: EditContextMenuProps) {
   const [saved, setSaved] = React.useState<SavedSelection | null>(null);
   const { contentRef, perform, handleBlurCapture, handleCloseAutoFocus } =
-    useHeldFocus(saved, onOpenChange !== undefined);
+    useMenuActions(saved, onOpenChange !== undefined);
 
   const handleContextMenu = (e: React.MouseEvent) => {
     setSaved(captureSelection(e.target));
     e.stopPropagation();
-  };
-
-  const restore = () => {
-    if (!saved) return;
-    saved.el.focus();
-    try {
-      saved.el.setSelectionRange(saved.start, saved.end);
-    } catch {
-      // non-selectable input types
-    }
   };
 
   const hasSelection = !!saved && saved.end > saved.start;
@@ -210,12 +202,7 @@ export default function EditContextMenu({
         <ContextMenuItem
           className="resource-context-menu-item"
           disabled={!hasSelection || isReadOnly}
-          onSelect={() =>
-            perform(() => {
-              restore();
-              document.execCommand("cut");
-            })
-          }
+          onSelect={() => perform(() => document.execCommand("cut"))}
         >
           <Scissors size={14} className="resource-context-menu-item-icon" />
           Cut
@@ -239,7 +226,6 @@ export default function EditContextMenu({
           onSelect={() =>
             perform(() => {
               if (!saved) return;
-              saved.el.focus();
               void pasteAtSelection(saved.el, saved.start, saved.end);
             })
           }
@@ -251,13 +237,7 @@ export default function EditContextMenu({
         <ContextMenuItem
           className="resource-context-menu-item"
           disabled={!saved}
-          onSelect={() =>
-            perform(() => {
-              if (!saved) return;
-              saved.el.focus();
-              saved.el.select();
-            })
-          }
+          onSelect={() => perform(() => saved?.el.select())}
         >
           <TextSelect size={14} className="resource-context-menu-item-icon" />
           Select All

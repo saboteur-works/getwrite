@@ -1,4 +1,6 @@
 import React from "react";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -446,6 +448,20 @@ describe("TimelineView — No date group", () => {
       fetchSpy.mockRestore();
     },
   );
+});
+
+describe("the Timeline's background token (D-60)", () => {
+  const stylesDir = join(__dirname, "../styles");
+  const read = (name: string): string =>
+    readFileSync(join(stylesDir, name), "utf8");
+
+  it("sets --timeline-bg to a color token that is defined", () => {
+    const utilities = read("getwrite-utilities.css");
+    const defined = `${utilities}\n${read("getwrite-theme.css")}`;
+    const token = /--timeline-bg:\s*var\((--[\w-]+)\)/.exec(utilities)?.[1];
+    expect(token).toBeDefined();
+    expect(defined).toContain(`${token}:`);
+  });
 });
 
 describe("TimelineView — order comparison", () => {
