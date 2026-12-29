@@ -5,6 +5,11 @@ import {
 } from "../../../../../src/lib/models/resource-crud-core";
 import { respondInvalidProjectId } from "../../../../../src/lib/models/project-path";
 import { isLockedAccessError } from "../../../../../src/lib/models/locked-access";
+import {
+  DeleteRefusedError,
+  FolderToDeleteNotFoundError,
+  respondDeleteRefused,
+} from "../../../../../src/lib/models/delete-errors";
 import { withStorageContext } from "../../../_tenant/with-storage-context";
 
 interface DeleteFolderBody {
@@ -48,12 +53,21 @@ async function handlePost(
     if (err instanceof InvalidProjectIdCoreError) {
       return respondInvalidProjectId();
     }
+    if (err instanceof DeleteRefusedError) {
+      return respondDeleteRefused(err);
+    }
+    if (err instanceof FolderToDeleteNotFoundError) {
+      return NextResponse.json(
+        { error: "Folder not found", details: err.message },
+        { status: 404 },
+      );
+    }
+    // Its text can hold an absolute path, so it is logged, never sent.
+    // eslint-disable-next-line no-console
+    console.error("folder delete failed", err);
     return NextResponse.json(
-      {
-        error: "Folder not found",
-        details: err instanceof Error ? err.message : String(err),
-      },
-      { status: 404 },
+      { error: "Failed to delete folder" },
+      { status: 500 },
     );
   }
 

@@ -61,6 +61,7 @@ import {
   updateSidecar,
   uploadMediaResource,
 } from "../../src/lib/api/resources";
+import { DeleteRefusedError } from "../../src/lib/models/delete-errors";
 import {
   setResources,
   loadResources,
@@ -964,10 +965,12 @@ export default function Home(): JSX.Element {
 
         try {
           await deleteFolder(resourceId, projectId);
-        } catch {
+        } catch (err) {
           toastService.error(
             "Folder not deleted",
-            `Failed to delete ${deletedFolder.name}`,
+            err instanceof DeleteRefusedError
+              ? err.message
+              : `Failed to delete ${deletedFolder.name}`,
           );
           return;
         }
@@ -1009,10 +1012,12 @@ export default function Home(): JSX.Element {
 
       try {
         await deleteResource(resourceId, projectId);
-      } catch {
+      } catch (err) {
         toastService.error(
           "Resource not deleted",
-          `Failed to delete ${resourceName}`,
+          err instanceof DeleteRefusedError
+            ? err.message
+            : `Failed to delete ${resourceName}`,
         );
         return;
       }

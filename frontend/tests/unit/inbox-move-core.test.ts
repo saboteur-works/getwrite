@@ -9,6 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { generateUUID } from "../../src/lib/models/uuid";
 import { writeSidecar } from "../../src/lib/models/sidecar";
 import { removeDirRetry } from "./helpers/fs-utils";
+import { getStorageAdapter, setStorageAdapter } from "../../src/lib/models/io";
+import { ReorderSaveError } from "../../src/lib/models/reorder-save-error";
 
 const control = vi.hoisted(() => ({ failRemoval: false }));
 
@@ -32,6 +34,7 @@ vi.mock("../../src/lib/models/saved-defaults-core", async (importOriginal) => {
 
 import {
   INBOX_EXCLUSION_NOT_CLEARED_NOTICE,
+  INBOX_EXCLUSION_UNCHECKED_NOTICE,
   reorderResourcesClearingInboxExclusions,
 } from "../../src/lib/models/inbox-move-core";
 
@@ -179,6 +182,78 @@ describe("reorderResourcesClearingInboxExclusions", () => {
     });
     expect((await compileIds(f.root)).sort()).toEqual(
       [f.inInbox, f.outside].sort(),
+    );
+  });
+
+  const failureOf = (run: Promise<unknown>): Promise<unknown> =>
+    run.then(
+      () => null,
+      (err: unknown) => err,
+    );
+
+  it("clears what did leave when another part of the move cannot be saved", async () => {
+    const f = await makeFixture();
+    const missing = generateUUID();
+    const error = await failureOf(
+      reorderResourcesClearingInboxExclusions(f.projectId, {
+        folderOrder: [{ id: missing, orderIndex: 0, folderId: f.other }],
+        resourceOrder: [{ id: f.inInbox, orderIndex: 0, folderId: f.other }],
+      }),
+    );
+    expect(error).toBeInstanceOf(ReorderSaveError);
+    expect((error as ReorderSaveError).failedIds).toEqual([missing]);
+    expect((error as ReorderSaveError).notice).toBeUndefined();
+    expect((await compileIds(f.root)).sort()).toEqual(
+      [f.inSub, f.outside].sort(),
+    );
+  });
+
+  it("keeps the ids of what stayed because its own or its folder's save failed", async () => {
+    const f = await makeFixture();
+    // The sidecar of `inInbox` cannot be written, and `sub` cannot be either.
+    const subFile = path.join(f.root, "folders", f.inbox, f.sub, "folder.json");
+    const sidecar = path.join(
+      f.root,
+      "meta",
+      `resource-${f.inInbox}.meta.json`,
+    );
+    const original = getStorageAdapter();
+    setStorageAdapter({
+      ...original,
+      writeFile: (file, data, options) =>
+        String(file).startsWith(subFile) || String(file).startsWith(sidecar)
+          ? Promise.reject(new Error("disk full"))
+          : original.writeFile(file, data, options),
+    });
+    try {
+      const error = await failureOf(
+        reorderResourcesClearingInboxExclusions(f.projectId, {
+          folderOrder: [{ id: f.sub, orderIndex: 0, folderId: f.other }],
+          resourceOrder: [{ id: f.inInbox, orderIndex: 0, folderId: f.other }],
+        }),
+      );
+      expect((error as ReorderSaveError).failedIds).toEqual([f.sub, f.inInbox]);
+    } finally {
+      setStorageAdapter(original);
+    }
+    expect((await compileIds(f.root)).sort()).toEqual(
+      [f.inInbox, f.inSub, f.outside].sort(),
+    );
+  });
+
+  it("raises the save error, with the notice, when clearing fails too", async () => {
+    const f = await makeFixture();
+    control.failRemoval = true;
+    const missing = generateUUID();
+    const error = await failureOf(
+      reorderResourcesClearingInboxExclusions(f.projectId, {
+        folderOrder: [{ id: missing, orderIndex: 0, folderId: f.other }],
+        resourceOrder: [{ id: f.inInbox, orderIndex: 0, folderId: f.other }],
+      }),
+    );
+    expect((error as ReorderSaveError).failedIds).toEqual([missing]);
+    expect((error as ReorderSaveError).notice).toBe(
+      INBOX_EXCLUSION_UNCHECKED_NOTICE,
     );
   });
 

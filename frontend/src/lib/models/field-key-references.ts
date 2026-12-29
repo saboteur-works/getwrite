@@ -28,8 +28,29 @@ export interface FieldKeyRename {
 export interface FieldKeyRenameOutcome {
   /** Whether references by key resolved to the renamed field and moved. */
   referencesFollowed: boolean;
+  /**
+   * Whether another field still holds the old key, so values were copied to the
+   * new key and left under the old one too.
+   */
+  isOldKeyKept: boolean;
   /** Stored items that could not be updated, named by project-relative path. */
   referencesNotUpdated: string[];
+}
+
+/**
+ * The values held under field keys, after a rename: the value under the old key
+ * moves to the new one, or is copied there when another field still holds the
+ * old key. Returns `values` itself when it has nothing under the old key.
+ */
+export function renameValueKey<V>(
+  values: Record<string, V>,
+  { oldKey, newKey }: FieldKeyRename,
+  isOldKeyKept: boolean,
+): Record<string, V> {
+  if (!(oldKey in values)) return values;
+  const next = { ...values, [newKey]: values[oldKey] };
+  if (!isOldKeyKept) delete next[oldKey];
+  return next;
 }
 
 /** Query leaf operators that name a field. */
@@ -96,6 +117,21 @@ export function renameQueryField<T>(ast: T, rename: FieldKeyRename): T {
   return typeof op === "string" && FIELD_OPS.has(op) && field === rename.oldKey
     ? ({ ...ast, field: rename.newKey } as T)
     : ast;
+}
+
+/**
+ * {@link renameQueryField} for a query held as typed JSON text, which may not
+ * parse yet. Only `"field": "<oldKey>"` changes; the rest stays as typed.
+ */
+export function renameQueryFieldInText(
+  text: string,
+  { oldKey, newKey }: FieldKeyRename,
+): string {
+  const name = JSON.stringify(oldKey).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return text.replace(
+    new RegExp(`("field"\\s*:\\s*)${name}`, "g"),
+    (_match, label: string) => `${label}${JSON.stringify(newKey)}`,
+  );
 }
 
 /** Renames the field of one Rows or Columns choice, if it names one. */

@@ -168,6 +168,64 @@ describe("POST /api/folder/[folder-id]/delete (projectId-based)", () => {
     });
   });
 
+  async function post(folderId: string, projectId: string) {
+    const { POST } =
+      await import("../../app/api/folder/[folder-id]/delete/route");
+    const res = await POST(deleteRequest(folderId, { projectId }) as never, {
+      params: Promise.resolve({ "folder-id": folderId }),
+    });
+    return { status: res.status, text: await res.text() };
+  }
+
+  it.each<[string, (root: string, slug: string) => Promise<void>, string]>([
+    [
+      "a folder.json inside it cannot be read",
+      async (root, slug) => {
+        const nested = path.join(root, "folders", slug, "nested");
+        await fs.mkdir(nested, { recursive: true });
+        await fs.writeFile(path.join(nested, "folder.json"), "{broken");
+      },
+      "folders/top-folder/nested/folder.json",
+    ],
+    [
+      "project.json cannot be read",
+      (root) => fs.writeFile(path.join(root, "project.json"), "{broken"),
+      "project.json",
+    ],
+  ])(
+    "answers 409 with a message naming the file inside the project when %s",
+    async (_case, damage, named) => {
+      const { projectsDir, projectId, projectPath } =
+        await makeTmpProjectsDir();
+      await withProjectsDirEnv(projectsDir, async () => {
+        const top = createFolderResource({ name: "Top Folder" });
+        await writeResourceToFile(projectPath, top);
+        await damage(projectPath, top.slug);
+
+        const res = await post(top.id, projectId);
+
+        expect(res.status).toBe(409);
+        expect(JSON.parse(res.text)).toMatchObject({
+          code: "delete-refused",
+          error: expect.stringContaining(named) as string,
+        });
+        expect(res.text).not.toContain(projectsDir);
+        expect(
+          await pathExists(path.join(projectPath, "folders", top.slug)),
+        ).toBe(true);
+      });
+    },
+  );
+
+  it("answers 500, without the failure's text, for any other failure", async () => {
+    vi.spyOn(resourceCrudCore, "softDeleteFolderCore").mockRejectedValue(
+      new Error("EIO: /somewhere/private"),
+    );
+    const res = await post(generateUUID(), generateUUID());
+    expect(res.status).toBe(500);
+    expect(res.text).not.toContain("private");
+  });
+
   it("calls softDeleteFolderCore rather than softDeleteFolder directly (Trash UI follow-ups, Task 3)", async () => {
     const { projectsDir, projectId } = await makeTmpProjectsDir();
     await withProjectsDirEnv(projectsDir, async () => {

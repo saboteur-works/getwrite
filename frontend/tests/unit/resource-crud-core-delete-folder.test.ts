@@ -191,7 +191,10 @@ describe("a delete whose reference field keys cannot be read (D-57)", () => {
         "{broken",
       );
       await withProjectsDirEnv(seeded.projectsDir, async () => {
-        await expect(remove(seeded)).rejects.toThrow(SyntaxError);
+        await expect(remove(seeded)).rejects.toMatchObject({
+          name: "DeleteRefusedError",
+          cause: expect.any(SyntaxError) as SyntaxError,
+        });
       });
       await expectNothingDeleted(seeded.projectPath, seeded.text.id);
     },

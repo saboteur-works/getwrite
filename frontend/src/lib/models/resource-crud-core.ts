@@ -73,9 +73,10 @@ import { seedCreatedSource } from "./source-seeding";
 import { isLockedAccessError } from "./locked-access";
 import { removeEntityGraphPositionForEntity } from "./entity-graph-positions";
 import { readFolderDescriptorFiles, renameFolderById } from "./folder-utils";
-import { getRefFieldKeysToClear } from "./metadata-schema";
+import { ReorderSaveError } from "./reorder-save-error";
 import {
   nullifyResourceRefs,
+  readRefFieldKeysForDelete,
   softDeleteFolder,
   softDeleteResource,
   writeTrashRefRecord,
@@ -420,7 +421,7 @@ export async function deleteResourceCore(
   // record that there were none.
   const sidecar = await readSidecar(projectRoot, resourceId);
   const deletedName = typeof sidecar?.name === "string" ? sidecar.name : "";
-  const resourceRefKeys = await getRefFieldKeysToClear(projectRoot);
+  const resourceRefKeys = await readRefFieldKeysForDelete(projectRoot);
 
   const clearedEntries = await nullifyResourceRefs(
     projectRoot,
@@ -971,19 +972,7 @@ export class ReorderProjectNotFoundError extends Error {
   }
 }
 
-/**
- * Thrown by {@link reorderResourcesCore} after its saves when one or more
- * folders or resources could not be saved. The others were saved; `failedIds`
- * names the ones that were not (note_51c813c1, D-64).
- */
-export class ReorderSaveError extends Error {
-  readonly failedIds: string[];
-  constructor(failedIds: string[]) {
-    super(`Could not save the new order for ${failedIds.length} item(s).`);
-    this.name = "ReorderSaveError";
-    this.failedIds = failedIds;
-  }
-}
+export { ReorderSaveError };
 
 /**
  * Writes each folder's new position and parent into its `folder.json`,

@@ -60,6 +60,7 @@ describe("store/resourcesSlice — cross-slice renameMetadataFieldKey coupling (
           projectId: "p1",
           schema: DEFAULT_METADATA_SCHEMA,
           referencesFollowed: true,
+          isOldKeyKept: false,
           referencesNotUpdated: [],
         },
         "req-id",
@@ -81,6 +82,44 @@ describe("store/resourcesSlice — cross-slice renameMetadataFieldKey coupling (
     expect(r3?.userMetadata).toEqual({ status: "done" });
   });
 
+  it.each([
+    [true, { pov: "first", pointOfView: "first", status: "draft" }],
+    [false, { pointOfView: "first", status: "draft" }],
+  ])("when the old key is kept is %s, holds %o", (isOldKeyKept, expected) => {
+    const initial = resourcesReducer(
+      undefined,
+      setResources([
+        makeTextResource("r1", { pov: "first", status: "draft" }),
+        makeTextResource("r2", { status: "done" }),
+      ]),
+    );
+
+    const nextState = resourcesReducer(
+      initial,
+      renameMetadataFieldKey.fulfilled(
+        {
+          projectId: "p1",
+          schema: DEFAULT_METADATA_SCHEMA,
+          referencesFollowed: false,
+          isOldKeyKept,
+          referencesNotUpdated: [],
+        },
+        "req-id",
+        {
+          projectId: "p1",
+          groupId: "g1",
+          fieldKey: "pov",
+          newKey: "pointOfView",
+        },
+      ),
+    );
+
+    expect(nextState.resources.map((r) => r.userMetadata)).toEqual([
+      expected,
+      { status: "done" },
+    ]);
+  });
+
   it("does not add the new key to resources that did not have the old key", () => {
     const initial = resourcesReducer(
       undefined,
@@ -94,6 +133,7 @@ describe("store/resourcesSlice — cross-slice renameMetadataFieldKey coupling (
           projectId: "p1",
           schema: DEFAULT_METADATA_SCHEMA,
           referencesFollowed: true,
+          isOldKeyKept: false,
           referencesNotUpdated: [],
         },
         "req-id",
@@ -124,6 +164,7 @@ describe("store/resourcesSlice — cross-slice renameMetadataFieldKey coupling (
           projectId: "p1",
           schema: DEFAULT_METADATA_SCHEMA,
           referencesFollowed: true,
+          isOldKeyKept: false,
           referencesNotUpdated: [],
         },
         "req-id",

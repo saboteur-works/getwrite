@@ -66,7 +66,11 @@ async function reorder(
     }
     if (err instanceof ReorderSaveError) {
       return new Response(
-        JSON.stringify({ error: err.message, failedIds: err.failedIds }),
+        JSON.stringify({
+          error: err.message,
+          failedIds: err.failedIds,
+          notice: err.notice,
+        }),
         { status: 500 },
       );
     }

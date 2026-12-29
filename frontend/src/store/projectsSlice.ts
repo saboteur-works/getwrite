@@ -281,6 +281,8 @@ export interface ProjectsState {
 export interface FieldKeyRenameNotice extends FieldKeyRename {
   projectId: string;
   referencesFollowed: boolean;
+  /** Another field still holds `oldKey`, so values are under both keys. */
+  isOldKeyKept: boolean;
   /** Grows with each rename, so the same pair twice still reads as new. */
   sequence: number;
 }
@@ -882,6 +884,7 @@ const projectsSlice = createSlice({
         ...rename,
         projectId,
         referencesFollowed: didReferencesFollow,
+        isOldKeyKept: action.payload.isOldKeyKept,
         sequence: (state.lastFieldKeyRename?.sequence ?? 0) + 1,
       };
       if (!didReferencesFollow) return;

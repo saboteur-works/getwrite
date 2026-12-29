@@ -13,6 +13,8 @@ import {
 } from "../lib/api/resources";
 import { fetchEntityAliasTable } from "./entityAliasTableSlice";
 import { toastService } from "../lib/toast-service";
+import { ReorderSaveError } from "../lib/models/reorder-save-error";
+import { renameValueKey } from "../lib/models/field-key-references";
 
 interface ResourcesState {
   selectedResourceId: string | null;
@@ -37,9 +39,24 @@ const initialState: ResourcesState = {
   suppressNextViewAutoSwitch: false,
 };
 
+/**
+ * A move that stands but left a compile default uncleared is told, not hidden
+ * (Feature 106 FR-23). Toasts render in a `role="status"` live region.
+ */
+function tellNotCleared(notice: string | undefined): void {
+  if (notice) toastService.info(`Compile default not cleared\n${notice}`);
+}
+
+/**
+ * Saves a new order. A rejection that carries `{ failedIds }` means the rest
+ * was saved; one without it means nothing is known to have been.
+ */
 export const persistReorder = createAsyncThunk(
   "projects/persistReorder",
-  async (payload: ReorderPayload & { projectId: string }) => {
+  async (
+    payload: ReorderPayload & { projectId: string },
+    { rejectWithValue },
+  ) => {
     const { folderOrder, resourceOrder, projectId } = payload;
     // `projectId` here is the project's on-disk directory basename (see
     // `selectActiveProjectDirectoryId`), used for the route's URL segment.
@@ -53,17 +70,24 @@ export const persistReorder = createAsyncThunk(
     } catch (err) {
       // The new order is already on screen; a failed save used to leave it
       // there with no message, and it was gone after a reload (note_51c813c1).
+      const failedIds =
+        err instanceof ReorderSaveError ? err.failedIds : undefined;
+      const isPartlySaved =
+        failedIds !== undefined &&
+        [...folderOrder, ...resourceOrder].some(
+          ({ id }) => !failedIds.includes(id),
+        );
       toastService.error(
         "Order not saved",
-        "The new order could not be saved. Reload to see the saved order.",
+        isPartlySaved
+          ? "Some of the new order could not be saved. Reload to see what was saved."
+          : "The new order could not be saved. Reload to see the saved order.",
       );
-      throw err;
+      if (!(err instanceof ReorderSaveError)) throw err;
+      tellNotCleared(err.notice);
+      return rejectWithValue({ failedIds: err.failedIds });
     }
-    // The move stands; a failed compile-default clearing is told, not hidden
-    // (Feature 106 FR-23). Toasts render in a `role="status"` live region.
-    if (notice) {
-      toastService.info(`Compile default not cleared\n${notice}`);
-    }
+    tellNotCleared(notice);
     return { folderOrder, resourceOrder };
   },
 );
@@ -219,10 +243,12 @@ const resourcesSlice = createSlice({
     builder.addCase(renameMetadataFieldKey.fulfilled, (state, action) => {
       const { fieldKey: oldKey, newKey } = action.meta.arg;
       for (const resource of state.resources) {
-        if (!resource.userMetadata || !(oldKey in resource.userMetadata))
-          continue;
-        const { [oldKey]: value, ...rest } = resource.userMetadata;
-        resource.userMetadata = { ...rest, [newKey]: value };
+        if (!resource.userMetadata) continue;
+        resource.userMetadata = renameValueKey(
+          resource.userMetadata,
+          { oldKey, newKey },
+          action.payload.isOldKeyKept,
+        );
       }
     });
   },

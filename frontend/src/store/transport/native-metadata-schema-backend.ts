@@ -134,6 +134,7 @@ export function createNativeMetadataSchemaTransport(
         const projectRoot = resolveProjectRootOrThrow(context.projectId);
         let outcome: FieldKeyRenameOutcome = {
           referencesFollowed: false,
+          isOldKeyKept: false,
           referencesNotUpdated: [],
         };
         const schema = await dispatchMetadataSchemaAction(

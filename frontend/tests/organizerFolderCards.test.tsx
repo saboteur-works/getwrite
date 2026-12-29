@@ -12,8 +12,12 @@ import {
   fireEvent,
   waitFor,
   within,
+  act,
+  renderHook,
 } from "@testing-library/react";
 import { Provider } from "react-redux";
+import { useOrganizerSourceData } from "../components/WorkArea/Views/OrganizerView/useOrganizerSourceData";
+import { notifyFolderValuesChanged } from "../src/lib/folder-values-signal";
 import OrganizerView from "../components/WorkArea/Views/OrganizerView/OrganizerView";
 import OrganizerCard from "../components/WorkArea/Views/OrganizerView/OrganizerCard";
 import { createTextResource } from "../src/lib/models/resource";
@@ -81,6 +85,28 @@ function makeStoreWithChildren(rootPath: string) {
 }
 
 const empty = { notes: "", fieldValues: {}, resourceSubtype: undefined };
+const holding = (key: string, value: string) => ({
+  ...empty,
+  fieldValues: { [key]: value },
+});
+
+function renderSourceData() {
+  const store = makeStoreWithChildren("/x/proj-dir");
+  return renderHook(
+    () =>
+      useOrganizerSourceData({
+        source: { kind: "folder", folderId: PARENT_ID, scope: "children" },
+        browsedFolderId: PARENT_ID,
+        projectId: "proj-dir",
+        childOrder: "as-written",
+      }),
+    {
+      wrapper: ({ children }: { children: React.ReactNode }) => (
+        <Provider store={store}>{children}</Provider>
+      ),
+    },
+  );
+}
 
 beforeEach(() => {
   getFolderMetadata.mockReset();
@@ -270,5 +296,58 @@ describe("OrganizerView folder cards", () => {
     expect(alert.textContent).toMatch(/sidecar unreadable/);
     expect(alert.textContent).toMatch(/folder/i);
     expect(screen.queryByText("This folder is empty.")).toBeNull();
+  });
+});
+
+describe("useOrganizerSourceData: dropped folder values and a re-read (D-63)", () => {
+  it("lets the read after a rename replace a value dropped before it", async () => {
+    let key = "mood";
+    getFolderMetadata.mockImplementation(async () => holding(key, "stored"));
+    const hook = renderSourceData();
+    await waitFor(() =>
+      expect(hook.result.current.folderMetadataById).toBeDefined(),
+    );
+    act(() =>
+      hook.result.current.recordFolderSaved("f-act", holding("mood", "stored")),
+    );
+
+    key = "feeling";
+    act(() => notifyFolderValuesChanged());
+
+    await waitFor(() =>
+      expect(
+        hook.result.current.folderMetadataById?.["f-act"]?.fieldValues,
+      ).toEqual({ feeling: "stored" }),
+    );
+  });
+
+  it("keeps a value dropped while the re-read is in flight", async () => {
+    getFolderMetadata.mockResolvedValue(holding("mood", "old"));
+    const hook = renderSourceData();
+    await waitFor(() =>
+      expect(hook.result.current.folderMetadataById).toBeDefined(),
+    );
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    getFolderMetadata.mockImplementation(async () => {
+      await gate;
+      return holding("mood", "old");
+    });
+    act(() => notifyFolderValuesChanged());
+    act(() =>
+      hook.result.current.recordFolderSaved(
+        "f-act",
+        holding("mood", "dropped"),
+      ),
+    );
+    await act(async () => release());
+
+    await waitFor(() =>
+      expect(
+        hook.result.current.folderMetadataById?.["f-act"]?.fieldValues,
+      ).toEqual({ mood: "dropped" }),
+    );
   });
 });

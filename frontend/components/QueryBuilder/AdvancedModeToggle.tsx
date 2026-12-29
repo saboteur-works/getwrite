@@ -1,7 +1,11 @@
 "use client";
 
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { QueryASTSchema, type QueryAST } from "../../src/lib/models/query-ast";
+import {
+  renameQueryFieldInText,
+  type FieldKeyRename,
+} from "../../src/lib/models/field-key-references";
 import {
   isTwoLevelCompatible,
   astToGroups,
@@ -18,6 +22,8 @@ export interface AdvancedModeToggleProps {
   initialJson: string;
   /** Fields registry used when converting a compatible AST back to chips. */
   availableFields?: FilterChipField[];
+  /** A field key rename made while the editor is open, applied to the text. */
+  fieldKeyRename?: FieldKeyRename;
   /**
    * Called when the user successfully parses a two-level AST and requests
    * to return to chip view.
@@ -32,10 +38,18 @@ export interface AdvancedModeToggleProps {
 export default function AdvancedModeToggle({
   initialJson,
   availableFields = [],
+  fieldKeyRename,
   onRestore,
   onCancel,
 }: AdvancedModeToggleProps): JSX.Element {
   const [json, setJson] = useState(initialJson);
+  // A rename made before the editor opened is already in `initialJson`.
+  const seenRename = useRef(fieldKeyRename);
+  useEffect(() => {
+    if (!fieldKeyRename || fieldKeyRename === seenRename.current) return;
+    seenRename.current = fieldKeyRename;
+    setJson((typed) => renameQueryFieldInText(typed, fieldKeyRename));
+  }, [fieldKeyRename]);
   const [error, setError] = useState<string | null>(null);
   // Why valid JSON stays here. Not a mistake, so it is never drawn in red.
   const [notice, setNotice] = useState<string | null>(null);

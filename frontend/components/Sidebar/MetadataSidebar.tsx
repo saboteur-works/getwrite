@@ -39,7 +39,7 @@ import { getSidebarDocumentFields } from "./sidebarFields";
 import { workOutEndDate } from "../../src/lib/models/flexible-date-span";
 import CollapsibleSection from "../common/UI/CollapsibleSection/CollapsibleSection";
 import useAppSelector from "../../src/store/hooks";
-import { shallowEqual } from "react-redux";
+import { shallowEqual, useStore } from "react-redux";
 import { createSelector } from "@reduxjs/toolkit";
 import { selectResource } from "../../src/store/resourcesSlice";
 import {
@@ -319,6 +319,20 @@ export default function MetadataSidebar({
     isTimelineEnabled,
   };
 
+  // A date box commits what was typed as it unmounts, which a "Rename key"
+  // causes. By then the field has its new key, and writing the old one would
+  // bring it back (D-63).
+  const store = useStore<RootState>();
+  const currentFieldKey = (key: string): string => {
+    const state = store.getState();
+    const rename = state.projects.lastFieldKeyRename;
+    if (rename?.oldKey !== key) return key;
+    const isStillHeld = selectActiveProjectMetadataSchema(state).groups.some(
+      (group) => group.fields.some((field) => field.key === key),
+    );
+    return isStillHeld ? key : rename.newKey;
+  };
+
   const renderDateBox = (field: MetadataField, note?: string): JSX.Element => {
     // Named here, so a later commit cannot land on another selection.
     const resourceId = selectedResource?.id;
@@ -328,7 +342,9 @@ export default function MetadataSidebar({
         label={field.label}
         value={selectedResource?.userMetadata?.[field.key]}
         targetKey={`${resourceId}:${field.key}`}
-        onCommit={(v) => onChangeField?.(field.key, v, resourceId)}
+        onCommit={(v) =>
+          onChangeField?.(currentFieldKey(field.key), v, resourceId)
+        }
         place="sidebar"
         note={note}
       />

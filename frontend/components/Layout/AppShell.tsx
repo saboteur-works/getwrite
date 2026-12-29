@@ -49,6 +49,11 @@ import { buildFieldPickerFields } from "../QueryBuilder/FieldPicker";
 import { filterResourceOptionsByScope } from "../Sidebar/folderScope";
 import { astToGroups } from "../QueryBuilder/ast-chip-bridge";
 import { useQueryBuilderState } from "../QueryBuilder/useQueryBuilderState";
+import { useFollowFieldKeyRename } from "../../src/hooks/useFollowFieldKeyRename";
+import {
+  canQueriesFollow,
+  renameQueryField,
+} from "../../src/lib/models/field-key-references";
 import ShellLayoutController, {
   ShellLayoutProvider,
 } from "./ShellLayoutController";
@@ -385,6 +390,17 @@ export default function AppShell({
   const liveEditorConfig = useAppSelector(selectEditorConfig);
   const resolvedEditorConfig = useAppSelector(selectResolvedEditorConfig);
   const qb = useQueryBuilderState();
+  // A field key rename moves the open query and its unsaved edits too, so
+  // saving it cannot write the old key back (D-63).
+  useFollowFieldKeyRename((rename) => {
+    if (!rename.referencesFollowed || !canQueriesFollow(rename)) return;
+    qb.renameFieldKey(rename);
+    setEditingQuery((query) => {
+      if (!query) return query;
+      const definition = renameQueryField(query.definition, rename);
+      return definition === query.definition ? query : { ...query, definition };
+    });
+  });
   const projectStatuses = useAppSelector(
     selectActiveProjectStatuses,
     shallowEqual,
@@ -1684,6 +1700,7 @@ export default function AppShell({
                                         globalCombinator={qb.globalCombinator}
                                         isAdvanced={qb.isAdvanced}
                                         rawAst={qb.rawAst}
+                                        fieldKeyRename={qb.fieldKeyRename}
                                         availableFields={availableFields}
                                         savedQueries={savedQueriesList}
                                         resolveResourceOptions={

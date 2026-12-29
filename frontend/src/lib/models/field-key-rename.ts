@@ -12,8 +12,11 @@
  *   done on its own: one that cannot be read or written is left as it is and
  *   named in the result, and the rest go on. A locked-access error stops.
  *
- * References move only when they resolved to the renamed field; values move
- * always, as the resource sidecars' do.
+ * References move only when they resolved to the renamed field; values follow
+ * always, as the resource sidecars' do. They move, or, when another field
+ * still holds the old key, are copied and stay under both. A ref record's
+ * entry is a value in waiting, so it is doubled the same way and a restore
+ * re-links the reference under each key.
  */
 import path from "node:path";
 import { atomicWriteFile, readFile, readdir } from "./io";
@@ -29,6 +32,7 @@ import {
   renameArrangementField,
   renameCardBodyField,
   renameQueryField,
+  renameValueKey,
   type FieldKeyRename,
 } from "./field-key-references";
 import type { OrganizerArrangement } from "./organizer-grid-types";
@@ -80,15 +84,18 @@ export function renameConfigReferences(
     : [];
 }
 
-/** Moves the value under the old key in a sidecar or template. */
+/** Moves or copies the value under the old key in a sidecar or template. */
 function moveValue(
   stored: JsonObject,
-  { oldKey, newKey }: FieldKeyRename,
+  rename: FieldKeyRename,
+  isOldKeyKept: boolean,
 ): JsonObject | null {
   const values = stored.userMetadata;
-  if (!isObject(values) || !(oldKey in values)) return null;
-  const { [oldKey]: value, ...rest } = values;
-  return { ...stored, userMetadata: { ...rest, [newKey]: value } };
+  if (!isObject(values) || !(rename.oldKey in values)) return null;
+  return {
+    ...stored,
+    userMetadata: renameValueKey(values, rename, isOldKeyKept),
+  };
 }
 
 /** Returns the file's new content, or `null` to leave it alone. */
@@ -165,7 +172,10 @@ function editQuery(rename: FieldKeyRename): FileEdit {
   };
 }
 
-function editRefRecord({ oldKey, newKey }: FieldKeyRename): FileEdit {
+function editRefRecord(
+  { oldKey, newKey }: FieldKeyRename,
+  isOldKeyKept: boolean,
+): FileEdit {
   return (stored) => {
     const { entries } = stored;
     if (!Array.isArray(entries)) throw new Error("Not a ref record");
@@ -174,9 +184,11 @@ function editRefRecord({ oldKey, newKey }: FieldKeyRename): FileEdit {
     if (!entries.some(names)) return null;
     return {
       ...stored,
-      entries: entries.map((entry) =>
-        names(entry) ? { ...entry, fieldKey: newKey } : entry,
-      ),
+      entries: entries.flatMap((entry) => {
+        if (!names(entry)) return [entry];
+        const renamed = { ...entry, fieldKey: newKey };
+        return isOldKeyKept ? [entry, renamed] : [renamed];
+      }),
     };
   };
 }
@@ -192,9 +204,10 @@ export async function renameFieldKeyInFiles(
   projectRoot: string,
   rename: FieldKeyRename,
   referencesFollow: boolean,
+  isOldKeyKept: boolean,
 ): Promise<string[]> {
   const sweep: Sweep = { projectRoot, notUpdated: [] };
-  const move: FileEdit = (stored) => moveValue(stored, rename);
+  const move: FileEdit = (stored) => moveValue(stored, rename, isOldKeyKept);
   const isSidecar = (name: string): boolean => name.endsWith(".meta.json");
 
   if (referencesFollow) {
@@ -231,7 +244,7 @@ export async function renameFieldKeyInFiles(
     sweep,
     ".trash/meta",
     (name) => name.startsWith("refs-") && name.endsWith(".json"),
-    editRefRecord(rename),
+    editRefRecord(rename, isOldKeyKept),
   );
   return sweep.notUpdated;
 }

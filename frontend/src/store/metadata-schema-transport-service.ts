@@ -358,6 +358,7 @@ export const httpMetadataSchemaTransport: MetadataSchemaTransport = {
     return {
       schema: data.schema,
       referencesFollowed: data.referencesFollowed === true,
+      isOldKeyKept: data.isOldKeyKept === true,
       referencesNotUpdated: data.referencesNotUpdated ?? [],
     };
   },

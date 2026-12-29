@@ -37,6 +37,7 @@ import {
 } from "../editor-body-settings";
 import { z } from "zod";
 import { QueryASTSchema } from "../models/query-ast";
+import { DELETE_REFUSED_CODE } from "../models/delete-errors";
 import {
   AnnotationTargetSchema,
   AnyResourceSchema,
@@ -425,6 +426,20 @@ export const CreateResourceResponseSchema = z.object({
   resource: z.union([AnyResourceSchema, FolderSchema]),
   /** Create of a Source only: why it is not left out of compile (Feature 102, FR-27). */
   notice: z.string().optional(),
+});
+
+// ---------------------------------------------------------------------------
+// Refusal bodies: a reorder saved only in part, and a refused delete.
+// ---------------------------------------------------------------------------
+
+export const ReorderFailedResponseSchema = z.object({
+  failedIds: z.array(z.string()).min(1),
+  notice: z.string().optional(),
+});
+
+export const DeleteRefusedResponseSchema = z.object({
+  code: z.literal(DELETE_REFUSED_CODE),
+  error: z.string().min(1),
 });
 
 // ---------------------------------------------------------------------------

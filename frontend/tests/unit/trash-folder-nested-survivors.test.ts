@@ -323,7 +323,20 @@ describe("softDeleteFolder that cannot keep a folder safe deletes nothing", () =
           : originalAdapter.rename(from, to),
     });
 
-    await expect(softDeleteFolder(root, ids.Notes)).rejects.toBe(failure);
+    const thrown = await softDeleteFolder(root, ids.Notes).catch(
+      (err: unknown) => err,
+    );
+    // A locked-access error stays as it is; any other becomes a refusal.
+    if (failure instanceof ProjectLockedError) {
+      expect(thrown).toBe(failure);
+    } else {
+      expect(thrown).toMatchObject({
+        name: "DeleteRefusedError",
+        message: expect.stringContaining("folders/") as string,
+        cause: failure,
+      });
+      expect((thrown as Error).message).not.toContain(root);
+    }
 
     await expectNothingTrashed(root, doc);
     expect(await liveNames(root)).toEqual(["Notes", "Other", "Part"]);

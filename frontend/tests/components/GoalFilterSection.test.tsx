@@ -1,6 +1,19 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import {
+  act,
+  render as renderWithoutStore,
+  screen,
+  fireEvent,
+  waitFor,
+} from "@testing-library/react";
+import { Provider } from "react-redux";
+import { makeStore } from "../../src/store/store";
+import {
+  renameMetadataFieldKey,
+  setProject,
+  setSelectedProjectId,
+} from "../../src/store/projectsSlice";
 
 vi.mock("../../src/lib/api/goal-filter", () => ({ setGoalFilter: vi.fn() }));
 
@@ -19,6 +32,35 @@ const STATUS_EQ = { op: "eq", field: "status", value: "draft" };
 const INVALID_LINE =
   "Your saved goal filter can't be used. Change it or clear it.";
 
+let store: ReturnType<typeof makeStore>;
+
+/** The section reads the store to follow a field key rename. */
+function render(ui: React.ReactElement): void {
+  renderWithoutStore(ui, {
+    wrapper: ({ children }: { children: React.ReactNode }) => (
+      <Provider store={store}>{children}</Provider>
+    ),
+  });
+}
+
+function renameMood(): void {
+  act(() => {
+    store.dispatch(
+      renameMetadataFieldKey.fulfilled(
+        {
+          projectId: "p1",
+          schema: { groups: [] },
+          referencesFollowed: true,
+          isOldKeyKept: false,
+          referencesNotUpdated: [],
+        },
+        "request",
+        { projectId: "p1", groupId: "g", fieldKey: "mood", newKey: "feeling" },
+      ),
+    );
+  });
+}
+
 function save(): void {
   fireEvent.click(screen.getByRole("button", { name: "Save goal filter" }));
 }
@@ -30,6 +72,36 @@ function clear(): void {
 beforeEach(() => {
   mockSet.mockReset();
   mockSet.mockResolvedValue({ goalFilter: STATUS_EQ });
+  store = makeStore();
+  store.dispatch(setProject({ id: "p1", rootPath: "/test" } as never));
+  store.dispatch(setSelectedProjectId("p1"));
+});
+
+describe("GoalFilterSection across a field key rename (D-63)", () => {
+  it("saves the new key and keeps an unsaved value", async () => {
+    render(
+      <GoalFilterSection
+        projectId="p1"
+        fields={[
+          { key: "mood", label: "Mood", type: "text" },
+          { key: "feeling", label: "Mood", type: "text" },
+        ]}
+        storedFilter={{ op: "eq", field: "mood", value: "calm" }}
+      />,
+    );
+    fireEvent.change(screen.getByDisplayValue("calm"), {
+      target: { value: "tense" },
+    });
+    renameMood();
+    save();
+    await waitFor(() =>
+      expect(mockSet).toHaveBeenCalledWith("p1", {
+        op: "eq",
+        field: "feeling",
+        value: "tense",
+      }),
+    );
+  });
 });
 
 describe("GoalFilterSection", () => {

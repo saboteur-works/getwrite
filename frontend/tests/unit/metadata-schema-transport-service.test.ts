@@ -21,6 +21,7 @@ import {
   fetchFieldValues,
   postAddField,
   postAddGroup,
+  postRenameFieldKey,
   postUpdateFieldAppliesTo,
   resolveMetadataSchemaRequestContext,
 } from "../../src/store/metadata-schema-transport-service";
@@ -128,6 +129,28 @@ describe("metadata-schema-transport-service (T9e regression)", () => {
       appliesTo: ["Scene", "Chapter"],
     });
   });
+
+  it.each([
+    ["true", { isOldKeyKept: true }, true],
+    ["false", { isOldKeyKept: false }, false],
+    ["absent", {}, false],
+  ])(
+    "postRenameFieldKey reports isOldKeyKept when the response has it %s",
+    async (_name, reported, expected) => {
+      fetchMock.mockResolvedValue(
+        jsonResponse({ schema: { groups: [] }, ...reported }),
+      );
+
+      const result = await postRenameFieldKey(
+        { projectId: directoryUuid },
+        "group-1",
+        "mood",
+        "feeling",
+      );
+
+      expect(result.isOldKeyKept).toBe(expected);
+    },
+  );
 
   it("fetchFieldValues sends projectId as a query param, with no projectPath param", async () => {
     fetchMock.mockResolvedValue(jsonResponse({ values: [] }));

@@ -14,6 +14,8 @@ import {
 } from "../../src/lib/api/folder-metadata";
 import { normalizeSubtypeLabel } from "../../src/lib/models/field-subtype-scope";
 import { getSidebarFolderFields } from "./sidebarFields";
+import { useFollowFieldKeyRename } from "../../src/hooks/useFollowFieldKeyRename";
+import { renameValueKey } from "../../src/lib/models/field-key-references";
 import { unknownStatusLabel } from "../../src/lib/status-rollup";
 import type {
   Folder,
@@ -299,6 +301,35 @@ export default function FolderMetadataSection({
       isCurrent = false;
     };
   }, [projectId, folder.id, attempt]);
+
+  // A "Rename key" moves stored values, so what is held here moves with them,
+  // unsaved edits included (D-63). An uncommitted date is committed by its box
+  // as the old field goes, before this runs. A read still in flight may answer
+  // with the old keys, so it is made again. `notes` is the folder's own text.
+  useFollowFieldKeyRename((rename) => {
+    if (rename.oldKey === "notes" || rename.newKey === "notes") return;
+    if (load.status !== "ready") {
+      setAttempt((n) => n + 1);
+      return;
+    }
+    const move = <V,>(values: Record<string, V>): Record<string, V> =>
+      renameValueKey(values, rename, rename.isOldKeyKept);
+    setLoad((current) =>
+      current.status !== "ready"
+        ? current
+        : {
+            status: "ready",
+            saved: {
+              ...current.saved,
+              fieldValues: move(current.saved.fieldValues),
+            },
+            draft: {
+              ...current.draft,
+              fieldValues: move(current.draft.fieldValues),
+            },
+          },
+    );
+  });
 
   if (!projectId) {
     return (

@@ -124,6 +124,17 @@ describe("POST /api/projects/[projectId]/reorder", () => {
     expect(res.status).toBe(400);
   });
 
+  it("answers 500 naming what was not saved", async () => {
+    const { projectId } = await makeProject();
+    const missing = generateUUID();
+    const res = await post(projectId, {
+      folderOrder: [{ id: missing, orderIndex: 0, folderId: null }],
+      resourceOrder: [],
+    });
+    expect(res.status).toBe(500);
+    expect((await res.json()).failedIds).toEqual([missing]);
+  });
+
   it("answers 404 when no project exists at that id", async () => {
     await makeProject();
     const res = await post(generateUUID(), {

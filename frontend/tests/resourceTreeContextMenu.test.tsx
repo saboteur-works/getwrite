@@ -10,6 +10,7 @@ import type { AnyResource } from "../src/lib/models/types";
 import { generateUUID } from "../src/lib/models/uuid";
 import { createTextResource } from "../src/lib/models/resource";
 import { createProject } from "../src/lib/models/project";
+import { ReorderSaveError } from "../src/lib/models/reorder-save-error";
 
 const reorderResources = vi.fn();
 vi.mock("../src/lib/api/resources", async (importOriginal) => {
@@ -271,6 +272,28 @@ describe("ResourceTree context menu", () => {
         .resources.resources.find((r) => r.id === note.id);
       expect(stored?.folderId).toBe(inbox.id);
     });
+
+    it.each([
+      ["a sibling's", "Inbox", true],
+      ["its own", "Chapters", false],
+    ])(
+      "after a partly saved move, puts back only what was not saved: %s position",
+      async (_whose, failed, isStillMoved) => {
+        const { store, inbox, other } = setup();
+        const byName = { Inbox: inbox.id, Chapters: other.id };
+        reorderResources.mockRejectedValue(
+          new ReorderSaveError([byName[failed as keyof typeof byName]]),
+        );
+        fireEvent.contextMenu(screen.getByText("Chapters"));
+        await fileNoteTo("Inbox");
+
+        await waitFor(() => expect(toastError).toHaveBeenCalled());
+        const chapters = store
+          .getState()
+          .resources.folders.find((f) => f.id === other.id);
+        expect(chapters?.parentId).toBe(isStillMoved ? inbox.id : null);
+      },
+    );
 
     it("does not move to the item's own folder (computeMovePayload refuses)", async () => {
       const { note } = setup();

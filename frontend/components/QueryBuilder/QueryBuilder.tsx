@@ -8,6 +8,7 @@ import FilterGroup, {
 import type { FilterChipField } from "./FilterChip";
 import type { ResourceOption } from "../Sidebar/controls/ResourceRefInput";
 import type { QueryAST } from "../../src/lib/models/query-ast";
+import type { FieldKeyRename } from "../../src/lib/models/field-key-references";
 import AdvancedModeToggle from "./AdvancedModeToggle";
 import { groupsToAst } from "./ast-chip-bridge";
 import {
@@ -65,6 +66,8 @@ export interface QueryBuilderProps {
    * current chip groups.
    */
   rawAst?: QueryAST;
+  /** A field key rename, applied to JSON typed in the advanced editor. */
+  fieldKeyRename?: FieldKeyRename;
   onGlobalCombinatorChange?: (combinator: GlobalCombinator) => void;
   onGroupCombinatorChange?: (
     groupId: string,
@@ -132,6 +135,7 @@ export default function QueryBuilder({
   matchCount,
   isAdvanced = false,
   rawAst,
+  fieldKeyRename,
   onGlobalCombinatorChange,
   onGroupCombinatorChange,
   onGroupAdd,
@@ -213,6 +217,7 @@ export default function QueryBuilder({
         <AdvancedModeToggle
           initialJson={editorJson}
           availableFields={availableFields}
+          fieldKeyRename={fieldKeyRename}
           onRestore={handleRestoreFromAdvanced}
           onCancel={() => setIsEditorOpen(false)}
         />

@@ -864,11 +864,12 @@ async function migrateFieldKeyInSidecars(
   projectRoot: string,
   oldKey: string,
   newKey: string,
+  isOldKeyKept: boolean,
 ): Promise<void> {
   await forEachUserMetadata(projectRoot, (meta) => {
     if (!(oldKey in meta)) return false;
     meta[newKey] = meta[oldKey];
-    delete meta[oldKey];
+    if (!isOldKeyKept) delete meta[oldKey];
     return true;
   });
 }
@@ -885,6 +886,7 @@ async function renameFieldKeyInProject(
 ): Promise<{ schema: MetadataSchema; outcome: FieldKeyRenameOutcome }> {
   const outcome: FieldKeyRenameOutcome = {
     referencesFollowed: false,
+    isOldKeyKept: false,
     referencesNotUpdated: [],
   };
   const schema = await withLockedSchema(projectRoot, (draft, project) => {
@@ -902,6 +904,8 @@ async function renameFieldKeyInProject(
       fieldKey,
     );
     field.key = newKey;
+    // A group added with a key already in use still reads the old one.
+    outcome.isOldKeyKept = allFieldKeys(draft).includes(fieldKey);
     if (outcome.referencesFollowed) {
       outcome.referencesNotUpdated = renameConfigReferences(
         project.config as unknown as Record<string, unknown>,
@@ -1131,9 +1135,15 @@ export async function renameFieldKey(
     projectRoot,
     { oldKey: fieldKey, newKey },
     outcome.referencesFollowed,
+    outcome.isOldKeyKept,
   );
   outcome.referencesNotUpdated.push(...notUpdated);
-  await migrateFieldKeyInSidecars(projectRoot, fieldKey, newKey);
+  await migrateFieldKeyInSidecars(
+    projectRoot,
+    fieldKey,
+    newKey,
+    outcome.isOldKeyKept,
+  );
   onOutcome?.(outcome);
   return schema;
 }

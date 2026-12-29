@@ -5,6 +5,10 @@ import type { QueryGroup, GlobalCombinator } from "./QueryBuilder";
 import type { GroupChip, GroupCombinator } from "./FilterGroup";
 import type { QueryAST } from "../../src/lib/models/query-ast";
 import { groupsToAst } from "./ast-chip-bridge";
+import {
+  renameQueryField,
+  type FieldKeyRename,
+} from "../../src/lib/models/field-key-references";
 import { generateUUID } from "../../src/lib/models/uuid";
 
 // ─── ID factories ─────────────────────────────────────────────────────────────
@@ -44,6 +48,10 @@ export interface UseQueryBuilderStateReturn {
   globalCombinator: GlobalCombinator;
   isAdvanced: boolean;
   rawAst: QueryAST | undefined;
+  /** The last field key rename applied, for `QueryBuilder`'s own text. */
+  fieldKeyRename: FieldKeyRename | undefined;
+  /** Moves the held conditions to a field's new key, keeping every edit. */
+  renameFieldKey: (rename: FieldKeyRename) => void;
   /** Returns the current QueryAST, or null if no complete conditions are set. */
   buildAst: () => QueryAST | null;
   /** Resets to blank state, or pre-populates from existing groups/AST. */
@@ -96,6 +104,25 @@ export function useQueryBuilderState(): UseQueryBuilderStateReturn {
       setGroups([makeBlankGroup()]);
       setGlobalCombinator("and");
     }
+  }, []);
+
+  const [fieldKeyRename, setFieldKeyRename] = useState<
+    FieldKeyRename | undefined
+  >(undefined);
+  const renameFieldKey = useCallback((rename: FieldKeyRename) => {
+    const { oldKey, newKey } = rename;
+    setGroups((prev) =>
+      prev.map((g) => ({
+        ...g,
+        chips: g.chips.map((c) =>
+          c.field?.key === oldKey
+            ? { ...c, field: { ...c.field, key: newKey } }
+            : c,
+        ),
+      })),
+    );
+    setRawAst((prev) => prev && renameQueryField(prev, rename));
+    setFieldKeyRename({ oldKey, newKey });
   }, []);
 
   const buildAst = useCallback((): QueryAST | null => {
@@ -211,6 +238,8 @@ export function useQueryBuilderState(): UseQueryBuilderStateReturn {
     globalCombinator,
     isAdvanced,
     rawAst,
+    fieldKeyRename,
+    renameFieldKey,
     buildAst,
     reset,
     onGlobalCombinatorChange,

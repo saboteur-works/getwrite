@@ -1455,6 +1455,7 @@ describe("renameFieldKey rewrites stored references to the key (D-63)", () => {
     expect(outcomes).toEqual([
       {
         referencesFollowed: true,
+        isOldKeyKept: false,
         referencesNotUpdated: [`meta/queries/${BROKEN_QUERY_ID}.query.json`],
       },
     ]);
@@ -1474,6 +1475,48 @@ describe("renameFieldKey rewrites stored references to the key (D-63)", () => {
     expect(after.goalFilter).toEqual(before.goalFilter);
     expect(await readJson(files.query)).toEqual(query);
   });
+
+  it.each([
+    ["the first group", "first", true],
+    ["a later group", GROUP_ID, false],
+  ])(
+    "keeps every stored value under the old key and copies it to the new one, renaming in %s",
+    async (_name, renamedGroup, didFollow) => {
+      const { dir, files } = await seed([
+        { id: "first", label: "F", fields: [{ ...MOOD }] },
+        { id: GROUP_ID, label: "G", fields: [{ ...MOOD }] },
+      ]);
+      const outcomes: unknown[] = [];
+      await renameFieldKey(dir, renamedGroup, "mood", "feeling", (outcome) =>
+        outcomes.push(outcome),
+      );
+
+      for (const file of [
+        files.resource,
+        files.folder,
+        files.template,
+        files.trashed,
+        files.trashedFolder,
+      ]) {
+        expect((await readJson(file)).userMetadata).toEqual({
+          mood: "Calm",
+          feeling: "Calm",
+          other: "x",
+        });
+      }
+      // Restoring the deleted item re-links the reference under both keys.
+      const refs = (await readJson(files.refs)).entries as {
+        fieldKey: string;
+      }[];
+      expect(refs.map((entry) => entry.fieldKey)).toEqual(["mood", "feeling"]);
+      expect(outcomes).toEqual([
+        expect.objectContaining({
+          isOldKeyKept: true,
+          referencesFollowed: didFollow,
+        }),
+      ]);
+    },
+  );
 
   it("does not redirect a query on a built-in field of the same name", async () => {
     const { dir, files } = await seed([

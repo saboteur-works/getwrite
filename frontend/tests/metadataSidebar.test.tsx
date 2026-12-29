@@ -21,7 +21,11 @@ import {
   setSelectedResourceId,
   updateResource,
 } from "../src/store/resourcesSlice";
-import { setProject, setSelectedProjectId } from "../src/store/projectsSlice";
+import {
+  renameMetadataFieldKey,
+  setProject,
+  setSelectedProjectId,
+} from "../src/store/projectsSlice";
 import { DEFAULT_METADATA_SCHEMA } from "../src/lib/models/default-metadata-schema";
 import type {
   AnyResource,
@@ -843,6 +847,64 @@ describe("MetadataSidebar — Add field footer button (Task 11)", () => {
 // ---------------------------------------------------------------------------
 // multi-resource-ref field wiring (Task 7)
 // ---------------------------------------------------------------------------
+
+describe("MetadataSidebar — a date being typed across a field key rename (D-63)", () => {
+  it("commits it to the field's new key, not the old one", async () => {
+    const schema = (key: string): MetadataSchema => ({
+      groups: [
+        {
+          id: "g",
+          label: "G",
+          fields: [{ key, label: "Founded", type: "date" }],
+        },
+      ],
+    });
+    const res = createTextResource({ name: "Scene", plainText: "" });
+    const store = makeStore();
+    store.dispatch(
+      setProject({
+        id: "p",
+        rootPath: "/test",
+        metadataSchema: schema("founded"),
+      } as Parameters<typeof setProject>[0]),
+    );
+    store.dispatch(setSelectedProjectId("p"));
+    store.dispatch(setResources([res as AnyResource]));
+    store.dispatch(setSelectedResourceId(res.id));
+    const onChangeField = vi.fn();
+    await renderAndFlush(
+      <Provider store={store}>
+        <MetadataSidebar onChangeField={onChangeField} />
+      </Provider>,
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: "Founded" }), {
+      target: { value: "4 March 1847" },
+    });
+
+    act(() => {
+      store.dispatch(
+        renameMetadataFieldKey.fulfilled(
+          {
+            projectId: "p",
+            schema: schema("begun"),
+            referencesFollowed: true,
+            isOldKeyKept: false,
+            referencesNotUpdated: [],
+          },
+          "request",
+          {
+            projectId: "p",
+            groupId: "g",
+            fieldKey: "founded",
+            newKey: "begun",
+          },
+        ),
+      );
+    });
+
+    expect(onChangeField.mock.calls).toEqual([["begun", "1847-03-04", res.id]]);
+  });
+});
 
 describe("MetadataSidebar — multi-resource-ref field", () => {
   it("renders MultiResourceRefInput for a multi-resource-ref field", async () => {

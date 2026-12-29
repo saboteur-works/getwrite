@@ -23,6 +23,10 @@ import { removeResourceFromBacklinks } from "./backlinks";
 import { removeResourceFromMentionIndex } from "./mention-index";
 import { getLocalResources, writeResourceToFile } from "./resource-persistence";
 import { getRefFieldKeysToClear } from "./metadata-schema";
+import {
+  DeleteRefusedError,
+  FolderToDeleteNotFoundError,
+} from "./delete-errors";
 import { enqueueIndex } from "./indexer-queue";
 import { removeEntityRelationshipsForEntity } from "./entity-relationships";
 import { isLockedAccessError } from "./locked-access";
@@ -595,13 +599,29 @@ async function moveFolderDirToTrash(
   await rename(fd.dirPath, dest);
 }
 
-/** A directory to be trashed holds a `folder.json` that cannot be read. */
-class FolderDeleteBlockedError extends Error {
-  constructor(descriptorPath: string) {
-    super(
-      `The folder was not deleted: ${descriptorPath} could not be read as a folder, and deleting would have taken it along.`,
+/** A path as a writer is told it: inside the project, never absolute. */
+function projectRelative(projectRoot: string, target: string): string {
+  return path.relative(projectRoot, target).split(path.sep).join("/");
+}
+
+/**
+ * The reference field keys a delete has to clear, read before it writes
+ * anything.
+ *
+ * @throws {DeleteRefusedError} When `project.json` cannot be read.
+ * @throws A locked-access error, as it is.
+ */
+export async function readRefFieldKeysForDelete(
+  projectRoot: string,
+): Promise<string[]> {
+  try {
+    return await getRefFieldKeysToClear(projectRoot);
+  } catch (err) {
+    if (isLockedAccessError(err)) throw err;
+    throw new DeleteRefusedError(
+      "Nothing was deleted: project.json could not be read. Repair or restore that file, then try again.",
+      { cause: err },
     );
-    this.name = "FolderDeleteBlockedError";
   }
 }
 
@@ -652,7 +672,8 @@ async function freeFolderDir(
  * Each move is one directory rename; where a folder lies means nothing, so
  * stopping part way leaves every folder live and the delete can be retried.
  *
- * @throws {FolderDeleteBlockedError} Before any move.
+ * @throws {DeleteRefusedError} When a `folder.json` blocks the delete (before
+ * any move), or a folder cannot be moved out of the way.
  */
 async function moveOutOtherFolders(
   projectRoot: string,
@@ -670,7 +691,13 @@ async function moveOutOtherFolders(
     };
     const blocked = unreadableDirs.find(isInDeleted);
     if (blocked !== undefined) {
-      throw new FolderDeleteBlockedError(path.join(blocked, "folder.json"));
+      const file = projectRelative(
+        projectRoot,
+        path.join(blocked, "folder.json"),
+      );
+      throw new DeleteRefusedError(
+        `Nothing was deleted: ${file} could not be read as a folder, and deleting would have taken it along. Repair or remove that file, then try again.`,
+      );
     }
     const leaving = folders.filter(
       (fd) =>
@@ -679,7 +706,15 @@ async function moveOutOtherFolders(
     );
     // Deepest first, so no move changes the path of one still to be made.
     for (const fd of deepestFirst(leaving)) {
-      await rename(fd.dirPath, await freeFolderDir(foldersRoot, fd));
+      try {
+        await rename(fd.dirPath, await freeFolderDir(foldersRoot, fd));
+      } catch (err) {
+        if (isLockedAccessError(err)) throw err;
+        throw new DeleteRefusedError(
+          `Nothing was deleted: the folder at ${projectRelative(projectRoot, fd.dirPath)} could not be moved out of the way first. Check that it is not open or read-only, then try again.`,
+          { cause: err },
+        );
+      }
     }
   });
 }
@@ -731,7 +766,7 @@ export async function softDeleteFolder(
   const allFolders = await collectFolderDescriptors(foldersRoot);
   const target = allFolders.find((f) => f.folder.id === folderId);
   if (!target) {
-    throw new Error(`Folder not found: ${folderId}`);
+    throw new FolderToDeleteNotFoundError(folderId);
   }
 
   const allResources = await getLocalResources(projectRoot);
@@ -792,7 +827,7 @@ export async function softDeleteFolder(
 
   // Read before the first write: if the reference field keys cannot be read,
   // the delete fails with nothing changed.
-  const resourceRefKeys = await getRefFieldKeysToClear(projectRoot);
+  const resourceRefKeys = await readRefFieldKeysForDelete(projectRoot);
 
   // Before anything is trashed: if a folder cannot be moved out of the way,
   // the delete fails with every folder and document still live.

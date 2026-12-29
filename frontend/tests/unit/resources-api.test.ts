@@ -304,6 +304,30 @@ describe("resources.ts CRUD functions (T9c regression)", () => {
     ).rejects.toThrow();
   });
 
+  it("reorderResources names what was not saved when the route says", async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(
+        { error: "x", failedIds: [resourceId], notice: "not cleared" },
+        false,
+        500,
+      ),
+    );
+    await expect(
+      reorderResources(directoryUuid, { folderOrder: [], resourceOrder: [] }),
+    ).rejects.toMatchObject({
+      name: "ReorderSaveError",
+      failedIds: [resourceId],
+      notice: "not cleared",
+    });
+  });
+
+  it("reorderResources names nothing when the failed ids are not a list of strings", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ failedIds: [3] }, false, 500));
+    await expect(
+      reorderResources(directoryUuid, { folderOrder: [], resourceOrder: [] }),
+    ).rejects.toMatchObject({ name: "Error" });
+  });
+
   it("reorderResources returns the notice the route carries on a 200", async () => {
     fetchMock.mockResolvedValue(
       jsonResponse({ ok: true, notice: "not cleared" }),
