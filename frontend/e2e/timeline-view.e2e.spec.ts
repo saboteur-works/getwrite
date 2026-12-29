@@ -737,8 +737,13 @@ for (const { name, width, height } of [
   });
 }
 
+/**
+ * Without Storybook's automatic accessibility check. It scans all 20,000 nodes
+ * as the story opens, and the first click waits for it: 7.8 s against 0.5 s
+ * with a 4x slower CPU (measured 2026-12-29). The app does not run it.
+ */
 const FULL_BOOK_STORY =
-  "/iframe.html?id=timeline-ordercomparison--five-hundred-documents";
+  "/iframe.html?id=timeline-ordercomparison--five-hundred-documents&globals=a11y.manual:!true";
 
 /** The 500-document lists, at 1280×800 in the given scheme. */
 async function openFullBook(
@@ -747,7 +752,7 @@ async function openFullBook(
 ): Promise<{ written: Locator; chronological: Locator }> {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.emulateMedia({ colorScheme: scheme });
-  await page.goto(`${FULL_BOOK_STORY}&globals=colorMode:${scheme}`);
+  await page.goto(`${FULL_BOOK_STORY};colorMode:${scheme}`);
   const written = page.getByRole("list", { name: "As written" });
   await expect(written.getByRole("listitem")).toHaveCount(500);
   return {
