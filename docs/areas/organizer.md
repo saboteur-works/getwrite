@@ -102,10 +102,13 @@ Placement (`organizerGridModel.ts`): a card with several values is placed in eve
 
 In "Folders first" and "As written", with Rows a field, each row band is one sequence. A drop reorders inside one folder through the tree's reorder (`useOrganizerCardReorder`, `persistReorder`); it never sets the row field and never re-parents. Refused with fixed text: a drop in another row ("Use a field drag to change a card's row. A drop in _order name_ only reorders within a row."), among another folder's cards (done in the tree), in the descendants source, in a smart-folder source, and while a filter is on ("Clear filters to reorder cards").
 
-The two orders map a drop differently onto the folder's full order, and both then number all the folder's children from 0:
+In both orders only the dragged card moves among all the folder's children, taken in the tree's order: after the card it is dropped on when that card is shown later, before it when shown earlier. Every other child keeps its order, those in other rows and those not shown included. All the folder's children are then numbered from 0. The default list follows the same rule.
 
-- **As written**: the dragged card moves to the drop target's place among all the folder's children. Every other child keeps its order, those in other rows included.
-- **Folders first**: a row's cards move through the slots that row's cards held. The numbering follows the folders-first listing, so a drag can move folders ahead of documents in the tree ([D-59](../../planning/defects.md), left as it is).
+"Folders first" shows folders ahead of documents whatever their places in the tree, so the shown order limits where a card can go:
+
+- A card dropped across the folder and document boundary ends at the edge of its own group: a document becomes the first document, a folder the last folder.
+- If the place next to the drop target would not give that shown order, the card goes next to its neighbour in its own group instead.
+- A drop that leaves the shown order as it was, such as the first document onto a folder, writes nothing.
 
 #### Drops in chronological order
 

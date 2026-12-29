@@ -129,9 +129,9 @@ The stored form of an understood date is the following, prefixed `c. ` when appr
 | Day       | `1847-03-04`, `0850-03-04`         | `15 March 44 BCE`             |
 | Time      | `1847-03-04T21:30`                 | `15 March 44 BCE 21:30`       |
 
-Days and times stored as `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm` before this format are read at that precision and are not rewritten. The display form writes days in words (`12 March 1847`, `12 March 1847, 21:30`).
+Days and times stored as `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm` before this format are read at that precision and are not rewritten. The form a Scrivener import stores, `YYYY-MM-DD HH:MM:SS ±HHMM` with optional fractional seconds, is read the same way as a day with a time: the date and time as written, with the seconds and the time zone ignored. The display form writes days in words (`12 March 1847`, `12 March 1847, 21:30`).
 
-**Kept text** is any other stored value, including a non-string. It is shown as stored, is not placed on the Timeline, and is neither true nor false in a date comparison. Loading, viewing or leaving a date box unchanged does not rewrite it. The Scrivener import's date forms (with seconds or a time zone) are kept text.
+**Kept text** is any other stored value, including a non-string. It is shown as stored, is not placed on the Timeline, and is neither true nor false in a date comparison. Loading, viewing or leaving a date box unchanged does not rewrite it.
 
 The reader is applied to text committed in a date box (resource and folder sidebars), to template values placed in a date field, and to replacement values when a field's type is changed to `date`: understood text is stored in the form above, other text exactly as given. A value written by hand or by an import is stored as given.
 

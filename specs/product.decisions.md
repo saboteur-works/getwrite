@@ -3406,3 +3406,15 @@ Resolved questions moved out of the product spec, and four out of the concept, o
 - Tag: (Owner, 2026-12-22)
 - Evidence: The 2.3.0 tag contains the sharing merge `1160bf6e`.
 - Closes: user-handbook-upcoming
+
+### A drag in "Folders first" moves only the dragged card
+
+- Decision: A drag in the Organizer's "Folders first" order moves only the dragged card, next to the card it is dropped on. Every other item keeps its place in the resource tree. This replaces OQ-299 of `telling-and-date-order` (Gate 5, 2026-12-28), which left the drag as it was.
+- Tag: (Owner, 2026-12-29)
+- Evidence: D-59: the drag moved folders that sat between documents to the front of the tree.
+
+### Imported Scrivener dates are read as written
+
+- Decision: A date stored by the Scrivener import is understood, using the date and time as written and ignoring the time zone. The import and the stored values stay as they are. This replaces the `flexible-dates` rule that both Scrivener forms are not understood (SR-3).
+- Tag: (Owner, 2026-12-29)
+- Evidence: D-47: the date box said imported dates were not understood, and date comparisons did not match them.
