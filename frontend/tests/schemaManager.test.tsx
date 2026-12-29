@@ -9,12 +9,18 @@ import {
 } from "@testing-library/react";
 import { Provider } from "react-redux";
 import SchemaManager from "../components/SchemaManager/SchemaManager";
+import MigrationPreview from "../components/SchemaManager/MigrationPreview";
 import { Dialog } from "../components/common/UI/Dialog/Dialog";
 import { makeStore } from "../src/store/store";
 import { setProject, setSelectedProjectId } from "../src/store/projectsSlice";
 import { setFolders } from "../src/store/resourcesSlice";
 import { DEFAULT_METADATA_SCHEMA } from "../src/lib/models/default-metadata-schema";
-import type { Folder, MetadataSchema } from "../src/lib/models/types";
+import type { TypeMigrationEntry } from "../src/lib/models/metadata-schema";
+import type {
+  Folder,
+  MetadataFieldType,
+  MetadataSchema,
+} from "../src/lib/models/types";
 
 vi.mock("../src/lib/toast-service", () => {
   const toastService = {
@@ -798,6 +804,31 @@ describe("SchemaManager — field key rename", () => {
     expect(body.groupId).toBe("group-a");
   });
 
+  it("says which saved items a key rename could not update (D-63)", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({
+            schema: CUSTOM_SCHEMA,
+            referencesFollowed: true,
+            referencesNotUpdated: ["meta/queries/broken.query.json"],
+          }),
+          { status: 200 },
+        ),
+    );
+    setup();
+
+    fireEvent.click(screen.getByLabelText("Rename key of Field One"));
+    const input = screen.getByLabelText("Edit key for field-one");
+    fireEvent.change(input, { target: { value: "new-key" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("button", { name: /^rename$/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "meta/queries/broken.query.json",
+    );
+  });
+
   it("pressing Escape cancels key edit without opening confirm dialog", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     setup();
@@ -1546,5 +1577,98 @@ describe("SchemaManager — rename group", () => {
       ),
     );
     expect(screen.getByText("Group A")).toBeInTheDocument();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Type change: replacement values (D-55)
+// ---------------------------------------------------------------------------
+
+describe("MigrationPreview — replacement values", () => {
+  async function applyReplacement(
+    newType: MetadataFieldType,
+    typed: string,
+  ): Promise<{
+    migrations: Record<string, TypeMigrationEntry>;
+    newOptions: string[];
+  }> {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (url) => {
+        const body = String(url).includes("fieldKey=")
+          ? { values: [{ canonicalKey: "old", count: 1, sample: "old" }] }
+          : { schema: CUSTOM_SCHEMA };
+        return new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      });
+    const onApplied = vi.fn();
+    const store = makeStore();
+    store.dispatch(
+      setProject({
+        id: "proj-1",
+        rootPath: "/projects/proj-1",
+        metadataSchema: CUSTOM_SCHEMA,
+      }),
+    );
+    render(
+      <Provider store={store}>
+        <MigrationPreview
+          fieldKey="field-one"
+          fieldLabel="Field One"
+          oldType="text"
+          newType={newType}
+          directoryId="dir-1"
+          projectId="proj-1"
+          groupId="group-a"
+          onCancel={() => undefined}
+          onApplied={onApplied}
+        />
+      </Provider>,
+    );
+    fireEvent.change(await screen.findByLabelText("Action for old"), {
+      target: { value: "normalize" },
+    });
+    fireEvent.change(screen.getByLabelText("Normalize old to"), {
+      target: { value: typed },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Apply migration/i }));
+    await waitFor(() => expect(onApplied).toHaveBeenCalled());
+    const post = fetchSpy.mock.calls.find(
+      ([, init]) => init?.method === "POST",
+    );
+    return JSON.parse(String(post?.[1]?.body));
+  }
+
+  it.each<[MetadataFieldType, string]>([
+    ["date", " the 1800s"],
+    ["date", "some spring  "],
+    ["text", "  indented "],
+  ])("stores a %s replacement as typed (%j)", async (newType, typed) => {
+    const body = await applyReplacement(newType, typed);
+    expect(body.migrations.old).toEqual({
+      action: "normalize",
+      normalizedTo: typed,
+    });
+  });
+
+  it.each<MetadataFieldType>(["date", "text"])(
+    "treats a %s replacement of only spaces as empty",
+    async (newType) => {
+      const body = await applyReplacement(newType, "   ");
+      expect(body.migrations.old.normalizedTo).toBe("");
+    },
+  );
+
+  it("trims a select replacement so that it matches its option", async () => {
+    const body = await applyReplacement("select", " Fantasy ");
+    expect(body.newOptions).toEqual(["Fantasy"]);
+    expect(body.migrations.old.normalizedTo).toBe("Fantasy");
+  });
+
+  it("trims a number replacement", async () => {
+    const body = await applyReplacement("number", " 12 ");
+    expect(body.migrations.old.normalizedTo).toBe("12");
   });
 });

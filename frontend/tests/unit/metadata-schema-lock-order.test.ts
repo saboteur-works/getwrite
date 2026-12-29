@@ -100,6 +100,11 @@ describe("sidecar migrations run after the outer project lock is released", () =
   it.each(cases)("%s", async (_name, run) => {
     const dir = await makeTmpProject();
     await run(dir);
-    expect(events).toEqual(["outer-acquired", "outer-released", "sweep"]);
+    // A rename also sweeps folder and trashed sidecars, so there may be more
+    // than one sweep; every one of them must follow the release.
+    expect(events.slice(0, 2)).toEqual(["outer-acquired", "outer-released"]);
+    const sweeps = events.slice(2);
+    expect(sweeps.length).toBeGreaterThan(0);
+    expect(sweeps.every((event) => event === "sweep")).toBe(true);
   });
 });

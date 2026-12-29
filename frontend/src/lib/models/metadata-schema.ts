@@ -18,6 +18,14 @@ import { canonicalValueKey } from "./field-values";
 import { DEFAULT_METADATA_SCHEMA } from "./default-metadata-schema";
 import { dedupeSubtypeLabels } from "./field-subtype-scope";
 import { toStoredDateValue } from "./flexible-date-format";
+import {
+  resolvesToFieldInGroup,
+  type FieldKeyRenameOutcome,
+} from "./field-key-references";
+import {
+  renameConfigReferences,
+  renameFieldKeyInFiles,
+} from "./field-key-rename";
 import type {
   Project,
   MetadataSchema,
@@ -514,6 +522,22 @@ export async function getEffectiveResourceRefFieldKeys(
 }
 
 /**
+ * The reference field keys a delete has to clear. A directory with no
+ * `project.json` has no schema and so none; every other failure to read it,
+ * locked access included, is thrown so the delete can stop before it writes.
+ */
+export async function getRefFieldKeysToClear(
+  projectRoot: string,
+): Promise<string[]> {
+  try {
+    return await getEffectiveResourceRefFieldKeys(projectRoot);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+    return [];
+  }
+}
+
+/**
  * Returns the keys of every `date` field in effect for a project: those of the
  * persisted schema alone, or of `DEFAULT_METADATA_SCHEMA` when none is
  * persisted, which includes a directory with no `project.json`.
@@ -849,23 +873,43 @@ async function migrateFieldKeyInSidecars(
   });
 }
 
-async function renameFieldKeyInSchema(
+/**
+ * Renames the key in the schema and, in the same `project.json` write, in the
+ * config settings that resolved to this field.
+ */
+async function renameFieldKeyInProject(
   projectRoot: string,
   groupId: string,
   fieldKey: string,
   newKey: string,
-): Promise<MetadataSchema> {
-  return withLockedSchema(projectRoot, (schema) => {
-    if (allFieldKeys(schema).includes(newKey)) {
+): Promise<{ schema: MetadataSchema; outcome: FieldKeyRenameOutcome }> {
+  const outcome: FieldKeyRenameOutcome = {
+    referencesFollowed: false,
+    referencesNotUpdated: [],
+  };
+  const schema = await withLockedSchema(projectRoot, (draft, project) => {
+    if (allFieldKeys(draft).includes(newKey)) {
       throw new Error(`Field key already exists: "${newKey}"`);
     }
-    const group = findGroup(schema, groupId);
+    const group = findGroup(draft, groupId);
     const field = group.fields.find((f) => f.key === fieldKey);
     if (!field) throw new Error(`Field not found: "${fieldKey}"`);
     if (field.locked)
       throw new Error(`Cannot rename key of locked field: "${fieldKey}"`);
+    outcome.referencesFollowed = resolvesToFieldInGroup(
+      draft,
+      groupId,
+      fieldKey,
+    );
     field.key = newKey;
+    if (outcome.referencesFollowed) {
+      outcome.referencesNotUpdated = renameConfigReferences(
+        project.config as unknown as Record<string, unknown>,
+        { oldKey: fieldKey, newKey },
+      );
+    }
   });
+  return { schema, outcome };
 }
 
 /**
@@ -1047,12 +1091,17 @@ export async function changeFieldTypeWithMigration(
 }
 
 /**
- * Renames the key of a field in the schema and migrates all sidecar values
- * that reference the old key to the new key project-wide.
+ * Renames the key of a field in the schema, rewrites the stored references to
+ * it (`field-key-rename.ts`) and migrates all sidecar values held under the old
+ * key to the new key project-wide.
  *
- * The schema update runs under the project lock. Sidecar migration runs after
- * the lock is released — if migration fails partially, existing sidecar values
- * remain under the old key (now orphaned).
+ * The schema and config settings change in one write under the project lock.
+ * The files are done after the lock is released, saved queries and other files
+ * first and resource sidecars last: if the resource migration fails partway,
+ * the values not yet reached stay under the old key (orphaned) while
+ * everything else already names the new one.
+ *
+ * `onOutcome` is told whether references moved and what could not be updated.
  *
  * Throws if:
  * - `newKey` is not a valid URL-safe slug (`/^[a-z0-9-]+$/`)
@@ -1065,19 +1114,27 @@ export async function renameFieldKey(
   groupId: string,
   fieldKey: string,
   newKey: string,
+  onOutcome?: (outcome: FieldKeyRenameOutcome) => void,
 ): Promise<MetadataSchema> {
   if (!SLUG_RE.test(newKey)) {
     throw new Error(
       `Invalid field key: "${newKey}". Must match /^[a-z0-9-]+$/`,
     );
   }
-  const schema = await renameFieldKeyInSchema(
+  const { schema, outcome } = await renameFieldKeyInProject(
     projectRoot,
     groupId,
     fieldKey,
     newKey,
   );
+  const notUpdated = await renameFieldKeyInFiles(
+    projectRoot,
+    { oldKey: fieldKey, newKey },
+    outcome.referencesFollowed,
+  );
+  outcome.referencesNotUpdated.push(...notUpdated);
   await migrateFieldKeyInSidecars(projectRoot, fieldKey, newKey);
+  onOutcome?.(outcome);
   return schema;
 }
 

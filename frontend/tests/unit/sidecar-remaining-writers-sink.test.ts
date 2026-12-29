@@ -12,6 +12,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { generateUUID } from "../../src/lib/models/uuid";
+import { ProjectLockedError } from "../../src/lib/models/locked-access";
+import { getStorageAdapter, setStorageAdapter } from "../../src/lib/models/io";
 import {
   mutateSidecar,
   readSidecar,
@@ -147,6 +149,162 @@ describe("reorderResourcesCore sidecar loop on the sink", () => {
     expect(error).toBeInstanceOf(ReorderSaveError);
     expect((error as ReorderSaveError).failedIds).toEqual([bad]);
     expect((await readSidecar(root, good))?.["orderIndex"]).toBe(1);
+  });
+});
+
+describe("reorderResourcesCore folder descriptors (D-64)", () => {
+  const originalAdapter = getStorageAdapter();
+  afterEach(() => setStorageAdapter(originalAdapter));
+
+  /** `folders/notes/part/deeper`, nested on disk as project creation lays it. */
+  async function makeNested() {
+    const { root, projectId } = await makeProject();
+    const folder = async (
+      relPath: string,
+      parentId: string | null,
+      orderIndex: number,
+    ) => {
+      const id = generateUUID();
+      const dir = path.join(root, "folders", relPath);
+      await fs.mkdir(dir, { recursive: true });
+      const file = path.join(dir, "folder.json");
+      await fs.writeFile(
+        file,
+        JSON.stringify({ id, name: relPath, parentId, orderIndex }),
+      );
+      const read = async (): Promise<unknown> =>
+        JSON.parse(await fs.readFile(file, "utf8"));
+      return { id, dir, file, read };
+    };
+    const notes = await folder("notes", null, 0);
+    const part = await folder("notes/part", notes.id, 2);
+    const deeper = await folder("notes/part/deeper", part.id, 0);
+    return { root, projectId, notes, part, deeper };
+  }
+
+  const failureOf = (run: Promise<void>): Promise<unknown> =>
+    run.then(
+      () => null,
+      (err: unknown) => err,
+    );
+
+  it("saves a nested folder's position and new parent, two levels deep, where it lies", async () => {
+    const { projectId, notes, part, deeper } = await makeNested();
+
+    await reorderResourcesCore(projectId, {
+      folderOrder: [
+        { id: part.id, orderIndex: 3, folderId: notes.id },
+        { id: deeper.id, orderIndex: 1, folderId: notes.id },
+      ],
+      resourceOrder: [],
+    });
+
+    expect(await part.read()).toEqual({
+      id: part.id,
+      name: "notes/part",
+      parentId: notes.id,
+      orderIndex: 3,
+    });
+    expect(await deeper.read()).toEqual({
+      id: deeper.id,
+      name: "notes/part/deeper",
+      parentId: notes.id,
+      orderIndex: 1,
+    });
+  });
+
+  it("saves the rest, then rejects naming a folder that cannot be found", async () => {
+    const { root, projectId, part } = await makeNested();
+    const missing = generateUUID();
+    const resource = generateUUID();
+    await writeSidecar(root, resource, { name: "Doc", orderIndex: 5 });
+
+    const error = await failureOf(
+      reorderResourcesCore(projectId, {
+        folderOrder: [
+          { id: missing, orderIndex: 0, folderId: null },
+          { id: part.id, orderIndex: 1, folderId: null },
+        ],
+        resourceOrder: [{ id: resource, orderIndex: 2, folderId: null }],
+      }),
+    );
+
+    expect(error).toBeInstanceOf(ReorderSaveError);
+    expect((error as ReorderSaveError).failedIds).toEqual([missing]);
+    expect(await part.read()).toMatchObject({ orderIndex: 1 });
+    expect((await readSidecar(root, resource))?.["orderIndex"]).toBe(2);
+  });
+
+  it("saves the rest, then rejects naming a folder that cannot be written", async () => {
+    const { projectId, notes, part, deeper } = await makeNested();
+    setStorageAdapter({
+      ...originalAdapter,
+      writeFile: (file, data, options) =>
+        String(file).startsWith(path.join(part.dir, "folder.json"))
+          ? Promise.reject(new Error("disk full"))
+          : originalAdapter.writeFile(file, data, options),
+    });
+
+    const error = await failureOf(
+      reorderResourcesCore(projectId, {
+        folderOrder: [
+          { id: part.id, orderIndex: 7, folderId: notes.id },
+          { id: deeper.id, orderIndex: 8, folderId: part.id },
+        ],
+        resourceOrder: [],
+      }),
+    );
+
+    expect(error).toBeInstanceOf(ReorderSaveError);
+    expect((error as ReorderSaveError).failedIds).toEqual([part.id]);
+    expect(await part.read()).toMatchObject({ orderIndex: 2 });
+    expect(await deeper.read()).toMatchObject({ orderIndex: 8 });
+  });
+
+  it("rethrows a locked-access error from a folder read and saves no resource", async () => {
+    const { root, projectId, part } = await makeNested();
+    const resource = generateUUID();
+    await writeSidecar(root, resource, { name: "Doc", orderIndex: 5 });
+    setStorageAdapter({
+      ...originalAdapter,
+      readFile: (file, encoding) =>
+        file === part.file
+          ? Promise.reject(new ProjectLockedError(projectId))
+          : originalAdapter.readFile(file, encoding),
+    });
+
+    const error = await failureOf(
+      reorderResourcesCore(projectId, {
+        folderOrder: [{ id: part.id, orderIndex: 0, folderId: null }],
+        resourceOrder: [{ id: resource, orderIndex: 1, folderId: null }],
+      }),
+    );
+
+    expect(error).toBeInstanceOf(ProjectLockedError);
+    expect((await readSidecar(root, resource))?.["orderIndex"]).toBe(5);
+  });
+
+  it("reads each folder file once, however many folders are ordered", async () => {
+    const { projectId, notes, part, deeper } = await makeNested();
+    const reads: string[] = [];
+    setStorageAdapter({
+      ...originalAdapter,
+      readFile: (file, encoding) => {
+        if (file.endsWith("folder.json")) reads.push(file);
+        return originalAdapter.readFile(file, encoding);
+      },
+    });
+
+    await reorderResourcesCore(projectId, {
+      folderOrder: [
+        { id: notes.id, orderIndex: 0, folderId: null },
+        { id: part.id, orderIndex: 1, folderId: notes.id },
+        { id: deeper.id, orderIndex: 2, folderId: part.id },
+      ],
+      resourceOrder: [],
+    });
+
+    expect(reads.sort()).toEqual([notes.file, part.file, deeper.file].sort());
   });
 });
 

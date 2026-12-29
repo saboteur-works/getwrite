@@ -36,6 +36,7 @@ function input(overrides: Partial<OrderDropInput> = {}): OrderDropInput {
     order: "folders-first",
     filterActive: false,
     siblingIds: SIBLINGS,
+    folderIds: [],
     activeCardId: "a",
     activeRowKey: "todo",
     overRowKey: "todo",
@@ -46,18 +47,58 @@ function input(overrides: Partial<OrderDropInput> = {}): OrderDropInput {
 }
 
 describe("resolveOrderDrop", () => {
-  it("maps a drop in a row band onto the full sibling order, keeping other rows' slots", () => {
+  it("moves only the dragged card when a row band skips siblings (D-59)", () => {
     expect(resolveOrderDrop(input())).toEqual({
       kind: "reorder",
-      newChildIds: ["c", "b", "e", "d", "a"],
+      newChildIds: ["b", "c", "d", "e", "a"],
     });
   });
 
   it("moves a card earlier within the band", () => {
     expect(
       resolveOrderDrop(input({ activeCardId: "e", overCardId: "a" })),
-    ).toEqual({ kind: "reorder", newChildIds: ["e", "b", "a", "d", "c"] });
+    ).toEqual({ kind: "reorder", newChildIds: ["e", "a", "b", "c", "d"] });
   });
+
+  // Tree a, b, c(folder), d, e(folder); shown c, e, a, b, d.
+  const mixed = (activeCardId: string, overCardId: string) =>
+    resolveOrderDrop(
+      input({
+        folderIds: ["c", "e"],
+        rowCardIds: ["c", "e", "a", "b", "d"],
+        activeCardId,
+        overCardId,
+      }),
+    );
+
+  it.each([
+    ["a", "d", ["b", "c", "d", "a", "e"]],
+    ["d", "a", ["d", "a", "b", "c", "e"]],
+    ["c", "e", ["a", "b", "d", "e", "c"]],
+    ["e", "c", ["a", "b", "e", "c", "d"]],
+    // A document onto a folder becomes the first document.
+    ["d", "e", ["d", "a", "b", "c", "e"]],
+    // A folder onto a document becomes the last folder.
+    ["c", "d", ["a", "b", "d", "e", "c"]],
+    ["c", "a", ["a", "b", "d", "e", "c"]],
+  ])(
+    "in Folders first with folders between, moves only %s when dropped on %s",
+    (active, over, newChildIds) => {
+      expect(mixed(active, over)).toEqual({ kind: "reorder", newChildIds });
+    },
+  );
+
+  it.each([
+    ["a", "e"],
+    ["a", "c"],
+    ["e", "a"],
+    ["e", "d"],
+  ])(
+    "is a no-op when %s dropped on %s leaves the shown order as it was",
+    (active, over) => {
+      expect(mixed(active, over)).toEqual({ kind: "noop" });
+    },
+  );
 
   it("returns every sibling exactly once", () => {
     const result = resolveOrderDrop(input());
@@ -246,7 +287,7 @@ describe("resolveOrderDrop against useOrganizerCardReorder's input shape", () =>
       .map((c) => c[0] as { type: string; payload: Record<string, unknown> })
       .find((a) => a.type === "projects/persistReorder");
     expect(persist?.payload.resourceOrder).toEqual(
-      ["c", "b", "e", "d", "a"].map((id, i) => ({
+      ["b", "c", "d", "e", "a"].map((id, i) => ({
         id,
         orderIndex: i,
         folderId: "browsed",

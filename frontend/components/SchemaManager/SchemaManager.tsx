@@ -284,6 +284,8 @@ export default function SchemaManager({
   const groupEditErrorId = React.useId();
   const [keyRenameConfirm, setKeyRenameConfirm] =
     React.useState<KeyRenameConfirm | null>(null);
+  // Saved items the last key rename left on the old key.
+  const [notUpdated, setNotUpdated] = React.useState<readonly string[]>([]);
 
   // ── Prefill "Create field" form ──────────────────────────────────────────
 
@@ -541,6 +543,7 @@ export default function SchemaManager({
       setKeyRenameConfirm(null);
       return;
     }
+    setNotUpdated([]);
     void dispatch(
       renameMetadataFieldKey({
         projectId,
@@ -548,7 +551,11 @@ export default function SchemaManager({
         fieldKey: keyRenameConfirm.oldKey,
         newKey: keyRenameConfirm.newKey,
       }),
-    );
+    ).then((action) => {
+      if (renameMetadataFieldKey.fulfilled.match(action)) {
+        setNotUpdated(action.payload.referencesNotUpdated);
+      }
+    });
     setKeyRenameConfirm(null);
   }
 
@@ -710,6 +717,14 @@ export default function SchemaManager({
             Add, remove, and reorder fields shown in the metadata sidebar.
           </p>
         </header>
+
+        {notUpdated.length > 0 && (
+          <p className="text-sm text-gw-primary" role="alert">
+            The key was renamed, but these could not be updated and may still
+            use the old key: {notUpdated.join(", ")}. They have not been
+            changed.
+          </p>
+        )}
 
         {/* ── Built-in feature toggles (co-located with the fields they govern) ── */}
         <ProjectFeatureToggles />

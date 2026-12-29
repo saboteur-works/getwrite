@@ -1635,6 +1635,33 @@ describe("OrganizerView drag-and-drop reorder persistence and grid re-render (Ta
     expect(idsAfter).toEqual(idsBefore);
     expect(foldersAfter).toEqual(foldersBefore);
   });
+
+  it("announces the position the card is shown at after a drop across folders and documents (D-59)", () => {
+    const { store, resourceA, resourceC, subFolder } = makeReorderableStore();
+
+    render(
+      <Provider store={store}>
+        <OrganizerView showBody={false} />
+      </Provider>,
+    );
+
+    // Shown: SubFolder, R1, R2, R3. R3 on the folder becomes the first
+    // document, which is shown second.
+    expect(
+      capturedAnnouncements!.onDragEnd!({
+        active: { id: resourceC.id },
+        over: { id: subFolder.id },
+      }),
+    ).toBe("R3 moved to position 2 of 4");
+
+    // R1 is already the first document, so nothing moves and nothing is said.
+    expect(
+      capturedAnnouncements!.onDragEnd!({
+        active: { id: resourceA.id },
+        over: { id: subFolder.id },
+      }),
+    ).toBeUndefined();
+  });
 });
 
 describe("OrganizerView drag-and-drop reorder announcements (Task 5, FR-8)", () => {

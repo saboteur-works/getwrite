@@ -9,6 +9,7 @@ import type {
   OptionsMigrationEntry,
 } from "../lib/models/metadata-schema";
 import type { FieldValueEntry } from "../lib/models/metadata-schema-dispatch-core";
+import type { FieldKeyRenameOutcome } from "../lib/models/field-key-references";
 import { getProjectDirectoryId } from "./projectsSlice";
 import { createTransport } from "./transport/create-transport";
 
@@ -47,7 +48,12 @@ export function resolveMetadataSchemaRequestContext(
   return { projectId: getProjectDirectoryId(project.rootPath) };
 }
 
-interface SchemaResponse {
+interface SchemaResponse extends Partial<FieldKeyRenameOutcome> {
+  schema: MetadataSchema;
+}
+
+/** The new schema and what became of the references to the renamed key. */
+export interface RenameFieldKeyResult extends FieldKeyRenameOutcome {
   schema: MetadataSchema;
 }
 
@@ -62,6 +68,12 @@ function getApiErrorMessage(errorBody: unknown, fallback: string): string {
 async function postToMetadataSchemaRoute(
   body: object,
 ): Promise<MetadataSchema> {
+  return (await postToMetadataSchemaRouteForBody(body)).schema;
+}
+
+async function postToMetadataSchemaRouteForBody(
+  body: object,
+): Promise<SchemaResponse> {
   const response = await fetch("/api/project/metadata-schema", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -75,8 +87,7 @@ async function postToMetadataSchemaRoute(
     );
   }
 
-  const data = (await response.json()) as SchemaResponse;
-  return data.schema;
+  return (await response.json()) as SchemaResponse;
 }
 
 // ---------------------------------------------------------------------------
@@ -173,7 +184,7 @@ export interface MetadataSchemaTransport {
     groupId: string,
     fieldKey: string,
     newKey: string,
-  ): Promise<MetadataSchema>;
+  ): Promise<RenameFieldKeyResult>;
 
   changeFieldType(
     context: MetadataSchemaRequestContext,
@@ -335,15 +346,20 @@ export const httpMetadataSchemaTransport: MetadataSchemaTransport = {
     });
   },
 
-  renameFieldKey(context, groupId, fieldKey, newKey) {
+  async renameFieldKey(context, groupId, fieldKey, newKey) {
     const { projectId } = context;
-    return postToMetadataSchemaRoute({
+    const data = await postToMetadataSchemaRouteForBody({
       action: "rename-key",
       projectId,
       groupId,
       fieldKey,
       newKey,
     });
+    return {
+      schema: data.schema,
+      referencesFollowed: data.referencesFollowed === true,
+      referencesNotUpdated: data.referencesNotUpdated ?? [],
+    };
   },
 
   changeFieldType(context, groupId, fieldKey, newType) {
@@ -562,7 +578,7 @@ export async function postRenameFieldKey(
   groupId: string,
   fieldKey: string,
   newKey: string,
-): Promise<MetadataSchema> {
+): Promise<RenameFieldKeyResult> {
   const transport = await resolveMetadataSchemaTransport();
   return transport.renameFieldKey(context, groupId, fieldKey, newKey);
 }

@@ -71,7 +71,10 @@ export interface OrganizerSourceData {
   smartFolder: ReturnType<typeof useOrganizerSmartFolderCards>;
   /** The source's cards, before filters. */
   allChildren: AnyResource[];
-  /** The browsed folder's full, unfiltered direct children (what a reorder rewrites). */
+  /**
+   * The browsed folder's full, unfiltered direct children in the resource
+   * tree's order (what a reorder rewrites), whatever order the cards show in.
+   */
   siblingCards: AnyResource[];
   /** Same ids and order as `allChildren`; folders carry their field values. */
   filterableChildren: AnyResource[];
@@ -130,9 +133,9 @@ export function useOrganizerSourceData(options: {
   const siblingCards = React.useMemo(
     () =>
       browsedFolderId
-        ? listChildrenSource(browsedFolderId, allItems, childOrder).cards
+        ? listChildrenSource(browsedFolderId, allItems, "as-written").cards
         : [],
-    [browsedFolderId, allItems, childOrder],
+    [browsedFolderId, allItems],
   );
 
   // Read for every folder card of the source (not only the shown ones),

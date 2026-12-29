@@ -41,8 +41,12 @@ import {
 } from "./organizerFilters";
 import { useOrganizerCardReorder } from "./useOrganizerCardReorder";
 import { ORGANIZER_GRID_CARD_CAP } from "./organizerGridCap";
-import { ORGANIZER_FILTER_ACTIVE_REASON } from "./organizerOrderDrop";
+import {
+  ORGANIZER_FILTER_ACTIVE_REASON,
+  resolveOrderDrop,
+} from "./organizerOrderDrop";
 import { useOrganizerPicks } from "./useOrganizerPicks";
+import { useFollowFieldKeyRename } from "../../../../src/hooks/useFollowFieldKeyRename";
 import { getDateOrderFields } from "./organizerAxisFields";
 import { useOrganizerSourceData } from "./useOrganizerSourceData";
 import { useOrganizerShownCardData } from "./useOrganizerShownCardData";
@@ -60,7 +64,6 @@ import {
 } from "@dnd-kit/core";
 import {
   SortableContext,
-  arrayMove,
   rectSortingStrategy,
   sortableKeyboardCoordinates,
   useSortable,
@@ -73,6 +76,9 @@ const DRAG_ACTIVATION_DISTANCE = 8;
 
 /** Copy shown as the drag handle's disabled-reason hint while a filter is active (FR-6). */
 const DRAG_DISABLED_WHILE_FILTERED_REASON = ORGANIZER_FILTER_ACTIVE_REASON;
+
+/** The default list's only row, for the order drop model. */
+const LIST_ROW_KEY = "all";
 
 const NO_IDS: readonly string[] = [];
 const NO_EXCERPTS: Record<string, string> = {};
@@ -284,6 +290,17 @@ export default function OrganizerView({
   React.useEffect(() => {
     dispatchFilter({ type: "reset" });
   }, [selectedFolder?.id]);
+  // A filter on a renamed field goes with its new key.
+  useFollowFieldKeyRename(({ oldKey, newKey, referencesFollowed }) => {
+    const value = filterState.refFilters[oldKey];
+    if (!referencesFollowed || value === undefined) return;
+    dispatchFilter({ type: "set-ref-filter", fieldKey: newKey, value });
+    dispatchFilter({
+      type: "set-ref-filter",
+      fieldKey: oldKey,
+      value: undefined,
+    });
+  });
 
   // FR-5: every resource-ref/multi-resource-ref field defined anywhere in
   // the active project's metadata schema, across all groups.
@@ -414,20 +431,38 @@ export default function OrganizerView({
     setActiveDragWidth(null);
   };
 
+  /**
+   * The browsed folder's new tree order for a drop in the default list, or
+   * `null` when the drop changes nothing. The list is one "Folders first" row.
+   */
+  const resolveListDrop = ({
+    active,
+    over,
+  }: Pick<DragEndEvent, "active" | "over">): string[] | null => {
+    if (!over) return null;
+    const result = resolveOrderDrop({
+      source: { kind: "folder", scope: "children" },
+      order: "folders-first",
+      filterActive: isAnyFilterActive,
+      siblingIds: data.siblingCards.map((card) => card.id),
+      folderIds: data.siblingCards
+        .filter((card) => card.type === "folder")
+        .map((card) => card.id),
+      activeCardId: String(active.id),
+      activeRowKey: LIST_ROW_KEY,
+      overRowKey: LIST_ROW_KEY,
+      rowCardIds: allChildIds,
+      overCardId: String(over.id),
+    });
+    return result.kind === "reorder" ? result.newChildIds : null;
+  };
+
   // FR-4: touches only the reorder path; never reads or writes the filters.
   const handleDragEnd = (event: DragEndEvent) => {
     setActiveDragId(null);
     setActiveDragWidth(null);
-    if (isAnyFilterActive) return;
-
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
-
-    const oldIndex = allChildIds.indexOf(String(active.id));
-    const newIndex = allChildIds.indexOf(String(over.id));
-    if (oldIndex === -1 || newIndex === -1) return;
-
-    reorderChildren(arrayMove(allChildIds, oldIndex, newIndex));
+    const newChildIds = resolveListDrop(event);
+    if (newChildIds) reorderChildren(newChildIds);
   };
 
   // FR-8: announces a completed reorder, mirroring `handleDragEnd`'s own
@@ -438,22 +473,22 @@ export default function OrganizerView({
     onDragOver: () => undefined,
     onDragCancel: () => undefined,
     onDragEnd({ active, over }) {
-      if (isAnyFilterActive) return undefined;
-      if (!over || active.id === over.id) return undefined;
-
-      const oldIndex = allChildIds.indexOf(String(active.id));
-      const newIndex = allChildIds.indexOf(String(over.id));
-      if (oldIndex === -1 || newIndex === -1) return undefined;
-
-      const newOrder = arrayMove(allChildIds, oldIndex, newIndex);
+      const newChildIds = resolveListDrop({ active, over });
       const movedChild = allChildren.find(
         (child) => child.id === String(active.id),
       );
-      if (!movedChild) return undefined;
+      if (!newChildIds || !movedChild) return undefined;
 
+      // The position said is the one shown: folders, then documents.
+      const isFolder = (id: string): boolean =>
+        allChildren.some((c) => c.id === id && c.type === "folder");
+      const shown = [
+        ...newChildIds.filter(isFolder),
+        ...newChildIds.filter((id) => !isFolder(id)),
+      ];
       const title = resolveCardTitle(movedChild);
-      const position = newOrder.indexOf(String(active.id)) + 1;
-      return `${title} moved to position ${position} of ${newOrder.length}`;
+      const position = shown.indexOf(String(active.id)) + 1;
+      return `${title} moved to position ${position} of ${shown.length}`;
     },
   };
 

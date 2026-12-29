@@ -360,6 +360,7 @@ describe("an As written drag saved and loaded again (telling-and-date-order SR-2
       order: "as-written",
       filterActive: false,
       siblingIds,
+      folderIds: before.filter((c) => c.type === "folder").map((c) => c.id),
       rowCardIds: siblingIds,
       activeCardId: idOf(moved),
       activeRowKey: "all",

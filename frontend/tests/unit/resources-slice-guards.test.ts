@@ -56,7 +56,12 @@ describe("store/resourcesSlice — cross-slice renameMetadataFieldKey coupling (
     const nextState = resourcesReducer(
       initial,
       renameMetadataFieldKey.fulfilled(
-        { projectId: "p1", schema: DEFAULT_METADATA_SCHEMA },
+        {
+          projectId: "p1",
+          schema: DEFAULT_METADATA_SCHEMA,
+          referencesFollowed: true,
+          referencesNotUpdated: [],
+        },
         "req-id",
         {
           projectId: "p1",
@@ -85,7 +90,12 @@ describe("store/resourcesSlice — cross-slice renameMetadataFieldKey coupling (
     const nextState = resourcesReducer(
       initial,
       renameMetadataFieldKey.fulfilled(
-        { projectId: "p1", schema: DEFAULT_METADATA_SCHEMA },
+        {
+          projectId: "p1",
+          schema: DEFAULT_METADATA_SCHEMA,
+          referencesFollowed: true,
+          referencesNotUpdated: [],
+        },
         "req-id",
         {
           projectId: "p1",
@@ -110,7 +120,12 @@ describe("store/resourcesSlice — cross-slice renameMetadataFieldKey coupling (
     const nextState = resourcesReducer(
       initial,
       renameMetadataFieldKey.fulfilled(
-        { projectId: "p1", schema: DEFAULT_METADATA_SCHEMA },
+        {
+          projectId: "p1",
+          schema: DEFAULT_METADATA_SCHEMA,
+          referencesFollowed: true,
+          referencesNotUpdated: [],
+        },
         "req-id",
         {
           projectId: "p1",

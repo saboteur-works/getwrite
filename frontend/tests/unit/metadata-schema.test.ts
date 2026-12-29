@@ -29,6 +29,7 @@ import {
   reorderGroups,
   renameGroup,
 } from "../../src/lib/models/metadata-schema";
+import { dispatchMetadataSchemaAction } from "../../src/lib/models/metadata-schema-dispatch-core";
 import type {
   MetadataField,
   MetadataGroup,
@@ -1244,6 +1245,253 @@ describe("the three migration operations write the schema on the project.json fi
 // ---------------------------------------------------------------------------
 // Feature 102, FR-10: no built-in folder subtype is shipped or seeded.
 // ---------------------------------------------------------------------------
+
+describe("renameFieldKey rewrites stored references to the key (D-63)", () => {
+  const MOOD: MetadataField = {
+    key: "mood",
+    label: "Mood",
+    type: "select",
+    options: ["Calm"],
+  };
+  const RESOURCE_ID = generateUUID();
+  const FOLDER_ID = generateUUID();
+  const QUERY_ID = generateUUID();
+  const BROKEN_QUERY_ID = generateUUID();
+  const eq = (field: string) => ({ op: "eq", field, value: "Calm" });
+
+  const arrangement = (rows: unknown, columns: unknown, extra = {}) => ({
+    id: generateUUID(),
+    name: `a-${generateUUID()}`,
+    source: { kind: "folder", folderId: FOLDER_ID, scope: "children" },
+    rows,
+    columns,
+    ...extra,
+  });
+
+  async function writeJson(file: string, value: unknown): Promise<void> {
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, JSON.stringify(value, null, 2), "utf8");
+  }
+
+  async function readJson(file: string): Promise<Record<string, unknown>> {
+    return JSON.parse(await fs.readFile(file, "utf8")) as Record<
+      string,
+      unknown
+    >;
+  }
+
+  const ARRANGEMENTS = [
+    arrangement({ kind: "field", key: "mood" }, "order"),
+    arrangement("none", { kind: "field", key: "mood" }),
+    arrangement("none", { kind: "chronological", key: "mood" }),
+    arrangement({ kind: "field", key: "other" }, { kind: "status" }),
+    // Not recognised by this version: an extra field, and an unknown kind.
+    arrangement({ kind: "field", key: "mood" }, "order", { future: true }),
+    arrangement({ kind: "field", key: "mood" }, { kind: "later", key: "mood" }),
+  ];
+
+  async function seed(groups?: MetadataGroup[]) {
+    const { dir } = await makeTmpProject({
+      groups: groups ?? [{ id: GROUP_ID, label: "G", fields: [MOOD] }],
+    });
+    const projectFile = path.join(dir, PROJECT_FILENAME);
+    const project = await readJson(projectFile);
+    project.futureTopKey = 1;
+    project.config = {
+      ...(project.config as Record<string, unknown>),
+      futureConfigKey: { field: "mood" },
+      organizerArrangements: ARRANGEMENTS,
+      organizerCardBody: { source: "field", fieldKey: "mood" },
+      goalFilter: { op: "and", children: [eq("mood"), eq("other")] },
+    };
+    await writeJson(projectFile, project);
+
+    const files = {
+      projectFile,
+      query: path.join(dir, "meta", "queries", `${QUERY_ID}.query.json`),
+      broken: path.join(
+        dir,
+        "meta",
+        "queries",
+        `${BROKEN_QUERY_ID}.query.json`,
+      ),
+      template: path.join(dir, "meta", "templates", "tpl.json"),
+      resource: path.join(dir, "meta", `resource-${RESOURCE_ID}.meta.json`),
+      folder: path.join(dir, "meta", `folder-${FOLDER_ID}.meta.json`),
+      trashed: path.join(
+        dir,
+        ".trash",
+        "meta",
+        `resource-${RESOURCE_ID}.meta.json`,
+      ),
+      trashedFolder: path.join(
+        dir,
+        ".trash",
+        "meta",
+        `folder-${FOLDER_ID}.meta.json`,
+      ),
+      refs: path.join(dir, ".trash", "meta", `refs-${RESOURCE_ID}.json`),
+    };
+    await writeJson(files.query, {
+      id: QUERY_ID,
+      name: "Calm",
+      futureKey: "kept",
+      view: { kind: "data", sort: "x" },
+      definition: {
+        op: "or",
+        children: [{ op: "not", child: eq("mood") }, eq("moody")],
+      },
+    });
+    await fs.writeFile(files.broken, "{not json mood", "utf8");
+    const values = { userMetadata: { mood: "Calm", other: "x" } };
+    await writeJson(files.template, {
+      id: "tpl",
+      name: "T",
+      type: "text",
+      ...values,
+    });
+    await writeJson(files.resource, values);
+    await writeJson(files.folder, values);
+    await writeJson(files.trashed, values);
+    await writeJson(files.trashedFolder, values);
+    await writeJson(files.refs, {
+      resourceId: RESOURCE_ID,
+      entries: [
+        {
+          referencingResourceId: generateUUID(),
+          fieldKey: "mood",
+          priorValue: { id: RESOURCE_ID, name: "n" },
+        },
+      ],
+    });
+    return { dir, files };
+  }
+
+  async function config(file: string): Promise<Record<string, unknown>> {
+    return (await readJson(file)).config as Record<string, unknown>;
+  }
+
+  it("renames the key in arrangements, leaving unrecognised ones as stored", async () => {
+    const { dir, files } = await seed();
+    await renameFieldKey(dir, GROUP_ID, "mood", "feeling");
+    const stored = (await config(files.projectFile))
+      .organizerArrangements as typeof ARRANGEMENTS;
+    const field = { kind: "field", key: "feeling" };
+    expect(stored).toEqual([
+      { ...ARRANGEMENTS[0], rows: field },
+      { ...ARRANGEMENTS[1], columns: field },
+      {
+        ...ARRANGEMENTS[2],
+        columns: { kind: "chronological", key: "feeling" },
+      },
+      ARRANGEMENTS[3],
+      ARRANGEMENTS[4],
+      ARRANGEMENTS[5],
+    ]);
+  });
+
+  it("renames the card body field and the goal filter, keeping unknown keys", async () => {
+    const { dir, files } = await seed();
+    await renameFieldKey(dir, GROUP_ID, "mood", "feeling");
+    const stored = await config(files.projectFile);
+    expect(stored.organizerCardBody).toEqual({
+      source: "field",
+      fieldKey: "feeling",
+    });
+    expect(stored.goalFilter).toEqual({
+      op: "and",
+      children: [eq("feeling"), eq("other")],
+    });
+    expect(stored.futureConfigKey).toEqual({ field: "mood" });
+    expect((await readJson(files.projectFile)).futureTopKey).toBe(1);
+  });
+
+  it("renames saved query fields and leaves an unreadable query file as it is", async () => {
+    const { dir, files } = await seed();
+    await renameFieldKey(dir, GROUP_ID, "mood", "feeling");
+    expect(await readJson(files.query)).toEqual({
+      id: QUERY_ID,
+      name: "Calm",
+      futureKey: "kept",
+      view: { kind: "data", sort: "x" },
+      definition: {
+        op: "or",
+        children: [{ op: "not", child: eq("feeling") }, eq("moody")],
+      },
+    });
+    expect(await fs.readFile(files.broken, "utf8")).toBe("{not json mood");
+  });
+
+  it("renames stored values in templates, folder sidecars and trash", async () => {
+    const { dir, files } = await seed();
+    await renameFieldKey(dir, GROUP_ID, "mood", "feeling");
+    const renamed = { feeling: "Calm", other: "x" };
+    for (const file of [
+      files.template,
+      files.resource,
+      files.folder,
+      files.trashed,
+      files.trashedFolder,
+    ]) {
+      expect((await readJson(file)).userMetadata, file).toEqual(renamed);
+    }
+    const refs = (await readJson(files.refs)).entries as { fieldKey: string }[];
+    expect(refs.map((entry) => entry.fieldKey)).toEqual(["feeling"]);
+  });
+
+  it("reports what it could not update", async () => {
+    const { dir } = await seed();
+    const outcomes: unknown[] = [];
+    await dispatchMetadataSchemaAction(
+      dir,
+      {
+        action: "rename-key",
+        groupId: GROUP_ID,
+        fieldKey: "mood",
+        newKey: "feeling",
+      },
+      (outcome) => outcomes.push(outcome),
+    );
+    expect(outcomes).toEqual([
+      {
+        referencesFollowed: true,
+        referencesNotUpdated: [`meta/queries/${BROKEN_QUERY_ID}.query.json`],
+      },
+    ]);
+  });
+
+  it("leaves references alone when an earlier group's field still holds the key", async () => {
+    const { dir, files } = await seed([
+      { id: "first", label: "F", fields: [{ ...MOOD }] },
+      { id: GROUP_ID, label: "G", fields: [{ ...MOOD }] },
+    ]);
+    const before = await config(files.projectFile);
+    const query = await readJson(files.query);
+    await renameFieldKey(dir, GROUP_ID, "mood", "feeling");
+    const after = await config(files.projectFile);
+    expect(after.organizerArrangements).toEqual(before.organizerArrangements);
+    expect(after.organizerCardBody).toEqual(before.organizerCardBody);
+    expect(after.goalFilter).toEqual(before.goalFilter);
+    expect(await readJson(files.query)).toEqual(query);
+  });
+
+  it("does not redirect a query on a built-in field of the same name", async () => {
+    const { dir, files } = await seed([
+      {
+        id: GROUP_ID,
+        label: "G",
+        fields: [{ key: "tags", label: "My tags", type: "text" }],
+      },
+    ]);
+    await writeJson(files.query, {
+      id: QUERY_ID,
+      name: "Tagged",
+      definition: eq("tags"),
+    });
+    await renameFieldKey(dir, GROUP_ID, "tags", "labels");
+    expect((await readJson(files.query)).definition).toEqual(eq("tags"));
+  });
+});
 
 describe("built-in project types ship no folder subtype (Feature 102, FR-10)", () => {
   const TYPES_DIR = path.resolve(
