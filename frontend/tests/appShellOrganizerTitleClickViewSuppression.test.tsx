@@ -159,6 +159,46 @@ describe("AppShell — OrganizerCard title click suppresses the auto-switch view
     );
   });
 
+  // D-53: clicking the title of the already-selected card changes no
+  // selection, so it must not leave the suppression armed for the next one.
+  it.each([
+    { view: "list", clicks: 1 },
+    { view: "list", clicks: 2 },
+    { view: "grid", clicks: 0 },
+    { view: "grid", clicks: 1 },
+    { view: "grid", clicks: 2 },
+  ])(
+    "switches to edit on the next selection after $clicks title click(s) in the $view (D-53)",
+    async ({ view, clicks }) => {
+      const { store, textB } = await renderShell();
+      if (view === "grid") {
+        fireEvent.change(screen.getByLabelText("Rows"), {
+          target: { value: "status" },
+        });
+        await flushPendingEffects();
+        expect(screen.getByRole("grid")).toBeTruthy();
+      }
+
+      for (let click = 0; click < clicks; click += 1) {
+        fireEvent.click(screen.getByRole("button", { name: "Text Card A" }));
+        expect(screen.getByRole("tab", { name: "Organizer" })).toHaveAttribute(
+          "aria-selected",
+          "true",
+        );
+      }
+
+      act(() => {
+        store.dispatch(setSelectedResourceId(textB.id));
+      });
+      await flushPendingEffects();
+
+      expect(screen.getByRole("tab", { name: "Edit" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+    },
+  );
+
   it("clicking the footer Open button still switches the active view to edit (FR-6, unchanged)", async () => {
     await renderShell();
 

@@ -5,8 +5,10 @@ import { useStore } from "react-redux";
 import useAppSelector from "../../../../src/store/hooks";
 import {
   selectActiveProjectDirectoryId,
+  selectActiveProjectMetadataSchema,
   selectActiveProjectOrganizerArrangements,
   selectProject,
+  selectTimelineEnabled,
   setProject,
 } from "../../../../src/store/projectsSlice";
 import { selectQueryState } from "../../../../src/store/querySlice";
@@ -29,9 +31,10 @@ import type {
 } from "../../../../src/lib/models/organizer-grid-types";
 import {
   getArrangementAvailability,
+  isRecognisedArrangement,
   type ArrangementAvailabilityInputs,
-  type AvailabilityField,
 } from "./organizerArrangementAvailability";
+import { columnsAxisFor, readColumnsChoice } from "./organizerAxisFields";
 
 /** The three picks an arrangement carries; filters are never part of it. */
 export interface OrganizerPicks {
@@ -62,8 +65,13 @@ export interface UseOrganizerArrangementsOptions {
   current: OrganizerPicks;
   /** The picks the "Default" arrangement stands for. */
   defaultPicks: OrganizerPicks;
-  /** Called with source, rows and columns only; the caller keeps its filters. */
-  onApply: (picks: OrganizerPicks) => void;
+  /**
+   * Called with source, rows and columns only; the caller keeps its filters.
+   * `isSaved` is false for "Default", whose order the writer did not choose.
+   */
+  onApply: (picks: OrganizerPicks, isSaved: boolean) => void;
+  /** Called with the picks a successful save stored. */
+  onSaved?: (picks: OrganizerPicks) => void;
 }
 
 export interface UseOrganizerArrangementsResult {
@@ -115,11 +123,15 @@ function canonical(value: unknown): string {
   return JSON.stringify(value) ?? "null";
 }
 
+/** Compares Columns by what it reads as, so two spellings of one order match. */
 function picksKey(picks: OrganizerPicks): string {
   return canonical({
     source: picks.source,
     rows: picks.rows,
-    columns: picks.columns,
+    columns: columnsAxisFor(
+      readColumnsChoice(picks.columns, picks.source),
+      picks.source,
+    ),
   });
 }
 
@@ -187,6 +199,9 @@ export function useOrganizerArrangements(
     selectedProjectId ? selectProject(state, selectedProjectId) : null,
   );
   const queryState = useAppSelector(selectQueryState);
+  // The same schema and flag the pickers read.
+  const metadataSchema = useAppSelector(selectActiveProjectMetadataSchema);
+  const isTimelineEnabled = useAppSelector(selectTimelineEnabled);
 
   const [appliedId, setAppliedId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -195,6 +210,8 @@ export function useOrganizerArrangements(
 
   const onApplyRef = useRef(options.onApply);
   onApplyRef.current = options.onApply;
+  const onSavedRef = useRef(options.onSaved);
+  onSavedRef.current = options.onSaved;
   const defaultPicksRef = useRef(defaultPicks);
   defaultPicksRef.current = defaultPicks;
   const resolvedFor = useRef<string | null>(null);
@@ -215,11 +232,12 @@ export function useOrganizerArrangements(
           ids: (project.folders ?? []).map((f) => f.id),
         }
       : { state: "loading" as const };
-    const fields: AvailabilityField[] = project?.metadataSchema
-      ? project.metadataSchema.groups.flatMap((g) => g.fields)
-      : [];
     const schema = project
-      ? { state: "loaded" as const, fields }
+      ? {
+          state: "loaded" as const,
+          fields: metadataSchema.groups.flatMap((g) => g.fields),
+          isTimelineEnabled,
+        }
       : { state: "loading" as const };
     const queries = isQueriesLoaded
       ? { state: "loaded" as const, ids: Object.keys(queryState.savedQueries) }
@@ -227,13 +245,24 @@ export function useOrganizerArrangements(
         ? { state: "loaded" as const, ids: [] }
         : { state: "loading" as const };
     return { folders, queries, schema };
-  }, [project, isQueriesLoaded, isQueriesFailed, queryState.savedQueries]);
+  }, [
+    project,
+    metadataSchema,
+    isTimelineEnabled,
+    isQueriesLoaded,
+    isQueriesFailed,
+    queryState.savedQueries,
+  ]);
 
   const availability = useMemo(() => {
     const result: Record<string, HookArrangementAvailability> = {};
     for (const arrangement of arrangements) {
+      // An unrecognised one is not a failed check: it could not be applied
+      // whether or not the smart folders loaded.
       result[arrangement.id] =
-        isQueriesFailed && arrangement.source.kind === "smart-folder"
+        isQueriesFailed &&
+        isRecognisedArrangement(arrangement) &&
+        arrangement.source.kind === "smart-folder"
           ? { status: "failed", message: FAILED_QUERIES_MESSAGE }
           : getArrangementAvailability(arrangement, inputs);
     }
@@ -249,7 +278,7 @@ export function useOrganizerArrangements(
   }, [directoryId]);
 
   const applyPicks = useCallback((arrangement: OrganizerArrangement) => {
-    onApplyRef.current(picksOf(arrangement));
+    onApplyRef.current(picksOf(arrangement), true);
     setAppliedId(arrangement.id);
     setNotice(null);
   }, []);
@@ -290,7 +319,7 @@ export function useOrganizerArrangements(
   const apply = useCallback(
     (id: string | null): OrganizerApplyOutcome => {
       if (id === null) {
-        onApplyRef.current(defaultPicksRef.current);
+        onApplyRef.current(defaultPicksRef.current, false);
         setAppliedId(null);
         setNotice(null);
         // Reopening the Organizer shows the default, not the last arrangement.
@@ -379,6 +408,7 @@ export function useOrganizerArrangements(
           commitList((list) => [...list, entry]);
           setAppliedId(entry.id);
           writeLastOrganizerArrangementId(directoryId, entry.id);
+          onSavedRef.current?.(picks);
           return entry.id;
         },
       );

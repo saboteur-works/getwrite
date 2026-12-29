@@ -34,6 +34,21 @@ export interface TimelineItem {
   };
 }
 
+/** A document listed in the "No date" group instead of on the axis. */
+export interface TimelineUndatedItem {
+  /** Stable unique identifier (matches the resource id). */
+  id: string;
+  /** Display label. */
+  label: string;
+  /**
+   * The stored Event Date that is not understood, as text, or null when there
+   * is no value.
+   */
+  notUnderstood: string | null;
+  /** Fired when the item is activated. It opens no panel. */
+  onClick?: (id: string) => void;
+}
+
 /** An item whose Event Date is understood, with what it covers on the axis. */
 export interface PlacedTimelineItem extends TimelineItem {
   /** Start, end and vagueness, from `getDateExtent`. */
@@ -62,6 +77,12 @@ export interface TimelineProps {
   /** In resource-tree order, which decides between items in equal positions. */
   items: TimelineItem[];
   groups?: TimelineGroup[];
+  /**
+   * The documents with no understood Event Date, in As written order. The "No
+   * date" group is shown whenever this is given, also when empty; a caller
+   * that does not know which documents are undated leaves it out.
+   */
+  undated?: TimelineUndatedItem[];
   config?: TimelineConfig;
   className?: string;
   /** Ordered list of POV character names for the filter pill group. */

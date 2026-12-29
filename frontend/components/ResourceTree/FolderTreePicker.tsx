@@ -44,6 +44,14 @@ export function buildFolderTree(folders: Folder[]): FolderTreeNode[] {
   return toNodes(data[ROOT_ITEM_ID].children);
 }
 
+/**
+ * The keyboard focus ring of everything in the open list. Inset, so the list's
+ * scroll box does not clip it; `gw-primary` follows the colour scheme and is
+ * never red.
+ */
+const FOCUS_RING =
+  "focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gw-primary";
+
 function getFolderName(
   folders: Folder[],
   id: string | undefined,
@@ -87,7 +95,10 @@ function TreeNode({
             aria-label={`${isExpanded ? "Collapse" : "Expand"} ${node.folder.name}`}
             aria-expanded={isExpanded}
             onClick={() => setIsExpanded((v) => !v)}
-            className="shrink-0 py-1.5 pr-1.5 text-gw-secondary hover:text-gw-primary focus-visible:outline-none focus-visible:text-gw-primary"
+            className={cn(
+              "shrink-0 py-1.5 pr-1.5 text-gw-secondary hover:text-gw-primary focus-visible:text-gw-primary",
+              FOCUS_RING,
+            )}
           >
             {isExpanded ? (
               <ChevronDown size={12} strokeWidth={1.5} />
@@ -103,7 +114,8 @@ function TreeNode({
           onClick={() => onSelect(node.folder.id)}
           className={cn(
             "flex min-w-0 flex-1 items-center gap-1.5 py-1.5 text-sm text-left transition-colors duration-100",
-            "hover:bg-gw-chrome3 focus-visible:outline-none focus-visible:bg-gw-chrome3",
+            "hover:bg-gw-chrome3 focus-visible:bg-gw-chrome3",
+            FOCUS_RING,
             isSelected ? "text-gw-primary bg-gw-chrome3" : "text-gw-secondary",
           )}
           aria-pressed={isSelected}
@@ -222,7 +234,8 @@ export default function FolderTreePicker({
             onClick={() => handleSelect(undefined)}
             className={cn(
               "flex w-full items-center gap-1.5 px-2 py-1.5 text-sm text-left transition-colors duration-100",
-              "hover:bg-gw-chrome3 focus-visible:outline-none focus-visible:bg-gw-chrome3",
+              "hover:bg-gw-chrome3 focus-visible:bg-gw-chrome3",
+              FOCUS_RING,
               !value ? "text-gw-primary bg-gw-chrome3" : "text-gw-secondary",
             )}
           >

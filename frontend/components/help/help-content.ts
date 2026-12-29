@@ -273,7 +273,7 @@ export const HELP_TABS: HelpTabDefinition[] = [
       {
         type: "paragraph",
         content: [
-          "Resources and folders can be reordered inside the Resource Tree via drag and drop. Their order in the tree is reflected in the Organizer View.",
+          "Resources and folders can be reordered inside the Resource Tree via drag and drop. The order in the tree is called As written. The Organizer View and the Timeline's order comparison use it; see their help.",
         ],
       },
     ],
@@ -676,7 +676,21 @@ export const HELP_TABS: HelpTabDefinition[] = [
           strong("Timeline View"),
           " to see a visual timeline of resources that have an ",
           strong("Event Date"),
-          " set in the Metadata Panel. Dates that are approximate or broader than a day are drawn as dashed bars, and dates that are not understood are left out and counted. Resources are colour-coded by POV. Activating a timeline item selects that resource and opens a panel showing its date and where it is placed. Timeline View is off by default — turn it on in Project Settings' Timeline tab. Enabling it also turns on the timeline date fields it reads.",
+          " set in the Metadata Panel. Dates that are approximate or broader than a day are drawn as dashed bars, and dates that are not understood are left off the time axis and counted. Resources are colour-coded by POV. Activating a timeline item selects that resource and opens a panel showing its date and where it is placed. Timeline View is off by default — turn it on in Project Settings' Timeline tab. Enabling it also turns on the timeline date fields it reads.",
+        ],
+      },
+      {
+        type: "paragraph",
+        content: [
+          "Documents with no Event Date, or one that is not understood, are listed in the ",
+          strong("No date"),
+          " group above the time axis. ",
+          strong("Compare orders"),
+          " sets ",
+          strong("As written"),
+          " (the Resource Tree's order) beside ",
+          strong("Chronological order"),
+          " (by Event Date), as two lists joined by lines or as a table, for the whole project or one folder and its subfolders. A jump is marked back or ahead. The table also gives the gap from the previous dated document. On a phone-width screen the comparison shows the table only.",
         ],
       },
     ],
@@ -690,7 +704,38 @@ export const HELP_TABS: HelpTabDefinition[] = [
         content: [
           "The ",
           strong("Organizer View"),
-          " presents the contents of a selected folder as cards arranged left-to-right, top-to-bottom, following the order you set in the Resource Tree, with subfolders listed before files.",
+          " presents the contents of a selected folder as cards arranged left-to-right, top-to-bottom. By default they are in ",
+          strong("Folders first"),
+          " order: subfolders, then files, each in the order you set in the Resource Tree.",
+        ],
+      },
+      { type: "heading", content: ["Order"] },
+      {
+        type: "paragraph",
+        content: ["The Columns list above the cards also chooses their order."],
+      },
+      {
+        type: "tip-card",
+        items: [
+          [
+            strong("Folders first"),
+            " - offered for This folder only, where it is the default.",
+          ],
+          [
+            strong("As written"),
+            " - the Resource Tree's order, with folders and files mixed. It is the default for other sources.",
+          ],
+          [
+            strong("Chronological order"),
+            " - by Event Date or another date field, which the list names. Undated documents are in a No date column and folders in a Folders column; on a phone, each card says which it is. Event Date and Event End Date are offered only while the Timeline fields are on.",
+          ],
+        ],
+      },
+      { type: "heading", content: ["Dragging cards"] },
+      {
+        type: "paragraph",
+        content: [
+          "In Folders first and As written, a drag reorders cards in one folder, within their row, and not while a filter is on. As written moves only the dragged card; Folders first also saves subfolders ahead of files. In a chronological order, a drop within a row changes nothing, and a drop in another row sets the row's field only.",
         ],
       },
       {

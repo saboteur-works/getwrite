@@ -50,7 +50,10 @@ import {
   useOrganizerGridDrag,
   type UseOrganizerGridDragOptions,
 } from "../components/WorkArea/Views/OrganizerView/useOrganizerGridDrag";
-import { createTextResource } from "../src/lib/models/resource";
+import {
+  createFolderResource,
+  createTextResource,
+} from "../src/lib/models/resource";
 import type { AnyResource, MetadataField } from "../src/lib/models/types";
 import type {
   OrganizerAxisValue,
@@ -249,9 +252,14 @@ const COL_KEYS = ["One", "Two", "none"];
 // short empty one) and a card is smaller than its cell, at the top of it.
 const ROW_TOPS = [0, 300, 400, 460];
 const ROW_HEIGHTS = [300, 100, 60, 60];
+/** The columns of a chronological order, left to right. */
+const DATE_COL_KEYS = ["order", "no-date", "folders"];
 function rectOfCell(cell: Element): DOMRect {
   const r = ROW_KEYS.indexOf(cell.getAttribute("data-row-key") ?? "");
-  const c = COL_KEYS.indexOf(cell.getAttribute("data-column-key") ?? "");
+  const key = cell.getAttribute("data-column-key") ?? "";
+  const c = DATE_COL_KEYS.includes(key)
+    ? DATE_COL_KEYS.indexOf(key)
+    : COL_KEYS.indexOf(key);
   return new DOMRect(c * 100, ROW_TOPS[r], 100, ROW_HEIGHTS[r]);
 }
 
@@ -528,6 +536,138 @@ describe("Space lifts, arrows move, Space drops", () => {
     expect(ctx.from.columnKey).toBe("Two");
     expect(ctx.to.columnKey).toBe("One");
   });
+});
+
+// ---------------------------------------------------------------------------
+// Chronological order (telling-and-date-order SR-21, SR-23).
+//   rows:    Draft (a), Done (b), Other values (c), None (d, folder f)
+//   columns: dated (a, c), No date (b, d), Folders (f)
+// ---------------------------------------------------------------------------
+
+const folder = {
+  ...createFolderResource({ name: "Doc f" }),
+  id: "f",
+} as AnyResource;
+const DATES: Record<string, string> = { a: "1900", c: "1800", d: "the winter" };
+const DATE_AXIS = { kind: "chronological", key: "storyDate" } as const;
+const SAME_ROW =
+  "A chronological order comes from dates, so a drop within a row changes nothing.";
+
+function DateHarness({ spies }: { spies: Spies }): React.ReactElement {
+  const model = React.useMemo(
+    () =>
+      buildOrganizerGridModel({
+        cards: [
+          ...IDS.map((id) => ({ id, kind: "resource" as const })),
+          { id: "f", kind: "folder" as const },
+        ],
+        rows: {
+          axis: { kind: "status" },
+          list: { axis: { kind: "status" }, values: STATUSES.map(line) },
+          values: new Map(IDS.map((id) => [id, INITIAL[id].status])),
+        },
+        columns: {
+          axis: DATE_AXIS,
+          list: null,
+          values: new Map(Object.entries(DATES)),
+        },
+        cap: null,
+      }),
+    [],
+  );
+  const drag = useOrganizerGridDrag({
+    rows: { axis: { kind: "status" }, values: model.rows },
+    columns: { axis: DATE_AXIS, values: [] },
+    fields: [],
+    statuses: STATUSES,
+    subtypes: [],
+    getCard: (id) => ({
+      id,
+      kind: id === "f" ? "folder" : "resource",
+      userMetadata: {},
+    }),
+    getCardTitle: (id) => `Doc ${id}`,
+    onFieldDrop: spies.onFieldDrop,
+    onOrderDrop: vi.fn(),
+    onRefuse: spies.onRefuse,
+  });
+  return (
+    <DndContext {...drag.dndContextProps}>
+      <OrganizerGrid
+        model={model}
+        resources={new Map([...resources, ["f", folder]])}
+        getCardProps={() => ({})}
+        CellComponent={DroppableCell}
+        renderCard={(info) => <DraggableCard info={info} />}
+      />
+    </DndContext>
+  );
+}
+
+describe("keyboard drag in chronological order", () => {
+  const mountDates = (): Spies => {
+    const spies: Spies = {
+      onOpen: vi.fn<(id: string) => void>(),
+      onFieldDrop:
+        vi.fn<(input: OrganizerFieldWriteInput, ctx: DropCtx) => void>(),
+      onRefuse: vi.fn<(message: string) => void>(),
+    };
+    render(<DateHarness spies={spies} />);
+    return spies;
+  };
+
+  async function liftAndDrop(
+    id: string,
+    moves: string[],
+  ): Promise<{ spies: Spies; last: string | undefined }> {
+    const spies = mountDates();
+    const log = recordAnnouncements();
+    const handle = handleOf(id);
+    handle.focus();
+    await drive(handle, ["Space", ...moves, "Space"]);
+    await waitFor(() =>
+      expect(
+        spies.onRefuse.mock.calls.length + spies.onFieldDrop.mock.calls.length,
+      ).toBe(1),
+    );
+    await new Promise((r) => setTimeout(r, 50));
+    log.stop();
+    return { spies, last: log.texts.at(-1) };
+  }
+
+  it.each([
+    ["into No date", "a", ["ArrowRight"]],
+    ["out of No date", "b", ["ArrowLeft"]],
+    ["on its own cell", "a", []],
+    ["for a folder card", "f", ["ArrowLeft"]],
+  ])(
+    "within a row, %s: no write, the reason announced, focus kept",
+    async (_name, id, moves) => {
+      const { spies, last } = await liftAndDrop(id, moves);
+      expect(spies.onRefuse).toHaveBeenCalledWith(SAME_ROW);
+      expect(spies.onFieldDrop).not.toHaveBeenCalled();
+      expect(last).toBe(`Doc ${id} was not moved. ${SAME_ROW}`);
+      expect(document.activeElement).toBe(handleOf(id));
+    },
+  );
+
+  it.each([
+    ["from the dated cards", "a", ["ArrowDown"], "Done"],
+    ["into No date", "a", ["ArrowRight", "ArrowDown"], "Done"],
+    ["out of No date", "b", ["ArrowLeft", "ArrowUp"], "Draft"],
+    ["within No date", "b", ["ArrowUp"], "Draft"],
+  ])(
+    "another row, %s: writes the status only and announces the row",
+    async (_name, id, moves, status) => {
+      const { spies, last } = await liftAndDrop(id, moves);
+      expect(spies.onFieldDrop.mock.calls[0][0]).toEqual({
+        resourceId: id,
+        changes: [{ target: { kind: "status" }, op: "set", value: status }],
+      });
+      expect(spies.onRefuse).not.toHaveBeenCalled();
+      expect(last).toBe(`Doc ${id} dropped on row ${status}.`);
+    },
+  );
 });
 
 describe("pick-up announcement", () => {

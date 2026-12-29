@@ -64,6 +64,34 @@ for (const width of [360, 767]) {
   });
 }
 
+test("chronological order at 412x915, dark: No date, Folder and the stored text are on the cards", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto(
+    "/iframe.html?id=workarea-organizergrid--chronological-phone-list&globals=colorMode:dark",
+  );
+
+  const cards = page.getByRole("listitem");
+  await expect(cards).toHaveText([
+    /^The Lighthouse Keeper/,
+    /^The Crossing/,
+    /^Letters Home.*No date.*the winter after the flood, not understood$/,
+    /^Unsorted Fragments.*No date$/,
+    /^Research.*Folder$/,
+  ]);
+  await expect(page.getByText("No date", { exact: true })).toHaveCount(2);
+  for (const text of [
+    "No date",
+    "Folder",
+    "the winter after the flood, not understood",
+  ]) {
+    await expect(page.getByText(text, { exact: true }).first()).toBeVisible();
+  }
+  await expect(page.getByRole("grid")).toHaveCount(0);
+  expect(await hasHorizontalScroll(page)).toBe(false);
+});
+
 test("matrix at 768px renders as a grid", async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 800 });
   await page.goto(MATRIX_STORY);

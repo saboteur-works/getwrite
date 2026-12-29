@@ -64,7 +64,7 @@ The line is kept whole, exactly as you type it. GetWrite does not split it, chec
 2. Put a Source in the folder for each telling (see [Resources](../protect-and-finish/resources.md#sources-and-attachments)). Select it and set **Subtype** to **Variant**.
 3. Fill in the teller, date, place and tags in the sidebar. A tag is one or more of the options of a Multi field.
 
-A story's variants are the Sources in its folder and in the folders inside it, in the order of the Resource Tree. If a folder inside it is also a Narrative, that folder is its own story, and its Sources are not listed under the outer one. A Source belongs to one narrative. A Source in Trash is not listed, and it returns to the list when you restore it. A document, image or audio resource in the folder is not listed.
+A story's variants are the Sources in its folder and in the folders inside it, **As written**, which means the order of the items in the Resource Tree. If a folder inside it is also a Narrative, that folder is its own story, and its Sources are not listed under the outer one. A Source belongs to one narrative. A Source in Trash is not listed, and it returns to the list when you restore it. A document, image or audio resource in the folder is not listed.
 
 ## Read the tab
 
@@ -74,7 +74,7 @@ If no folder has the subtype Narrative, the tab says what a narrative is. When o
 
 When there are narratives, choose one in **Narrative**. Each entry shows the folder name and its variant count, such as "Cinderella (3 variants)".
 
-The list below shows each variant in Resource Tree order with:
+The list below shows each variant, as written, with:
 
 - its name;
 - every field described above, under its label. A field with no value reads "not set". Tags show as a list.

@@ -20,7 +20,7 @@ A Source is a document with files attached. See [Resources and Resource Types](.
 
 ## Reorder by drag and drop
 
-Drag documents and folders to change their order in the tree. GetWrite keeps the order you set, and the [Organizer view](../views/organizer.md) lists a folder's items in the same order.
+Drag documents and folders to change their order in the tree. GetWrite keeps the order you set. The [Organizer view](../views/organizer.md) shows a folder's subfolders first and then its other items, each group in that order.
 
 ## What lives in the tree
 

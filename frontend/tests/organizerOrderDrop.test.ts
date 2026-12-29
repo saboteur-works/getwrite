@@ -23,7 +23,6 @@ import {
   ORGANIZER_FILTER_ACTIVE_REASON,
   ORGANIZER_ORDER_FLATTENED_REASON,
   ORGANIZER_ORDER_SMART_FOLDER_REASON,
-  ORGANIZER_ORDER_USE_FIELD_DRAG_MESSAGE,
   ORGANIZER_ORDER_USE_TREE_MESSAGE,
   resolveOrderDrop,
   type OrderDropInput,
@@ -34,6 +33,7 @@ const SIBLINGS = ["a", "b", "c", "d", "e"];
 function input(overrides: Partial<OrderDropInput> = {}): OrderDropInput {
   return {
     source: { kind: "folder", scope: "children" },
+    order: "folders-first",
     filterActive: false,
     siblingIds: SIBLINGS,
     activeCardId: "a",
@@ -77,16 +77,19 @@ describe("resolveOrderDrop", () => {
     });
   });
 
-  it("refuses a drop into another row with the use-a-field-drag message", () => {
-    expect(resolveOrderDrop(input({ overRowKey: "done" }))).toEqual({
-      kind: "refused",
-      reason: "other-row",
-      message: ORGANIZER_ORDER_USE_FIELD_DRAG_MESSAGE,
-    });
-    expect(ORGANIZER_ORDER_USE_FIELD_DRAG_MESSAGE).toBe(
-      "Use a field drag to change a card's row. Dropping on order only reorders within a row.",
-    );
-  });
+  it.each([
+    ["folders-first", "Folders first"],
+    ["as-written", "As written"],
+  ] as const)(
+    "refuses a %s drop into another row, naming the order %s",
+    (order, name) => {
+      expect(resolveOrderDrop(input({ order, overRowKey: "done" }))).toEqual({
+        kind: "refused",
+        reason: "other-row",
+        message: `Use a field drag to change a card's row. A drop in ${name} only reorders within a row.`,
+      });
+    },
+  );
 
   it("refuses a drop among another folder's cards with the do-it-in-the-tree message", () => {
     expect(resolveOrderDrop(input({ overCardId: "z-other-folder" }))).toEqual({
@@ -151,6 +154,65 @@ describe("resolveOrderDrop", () => {
     expect(
       resolveOrderDrop(input({ siblingIds: ["a", "a", "c", "e"] })),
     ).toMatchObject({ kind: "refused", reason: "invalid-input" });
+  });
+});
+
+describe("resolveOrderDrop in As written (telling-and-date-order SR-22)", () => {
+  const asWritten = (overrides: Partial<OrderDropInput> = {}) =>
+    resolveOrderDrop(input({ order: "as-written", ...overrides }));
+
+  const without = (list: readonly string[], id: string): string[] =>
+    list.filter((x) => x !== id);
+
+  it("moves only the dragged card when a row band skips siblings", () => {
+    // Band a, c, e: b and d belong to other rows.
+    expect(asWritten({ activeCardId: "a", overCardId: "e" })).toEqual({
+      kind: "reorder",
+      newChildIds: ["b", "c", "d", "e", "a"],
+    });
+    expect(asWritten({ activeCardId: "e", overCardId: "a" })).toEqual({
+      kind: "reorder",
+      newChildIds: ["e", "a", "b", "c", "d"],
+    });
+  });
+
+  it("changes only the dragged card's place, for every pair in the list and in a row", () => {
+    for (const rowCardIds of [SIBLINGS, ["a", "c", "e"]]) {
+      for (const activeCardId of rowCardIds) {
+        for (const overCardId of rowCardIds) {
+          if (activeCardId === overCardId) continue;
+          const result = asWritten({ rowCardIds, activeCardId, overCardId });
+          if (result.kind !== "reorder") throw new Error("expected reorder");
+          const next = result.newChildIds;
+          expect(without(next, activeCardId)).toEqual(
+            without(SIBLINGS, activeCardId),
+          );
+          // The card lands where the target was: just after it going down,
+          // just before it going up.
+          const isDown =
+            SIBLINGS.indexOf(activeCardId) < SIBLINGS.indexOf(overCardId);
+          expect(next.indexOf(activeCardId)).toBe(
+            next.indexOf(overCardId) + (isDown ? 1 : -1),
+          );
+        }
+      }
+    }
+  });
+
+  it.each([
+    [{ filterActive: true }, "filter-active", ORGANIZER_FILTER_ACTIVE_REASON],
+    [
+      { source: { kind: "folder", scope: "descendants" } },
+      "flattened-source",
+      ORGANIZER_ORDER_FLATTENED_REASON,
+    ],
+    [
+      { source: { kind: "smart-folder" } },
+      "smart-folder-source",
+      ORGANIZER_ORDER_SMART_FOLDER_REASON,
+    ],
+  ] as const)("refuses %o as %s", (overrides, reason, message) => {
+    expect(asWritten(overrides)).toEqual({ kind: "refused", reason, message });
   });
 });
 

@@ -1,5 +1,5 @@
 import React from "react";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   render,
   screen,
@@ -104,6 +104,7 @@ vi.mock("../src/lib/toast-service", async (importOriginal) => {
   return { ...actual, toastService, default: toastService };
 });
 import { toastService } from "../src/lib/toast-service";
+import { getFolderMetadata } from "../src/lib/api/folder-metadata";
 vi.mock("../src/lib/api/folder-metadata", () => ({
   getFolderMetadata: vi
     .fn()
@@ -2408,6 +2409,546 @@ describe("OrganizerView grid wiring fixes (Feature 109, fix-wiring)", () => {
         expect(document.activeElement).toBe(handle);
       });
     });
+  });
+});
+
+// ─── telling-and-date-order, Task 8: the order choices ───────────────────────
+
+describe("OrganizerView order choices (telling-and-date-order SR-14, SR-15, SR-19)", () => {
+  const ARR_ID = "77777777-7777-4777-8777-777777777777";
+  const NEW_ID = "88888888-8888-4888-8888-888888888888";
+
+  beforeEach(() => {
+    viewport.tier = "desktop";
+    window.localStorage.clear();
+    vi.mocked(addOrganizerArrangement).mockReset();
+    vi.mocked(fetchSavedQueryList).mockReset();
+    vi.mocked(evaluateQueryAst).mockReset();
+    vi.mocked(setOrganizerFields).mockReset();
+    vi.mocked(reorderResources).mockClear();
+  });
+
+  const orderSchema: MetadataSchema = {
+    groups: [
+      {
+        id: "g",
+        label: "G",
+        fields: [
+          { key: "storyDate", label: "Event Date", type: "date" },
+          { key: "storyEndDate", label: "Event End Date", type: "date" },
+          {
+            key: "sceneDay",
+            label: "Scene day",
+            type: "date",
+            appliesTo: ["Scene"],
+          },
+        ],
+      },
+    ],
+  };
+
+  function makeOrderStore(
+    features: ProjectFeatureFlags = { timeline: true },
+    arrangements: OrganizerArrangement[] = [],
+  ) {
+    const store = makeGridStore();
+    store.dispatch(
+      setProject({
+        id: PROJECT_ID,
+        name: "Proj",
+        rootPath: "/projects/p1",
+        folders: [
+          { id: FOLDER_ID, name: "Folder A" },
+          { id: SUB_ID, name: "Sub" },
+        ],
+        resources: [],
+        statuses: ["Draft", "Final"],
+        metadataSchema: orderSchema,
+        features,
+        organizerArrangements: arrangements,
+      } as any),
+    );
+    // Alpha alone is a Scene, and it is a direct child: "Deep" is not.
+    store.dispatch(
+      setResources(
+        store
+          .getState()
+          .resources.resources.map((r) =>
+            r.name === "Alpha" ? { ...r, resourceSubtype: "Scene" } : r,
+          ) as any,
+      ),
+    );
+    return store;
+  }
+
+  const columnsOptions = (): string[] =>
+    Array.from(
+      (screen.getByLabelText("Columns") as HTMLSelectElement).options,
+    ).map((o) => o.textContent ?? "");
+  const dateOptions = (): string[] =>
+    columnsOptions().filter((o) => o.startsWith("Chronological"));
+  const columns = () => screen.getByLabelText("Columns");
+  const eventDate = "chronological:storyDate";
+
+  it("defaults to Folders first for This folder, with no Order entry or Document order heading", () => {
+    renderGrid(makeOrderStore());
+    expect(columns()).toHaveDisplayValue("Folders first");
+    expect(columnsOptions()).not.toContain("Order");
+    pick("Rows", "status");
+    expect(
+      screen.getByRole("columnheader", { name: "Folders first" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Document order")).toBeNull();
+  });
+
+  it("interleaves folder and document cards in As written on This folder, and not in Folders first", () => {
+    renderGrid(makeOrderStore());
+    const titles = () =>
+      screen
+        .getAllByRole("heading", { level: 3 })
+        .map((h: HTMLElement) => h.textContent);
+    // Sub is at position 5, after the three documents.
+    expect(titles()).toEqual(["Sub", "Alpha", "Bravo", "Charlie"]);
+    pick("Columns", "as-written");
+    expect(titles()).toEqual(["Alpha", "Bravo", "Charlie", "Sub"]);
+    pick("Columns", "order");
+    expect(titles()).toEqual(["Sub", "Alpha", "Bravo", "Charlie"]);
+  });
+
+  it("defaults to As written for other sources, and offers no Folders first there", () => {
+    renderGrid(makeOrderStore());
+    pick("Source", "descendants");
+    expect(columns()).toHaveDisplayValue("As written");
+    expect(columnsOptions()).not.toContain("Folders first");
+    expect(
+      screen.getByRole("columnheader", { name: "As written" }),
+    ).toBeInTheDocument();
+  });
+
+  it("offers Event Date and Event End Date with the Timeline fields on and the view off", () => {
+    renderGrid(makeOrderStore({ timeline: true, timelineView: false }));
+    expect(dateOptions()).toEqual([
+      "Chronological order by Event Date",
+      "Chronological order by Event End Date",
+      "Chronological order by Scene day",
+    ]);
+  });
+
+  it("offers neither with the Timeline fields off, though the view is on", () => {
+    renderGrid(makeOrderStore({ timeline: false, timelineView: true }));
+    expect(dateOptions()).toEqual(["Chronological order by Scene day"]);
+  });
+
+  it("names the date field in use on screen", () => {
+    renderGrid(makeOrderStore());
+    pick("Columns", eventDate);
+    expect(columns()).toHaveDisplayValue("Chronological order by Event Date");
+    expect(
+      screen.getByRole("columnheader", {
+        name: "Chronological order by Event Date",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps a chosen As written across source changes", () => {
+    renderGrid(makeOrderStore());
+    pick("Columns", "as-written");
+    pick("Source", "descendants");
+    expect(columns()).toHaveDisplayValue("As written");
+    pick("Source", "children");
+    expect(columns()).toHaveDisplayValue("As written");
+    expect(columns()).toHaveValue("as-written");
+  });
+
+  it("keeps a chosen date order where the new source offers it", () => {
+    renderGrid(makeOrderStore());
+    pick("Columns", eventDate);
+    pick("Source", "descendants");
+    expect(columns()).toHaveValue(eventDate);
+    pick("Source", "children");
+    expect(columns()).toHaveValue(eventDate);
+  });
+
+  it("takes the new source's default where it does not offer the chosen date order", async () => {
+    const store = makeOrderStore();
+    renderGrid(store);
+    // "Scene day" is offered because Alpha is a Scene.
+    pick("Columns", "chronological:sceneDay");
+    pick("Source", "descendants");
+    expect(columns()).toHaveValue("chronological:sceneDay");
+    act(() => {
+      store.dispatch(
+        setResources(
+          store
+            .getState()
+            .resources.resources.map((r) => ({
+              ...r,
+              resourceSubtype: undefined,
+            })) as any,
+        ),
+      );
+    });
+    pick("Source", "children");
+    // The folder card's subtype is read first: it can offer a field too.
+    await waitFor(() => expect(columns()).toHaveDisplayValue("Folders first"));
+    pick("Source", "descendants");
+    expect(columns()).toHaveDisplayValue("As written");
+  });
+
+  /**
+   * A smart folder of one document, ordered by "Scene day", which only a
+   * Scene offers: the named document is made the only Scene.
+   */
+  async function orderSmartFolderBySceneDay(scene: "Alpha" | "Deep") {
+    const store = makeOrderStore();
+    store.dispatch(
+      setResources(
+        store
+          .getState()
+          .resources.resources.map((r) => ({
+            ...r,
+            resourceSubtype: r.name === scene ? "Scene" : undefined,
+          })),
+      ),
+    );
+    const sceneId = store
+      .getState()
+      .resources.resources.find((r) => r.name === scene)!.id;
+    vi.mocked(evaluateQueryAst).mockResolvedValue({ ids: [sceneId] } as any);
+    vi.mocked(fetchSavedQueryList).mockResolvedValueOnce({
+      queries: [
+        {
+          id: QUERY_ID,
+          name: "Scenes",
+          definition: { op: "eq", field: "status", value: "draft" },
+        },
+      ],
+    } as any);
+    await store.dispatch(loadSavedQueries({ projectId: PROJECT_ID }));
+    renderGrid(store);
+    pick("Source", `smart:${QUERY_ID}`);
+    await screen.findByText(scene);
+    pick("Columns", "chronological:sceneDay");
+  }
+
+  const FOLDER_READ_FAILURE = /Folder details could not be loaded/;
+
+  describe("a source change to This folder, whose folder cards are read", () => {
+    afterEach(() => {
+      vi.mocked(getFolderMetadata).mockResolvedValue({
+        notes: "",
+        fieldValues: {},
+        resourceSubtype: undefined,
+      });
+    });
+
+    it("takes the default where the read fails and no document offers the date order", async () => {
+      vi.mocked(getFolderMetadata).mockRejectedValue(new Error("disk"));
+      await orderSmartFolderBySceneDay("Deep");
+      pick("Source", "children");
+      expect(await screen.findByText(FOLDER_READ_FAILURE)).toBeInTheDocument();
+      await waitFor(() =>
+        expect(columns()).toHaveDisplayValue("Folders first"),
+      );
+    });
+
+    it("keeps the date order while the read is pending, then judges it", async () => {
+      let fail: (error: Error) => void = () => undefined;
+      vi.mocked(getFolderMetadata).mockReturnValue(
+        new Promise((_resolve, reject) => {
+          fail = reject;
+        }),
+      );
+      await orderSmartFolderBySceneDay("Deep");
+      pick("Source", "children");
+      expect(columnNames()).toContain("Chronological order by Scene day");
+      await act(async () => fail(new Error("disk")));
+      await waitFor(() =>
+        expect(columns()).toHaveDisplayValue("Folders first"),
+      );
+    });
+
+    it("keeps the date order where the read fails and a document offers it", async () => {
+      vi.mocked(getFolderMetadata).mockRejectedValue(new Error("disk"));
+      await orderSmartFolderBySceneDay("Alpha");
+      pick("Source", "children");
+      expect(await screen.findByText(FOLDER_READ_FAILURE)).toBeInTheDocument();
+      expect(columns()).toHaveValue("chronological:sceneDay");
+    });
+  });
+
+  it("drops a chosen Folders first for the default of a source that lacks it", () => {
+    renderGrid(makeOrderStore());
+    pick("Columns", "as-written");
+    pick("Columns", "order");
+    pick("Source", "descendants");
+    expect(columns()).toHaveDisplayValue("As written");
+    pick("Source", "children");
+    expect(columns()).toHaveDisplayValue("Folders first");
+  });
+
+  it("keeps the default unchosen: each source takes its own", () => {
+    renderGrid(makeOrderStore());
+    pick("Source", "descendants");
+    pick("Source", "children");
+    expect(columns()).toHaveDisplayValue("Folders first");
+  });
+
+  /**
+   * The order store with Event Dates: Alpha 1900, Bravo 1850, Charlie not
+   * understood, Deep none, and the folder card Sub.
+   */
+  function makeDatedStore(cardBody?: OrganizerCardBodyConfig) {
+    const store = makeOrderStore();
+    if (cardBody) {
+      store.dispatch(
+        setProject({
+          id: PROJECT_ID,
+          name: "Proj",
+          rootPath: "/projects/p1",
+          folders: [],
+          resources: [],
+          statuses: ["Draft", "Final"],
+          metadataSchema: orderSchema,
+          features: { timeline: true },
+          organizerCardBody: cardBody,
+        }),
+      );
+    }
+    const dates: Record<string, string> = {
+      Alpha: "1900",
+      Bravo: "1850",
+      Charlie: "the winter",
+    };
+    store.dispatch(
+      setResources(
+        store
+          .getState()
+          .resources.resources.map((r) => ({
+            ...r,
+            userMetadata: { ...r.userMetadata, storyDate: dates[r.name] ?? "" },
+          })),
+      ),
+    );
+    return store;
+  }
+
+  const titlesIn = (name: RegExp): (string | null)[] =>
+    within(screen.getByRole("gridcell", { name }))
+      .queryAllByRole("heading", { level: 3 })
+      .map((h: HTMLElement) => h.textContent);
+  const columnNames = (): (string | null)[] =>
+    screen
+      .getAllByRole("columnheader")
+      .map((h: HTMLElement) => h.textContent)
+      .slice(1);
+
+  it("shows dated cards by date, a No date column and a folder group, and writes nothing", () => {
+    renderGrid(makeDatedStore());
+    pick("Columns", eventDate);
+    expect(columnNames()).toEqual([
+      "Chronological order by Event Date",
+      "No date",
+      "Folders",
+    ]);
+    expect(titlesIn(/^All, Chronological/)).toEqual(["Bravo", "Alpha"]);
+    expect(titlesIn(/^All, No date/)).toEqual(["Charlie"]);
+    expect(titlesIn(/^All, Folders/)).toEqual(["Sub"]);
+    expect(vi.mocked(reorderResources)).not.toHaveBeenCalled();
+    expect(vi.mocked(setOrganizerFields)).not.toHaveBeenCalled();
+  });
+
+  it("keeps each card in its row, with no folder group where there are no folder cards", () => {
+    renderGrid(makeDatedStore());
+    pick("Source", "descendants");
+    pick("Columns", eventDate);
+    pick("Rows", "status");
+    expect(columnNames()).toEqual([
+      "Chronological order by Event Date",
+      "No date",
+    ]);
+    expect(titlesIn(/^Draft, Chronological/)).toEqual(["Alpha"]);
+    expect(titlesIn(/^Draft, No date/)).toEqual(["Deep"]);
+    expect(titlesIn(/^Final, Chronological/)).toEqual(["Bravo"]);
+    expect(titlesIn(/^None, No date/)).toEqual(["Charlie"]);
+  });
+
+  it.each<[string, OrganizerCardBodyConfig | undefined, boolean]>([
+    ["unset", undefined, true],
+    ["none", { source: "none" }, true],
+    ["the date field", { source: "field", fieldKey: "storyDate" }, true],
+    ["a text excerpt", { source: "text-excerpt", excerptLength: 50 }, true],
+    ["hidden bodies", undefined, false],
+  ])(
+    "shows stored text marked not understood with the card body %s",
+    (_name, cardBody, showBody) => {
+      vi.mocked(fetchResourceExcerptsOrThrow).mockResolvedValue({});
+      renderGrid(makeDatedStore(cardBody), { showBody });
+      pick("Columns", eventDate);
+      expect(
+        screen.getByText("the winter, not understood"),
+      ).toBeInTheDocument();
+    },
+  );
+
+  it("applies the filters, keeping the No date column when it is empty", () => {
+    renderGrid(makeDatedStore());
+    pick("Columns", eventDate);
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+    pick("Filter by status", "Draft");
+    expect(titlesIn(/^All, Chronological/)).toEqual(["Alpha"]);
+    expect(titlesIn(/^All, No date/)).toEqual([]);
+    expect(columnNames()).not.toContain("Folders");
+  });
+
+  it("caps the cards of Folders first, then shows them by date, with N not shown", () => {
+    renderGrid(makeDatedStore(), { cardCap: 3 });
+    pick("Columns", eventDate);
+    // Folders first keeps Sub, Alpha and Bravo; Charlie is past the cap.
+    expect(titlesIn(/^All, Chronological/)).toEqual(["Bravo", "Alpha"]);
+    expect(titlesIn(/^All, No date/)).toEqual([]);
+    expect(titlesIn(/^All, Folders/)).toEqual(["Sub"]);
+    expect(screen.getByText(/1 not shown/)).toBeInTheDocument();
+  });
+
+  it("writes nothing for a drop on another column of the card's row, and only the row field for another row", async () => {
+    vi.mocked(setOrganizerFields).mockResolvedValue({
+      status: "done",
+      resourceId: "x",
+    });
+    const store = makeDatedStore();
+    const alphaId = store
+      .getState()
+      .resources.resources.find((r) => r.name === "Alpha")!.id;
+    renderGrid(store);
+    pick("Columns", eventDate);
+    pick("Rows", "status");
+    const drop = async (rowKey: string, columnKey: string) =>
+      act(async () => {
+        (capturedOnDragEnd as (e: unknown) => void)({
+          active: { id: cardDraggableId(alphaId, "Draft", "order") },
+          over: { id: cellDroppableId(rowKey, columnKey) },
+        });
+      });
+    await drop("Draft", "no-date");
+    await drop("Draft", "folders");
+    expect(vi.mocked(setOrganizerFields)).not.toHaveBeenCalled();
+    expect(
+      screen.getByText(
+        "A chronological order comes from dates, so a drop within a row changes nothing.",
+        { selector: 'div[role="status"]' },
+      ),
+    ).toBeInTheDocument();
+    await drop("Final", "no-date");
+    expect(vi.mocked(setOrganizerFields)).toHaveBeenCalledWith("p1", {
+      resourceId: alphaId,
+      changes: [{ target: { kind: "status" }, op: "set", value: "Final" }],
+    });
+    expect(vi.mocked(reorderResources)).not.toHaveBeenCalled();
+  });
+
+  async function loadedOrderStore(arrangements: OrganizerArrangement[]) {
+    const store = makeOrderStore({ timeline: true }, arrangements);
+    vi.mocked(fetchSavedQueryList).mockResolvedValueOnce({
+      queries: [],
+    } as any);
+    await act(async () => {
+      await store.dispatch(loadSavedQueries({ projectId: PROJECT_ID }));
+    });
+    return store;
+  }
+
+  const applyNamed = (name: string) => {
+    fireEvent.click(screen.getByRole("button", { name: /^arrangements/i }));
+    fireEvent.click(screen.getByRole("button", { name: `Apply ${name}` }));
+  };
+
+  const stored = (scope: "children" | "descendants"): OrganizerArrangement => ({
+    id: ARR_ID,
+    name: "Saved",
+    source: { kind: "folder", folderId: FOLDER_ID, scope },
+    rows: "none",
+    columns: "order",
+  });
+
+  it("reads a stored order in This folder as Folders first", async () => {
+    renderGrid(await loadedOrderStore([stored("children")]));
+    applyNamed("Saved");
+    expect(columns()).toHaveDisplayValue("Folders first");
+  });
+
+  it("reads a stored order elsewhere as a chosen As written", async () => {
+    renderGrid(await loadedOrderStore([stored("descendants")]));
+    applyNamed("Saved");
+    expect(columns()).toHaveDisplayValue("As written");
+    pick("Source", "children");
+    expect(columns()).toHaveDisplayValue("As written");
+  });
+
+  async function saveAs(name: string) {
+    fireEvent.click(screen.getByRole("button", { name: /^arrangements/i }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Save current arrangement" }),
+    );
+    fireEvent.change(screen.getByLabelText("Arrangement name"), {
+      target: { value: name },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    });
+  }
+
+  it.each([
+    ["children", "order", "order"],
+    ["children", "as-written", "as-written"],
+    ["descendants", "order", "order"],
+    ["children", eventDate, { kind: "chronological", key: "storyDate" }],
+  ])("saves %s with Columns %s", async (scope, value, saved) => {
+    vi.mocked(addOrganizerArrangement).mockResolvedValue({
+      ok: true,
+      id: NEW_ID,
+    } as any);
+    renderGrid(await loadedOrderStore([]));
+    pick("Source", scope);
+    pick("Columns", value);
+    await saveAs("Mine");
+    expect(vi.mocked(addOrganizerArrangement).mock.calls[0][1]).toMatchObject({
+      columns: saved,
+    });
+  });
+
+  it("counts the order of a just saved arrangement as chosen", async () => {
+    vi.mocked(addOrganizerArrangement).mockResolvedValue({
+      ok: true,
+      id: NEW_ID,
+    } as any);
+    renderGrid(await loadedOrderStore([]));
+    pick("Source", "descendants");
+    await saveAs("Mine");
+    pick("Source", "children");
+    expect(columns()).toHaveDisplayValue("As written");
+  });
+
+  it("returns to each source's default when Default is applied", async () => {
+    renderGrid(await loadedOrderStore([stored("descendants")]));
+    applyNamed("Saved");
+    fireEvent.click(screen.getByRole("button", { name: "Apply Default" }));
+    pick("Source", "descendants");
+    pick("Source", "children");
+    expect(columns()).toHaveDisplayValue("Folders first");
+  });
+
+  it("writes nothing when an order is chosen", () => {
+    const store = makeOrderStore();
+    renderGrid(store);
+    const before = JSON.stringify(store.getState().resources.resources);
+    pick("Columns", "as-written");
+    pick("Columns", eventDate);
+    pick("Columns", "order");
+    expect(setOrganizerFields).not.toHaveBeenCalled();
+    expect(reorderResources).not.toHaveBeenCalled();
+    expect(addOrganizerArrangement).not.toHaveBeenCalled();
+    expect(JSON.stringify(store.getState().resources.resources)).toBe(before);
   });
 });
 

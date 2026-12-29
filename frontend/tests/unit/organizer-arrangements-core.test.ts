@@ -22,6 +22,10 @@ import {
   OrganizerArrangementRefusalError,
 } from "../../src/lib/models/organizer-arrangements-core";
 import { InvalidProjectIdCoreError } from "../../src/lib/models/project-id-core-error";
+import { renameProjectCore } from "../../src/lib/models/project-crud-core";
+import { saveProjectPreferencesCore } from "../../src/lib/models/project-preferences-core";
+import { createTagCore } from "../../src/lib/models/tags-crud-core";
+import { UNRECOGNISED_ARRANGEMENTS } from "../helpers/unrecognisedArrangements";
 import {
   ORGANIZER_ARRANGEMENT_LIMIT,
   type OrganizerArrangement,
@@ -257,6 +261,68 @@ describe("add", () => {
   });
 });
 
+const NEW_ORDERS = [
+  "as-written",
+  { kind: "chronological", key: "storyDate" },
+  { kind: "chronological", key: "my-own-date" },
+] as const;
+
+describe("new order values (telling-and-date-order SR-15)", () => {
+  it.each(NEW_ORDERS)(
+    "stores %j on Columns as given and keeps it through a rename",
+    async (columns) => {
+      const id = await add({ rows: "none", columns });
+      expect((await stored())[0].columns).toEqual(columns);
+      await renameOrganizerArrangementCore(PID, { id, name: "Renamed" });
+      expect((await stored())[0].columns).toEqual(columns);
+    },
+  );
+
+  it.each(NEW_ORDERS)("refuses %j on Rows", async (rows) => {
+    const out = await addOrganizerArrangementCore(PID, draft({ rows }));
+    expect(out).toMatchObject({ ok: false, reason: "invalid-axis" });
+    expect(await stored()).toHaveLength(0);
+  });
+
+  it("still refuses unknown order values, extra keys and reserved or malformed date keys", async () => {
+    const bad: ReadonlyArray<unknown> = [
+      "chronological",
+      "As written",
+      "folders-first",
+      { kind: "as-written" },
+      { kind: "date", key: "storyDate" },
+      { kind: "chronological" },
+      { kind: "chronological", key: "" },
+      { kind: "chronological", key: 5 },
+      { kind: "chronological", key: "k".repeat(201) },
+      { kind: "chronological", key: "__proto__" },
+      { kind: "chronological", key: "constructor" },
+      { kind: "chronological", key: "prototype" },
+      { kind: "chronological", key: "storyDate", extra: 1 },
+    ];
+    for (const columns of bad) {
+      const out = await addOrganizerArrangementCore(PID, {
+        ...draft(),
+        columns,
+      } as unknown as OrganizerArrangementAddInput);
+      expect(out, JSON.stringify(columns)).toMatchObject({
+        ok: false,
+        reason: "invalid-axis",
+      });
+    }
+    expect(await stored()).toHaveLength(0);
+  });
+
+  it("leaves a stored `order` as written when the list is rewritten", async () => {
+    await add({ name: "Old", columns: "order" });
+    await add({ name: "New", columns: "as-written" });
+    expect((await stored()).map((a) => a.columns)).toEqual([
+      "order",
+      "as-written",
+    ]);
+  });
+});
+
 describe("rename", () => {
   it("renames, trimming, keeping every other field", async () => {
     const id = await add({ name: "One" });
@@ -436,6 +502,116 @@ describe("persistence and locking", () => {
         (e: unknown) => e,
       );
       expect(isLockedAccessError(err)).toBe(true);
+    }
+  });
+});
+
+describe("unrecognised stored arrangements (telling-and-date-order SR-27)", () => {
+  const unrecognised = UNRECOGNISED_ARRANGEMENTS;
+
+  const seed = async (list: readonly unknown[]): Promise<void> => {
+    await writeFile(
+      `${ROOT}/project.json`,
+      projectJson({ organizerArrangements: list }),
+      "utf8",
+    );
+  };
+  const expectKept = async (): Promise<void> => {
+    const list = await stored();
+    for (const entry of unrecognised) {
+      expect(list.find((a) => a.id === entry.id)).toStrictEqual(entry);
+    }
+  };
+
+  beforeEach(async () => {
+    await seed(unrecognised);
+  });
+
+  it("adding, renaming and deleting another arrangement keeps them", async () => {
+    const id = await add({ name: "Mine" });
+    await expectKept();
+    expect(
+      await renameOrganizerArrangementCore(PID, { id, name: "Mine 2" }),
+    ).toMatchObject({ ok: true });
+    await expectKept();
+    expect(await deleteOrganizerArrangementCore(PID, { id })).toMatchObject({
+      ok: true,
+    });
+    expect(await stored()).toStrictEqual(unrecognised);
+  });
+
+  it("a project rename keeps them", async () => {
+    await renameProjectCore(PID, "Renamed");
+    expect(await stored()).toStrictEqual(unrecognised);
+  });
+
+  it("a preference save keeps them", async () => {
+    await saveProjectPreferencesCore(PID, { colorMode: "dark" });
+    expect(await stored()).toStrictEqual(unrecognised);
+  });
+
+  it("a tag creation keeps them", async () => {
+    await createTagCore(PID, "Draft");
+    expect(await stored()).toStrictEqual(unrecognised);
+  });
+
+  it("renaming one changes only its name", async () => {
+    for (const entry of unrecognised) {
+      expect(
+        await renameOrganizerArrangementCore(PID, {
+          id: entry.id,
+          name: `${entry.name} renamed`,
+        }),
+      ).toMatchObject({ ok: true });
+    }
+    expect(await stored()).toStrictEqual(
+      unrecognised.map((a) => ({ ...a, name: `${a.name} renamed` })),
+    );
+  });
+
+  it("deleting one removes only it", async () => {
+    const [first, ...rest] = unrecognised;
+    await deleteOrganizerArrangementCore(PID, { id: first.id });
+    expect(await stored()).toStrictEqual(rest);
+  });
+
+  it("counts them for duplicate names and the limit", async () => {
+    expect(
+      await addOrganizerArrangementCore(
+        PID,
+        draft({ name: unrecognised[0].name }),
+      ),
+    ).toMatchObject({ ok: false, reason: "name-duplicate" });
+  });
+
+  it("draft input and add still refuse every one of them", async () => {
+    for (const { id: _id, ...input } of unrecognised) {
+      expect(() => validateOrganizerArrangementDraft(input)).toThrow(
+        OrganizerArrangementRefusalError,
+      );
+      expect(
+        await addOrganizerArrangementCore(
+          PID,
+          input as unknown as OrganizerArrangementAddInput,
+        ),
+      ).toMatchObject({ ok: false });
+    }
+    expect(await stored()).toStrictEqual(unrecognised);
+  });
+
+  it("a list holding a malformed entry still throws and writes nothing", async () => {
+    const [base] = unrecognised;
+    for (const bad of [
+      { ...base, id: "nope" },
+      { ...base, name: "x".repeat(101) },
+      { ...base, rows: 3 },
+      { ...base, source: { kind: "folder", folderId: "nope", scope: "x" } },
+    ]) {
+      await seed([bad]);
+      await expect(
+        addOrganizerArrangementCore(PID, draft({ name: "Z" })),
+      ).rejects.toThrow("could not be read");
+      expect(await stored()).toStrictEqual([bad]);
     }
   });
 });

@@ -1,4 +1,7 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import type { AnyResource, Folder } from "../src/lib/models";
 import type { AppDispatch } from "../src/store/store";
 
@@ -18,6 +21,19 @@ vi.mock("../src/store/resourcesSlice", () => ({
 }));
 
 import { useOrganizerCardReorder } from "../components/WorkArea/Views/OrganizerView/useOrganizerCardReorder";
+import { resolveOrderDrop } from "../components/WorkArea/Views/OrganizerView/organizerOrderDrop";
+import { listChildrenSource } from "../components/WorkArea/Views/OrganizerView/organizerSource";
+import {
+  createResourceCore,
+  reorderResourcesCore,
+  type ReorderResourcesInput,
+} from "../src/lib/models/resource-crud-core";
+import { loadProjectCore } from "../src/lib/models/project-crud-core";
+import { writeResourceToFile } from "../src/lib/models/resource-persistence";
+import { flushIndexer } from "../src/lib/models/indexer-queue";
+import { generateUUID } from "../src/lib/models/uuid";
+import { createAndAssertProject } from "./unit/helpers/project-creator";
+import { removeDirRetry } from "./unit/helpers/fs-utils";
 
 const BROWSED_FOLDER_ID = "folder-browsed";
 
@@ -246,5 +262,126 @@ describe("useOrganizerCardReorder", () => {
       (call) => call[0].type === "projects/persistReorder",
     );
     expect(persistCall).toBeUndefined();
+  });
+});
+
+describe("an As written drag saved and loaded again (telling-and-date-order SR-22)", () => {
+  const originalProjectsDir = process.env.GETWRITE_PROJECTS_DIR;
+  let projectsDir: string | null = null;
+
+  afterEach(async () => {
+    await flushIndexer();
+    if (originalProjectsDir === undefined) {
+      delete process.env.GETWRITE_PROJECTS_DIR;
+    } else {
+      process.env.GETWRITE_PROJECTS_DIR = originalProjectsDir;
+    }
+    if (projectsDir) await removeDirRetry(projectsDir);
+  });
+
+  /** A folder holding, by position: DocA, Folder1, DocB, Folder2, DocC. */
+  async function makeProject() {
+    projectsDir = await fs.mkdtemp(path.join(os.tmpdir(), "gw-as-written-"));
+    process.env.GETWRITE_PROJECTS_DIR = projectsDir;
+    const projectId = generateUUID();
+    const projectRoot = path.join(projectsDir, projectId);
+    const created = await createAndAssertProject(
+      { id: "as-written", name: "P", folders: [{ name: "Workspace" }] },
+      { projectRoot, name: "P" },
+    );
+    const parentId = created.folders[0].id;
+    const names = ["DocA", "Folder1", "DocB", "Folder2", "DocC"];
+    const ids: string[] = [];
+    for (const name of names) {
+      if (name.startsWith("Folder")) {
+        const id = generateUUID();
+        await writeResourceToFile(projectRoot, {
+          id,
+          type: "folder",
+          name,
+          slug: name.toLowerCase(),
+          createdAt: new Date().toISOString(),
+          userMetadata: {},
+          parentId,
+        } as Folder);
+        ids.push(id);
+      } else {
+        const doc = await createResourceCore(projectId, {
+          type: "text",
+          name,
+          folderId: parentId,
+          text: { plainText: name },
+        });
+        ids.push(doc.id);
+      }
+    }
+    const isFolder = (i: number) => names[i].startsWith("Folder");
+    await reorderResourcesCore(projectId, {
+      folderOrder: ids.flatMap((id, i) =>
+        isFolder(i) ? [{ id, orderIndex: i, folderId: parentId }] : [],
+      ),
+      resourceOrder: ids.flatMap((id, i) =>
+        isFolder(i) ? [] : [{ id, orderIndex: i, folderId: parentId }],
+      ),
+    });
+    return { projectId, parentId };
+  }
+
+  /** The folder's cards as the Organizer lists them in As written, from disk. */
+  async function readAsWritten(projectId: string, parentId: string) {
+    const loaded = await loadProjectCore(projectId);
+    const folders = loaded.folders as Folder[];
+    const all: AnyResource[] = [
+      ...folders.map((f) => ({ ...f, type: "folder" as const })),
+      ...(loaded.resources as unknown as AnyResource[]),
+    ];
+    return listChildrenSource(parentId, all, "as-written").cards;
+  }
+
+  it.each([
+    ["DocC", "DocA", ["DocC", "DocA", "Folder1", "DocB", "Folder2"]],
+    ["Folder1", "DocC", ["DocA", "DocB", "Folder2", "DocC", "Folder1"]],
+    ["Folder2", "Folder1", ["DocA", "Folder2", "Folder1", "DocB", "DocC"]],
+  ])("saves %s dropped on %s", async (moved, target, expected) => {
+    const { projectId, parentId } = await makeProject();
+    const before = await readAsWritten(projectId, parentId);
+    expect(before.map((c) => c.name)).toEqual([
+      "DocA",
+      "Folder1",
+      "DocB",
+      "Folder2",
+      "DocC",
+    ]);
+    const idOf = (name: string) => before.find((c) => c.name === name)!.id;
+    const siblingIds = before.map((c) => c.id);
+
+    const result = resolveOrderDrop({
+      source: { kind: "folder", scope: "children" },
+      order: "as-written",
+      filterActive: false,
+      siblingIds,
+      rowCardIds: siblingIds,
+      activeCardId: idOf(moved),
+      activeRowKey: "all",
+      overRowKey: "all",
+      overCardId: idOf(target),
+    });
+    if (result.kind !== "reorder") throw new Error("expected reorder");
+
+    const dispatchMock = vi.fn();
+    useOrganizerCardReorder({
+      dispatch: dispatchMock as unknown as AppDispatch,
+      currentProject: { id: projectId, rootPath: "/unused" },
+      projectDirectoryId: projectId,
+      browsedFolderId: parentId,
+      allChildren: before,
+    })(result.newChildIds);
+    const persist = dispatchMock.mock.calls
+      .map((c) => c[0] as { type: string; payload: ReorderResourcesInput })
+      .find((a) => a.type === "projects/persistReorder");
+    await reorderResourcesCore(projectId, persist!.payload);
+
+    const after = await readAsWritten(projectId, parentId);
+    expect(after.map((c) => c.name)).toEqual(expected);
   });
 });

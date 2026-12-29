@@ -412,7 +412,7 @@ describe("Timeline", () => {
 });
 
 const ORDERING_RULE =
-  "Dates are ordered by where their period starts. On equal starts the broader date comes first. Approximate marks do not move a date. BCE comes before CE. Equal dates in the same row follow the order of the resource tree.";
+  "Dates are ordered by where their period starts. On equal starts the broader date comes first. Approximate marks do not move a date. BCE comes before CE. Equal dates in the same row follow As written.";
 
 describe("Timeline: why is it here panel", () => {
   const chip = (name: string | RegExp): HTMLElement =>
@@ -600,5 +600,99 @@ describe("Timeline chip colours", () => {
     expect(button.style.opacity).toBe("");
     expect(button.style.color).toBe("");
     expect(button.style.backgroundColor).toBe("");
+  });
+});
+
+describe("Timeline: No date group", () => {
+  const group = (): HTMLElement =>
+    screen.getByRole("region", { name: "No date" });
+  const names = (): string[] =>
+    within(group())
+      .getAllByRole("button")
+      .map((button: HTMLElement) => button.textContent ?? "");
+
+  it("lists the undated documents in the order given", () => {
+    render(
+      <Timeline
+        items={[]}
+        undated={[
+          { id: "b", label: "Zebra", notUnderstood: null },
+          { id: "a", label: "Apple", notUnderstood: null },
+        ]}
+      />,
+    );
+    expect(names()).toEqual(["Zebra", "Apple"]);
+  });
+
+  it("shows stored text that is not understood, marked in words", () => {
+    render(
+      <Timeline
+        items={[]}
+        undated={[{ id: "k", label: "Kept", notUnderstood: "the 1800s" }]}
+      />,
+    );
+    expect(
+      within(group()).getByRole("button", {
+        name: "Kept the 1800s, not understood",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("is shown when empty, and says so", () => {
+    render(<Timeline items={[]} undated={[]} />);
+    expect(
+      within(group()).getByText("No documents without a date"),
+    ).toBeInTheDocument();
+    expect(within(group()).queryByRole("listitem")).not.toBeInTheDocument();
+  });
+
+  it("is left out when the caller supplies no undated list", () => {
+    render(<Timeline items={[]} />);
+    expect(
+      screen.queryByRole("region", { name: "No date" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("is outside the time axis's scroll container", () => {
+    render(<Timeline items={[makeItem("1", "Scene", "1847")]} undated={[]} />);
+    let node: HTMLElement | null = screen.getByTestId("timeline-axis");
+    while (node && node.style.overflowX !== "auto") node = node.parentElement;
+    expect(node).not.toBeNull();
+    expect(node).not.toContainElement(group());
+  });
+
+  it("is unchanged by the point-of-view filter", async () => {
+    const user = userEvent.setup();
+    render(
+      <Timeline
+        items={[
+          makeItem("1", "Dated", "1847", { metadata: { pov: "Alice" } }),
+          makeItem("2", "Other", "1848", { metadata: { pov: "Bob" } }),
+        ]}
+        povNames={["Alice", "Bob"]}
+        undated={[{ id: "u", label: "Loose", notUnderstood: null }]}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Bob" }));
+    expect(names()).toEqual(["Loose"]);
+  });
+
+  it("activates by click and by keyboard without opening the panel", async () => {
+    const user = userEvent.setup();
+    const onClick = vi.fn();
+    render(
+      <Timeline
+        items={[]}
+        undated={[{ id: "u", label: "Loose", notUnderstood: null, onClick }]}
+      />,
+    );
+    const button = within(group()).getByRole("button", { name: "Loose" });
+    await user.click(button);
+    button.focus();
+    await user.keyboard("{Enter}");
+    await user.keyboard(" ");
+    expect(onClick.mock.calls).toEqual([["u"], ["u"], ["u"]]);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(button).toHaveFocus();
   });
 });

@@ -9,6 +9,10 @@ import type {
  * Phone layout of the Organizer grid (FR-10): one labelled group per row value,
  * each a plain list of cards, with a text label per card naming its column
  * value(s). No `role="grid"`; every control is a button at least 44px square.
+ *
+ * In a chronological order (telling-and-date-order SR-20) there are no date
+ * columns to head, so an undated card says "No date", a folder card says
+ * "Folder", and a date that is not understood shows as stored with its mark.
  */
 
 /** Props accepted by {@link OrganizerPhoneGroups}. */
@@ -78,8 +82,20 @@ function CardItem({
           </button>
         )}
       </div>
-      {resource && (
-        <div className="text-xs text-gw-secondary">{resource.type} file</div>
+      {entry.dateGroup === "folder" ? (
+        <div className="text-xs text-gw-secondary">Folder</div>
+      ) : (
+        resource && (
+          <div className="text-xs text-gw-secondary">{resource.type} file</div>
+        )
+      )}
+      {entry.dateGroup === "no-date" && (
+        <div className="text-xs text-gw-primary">No date</div>
+      )}
+      {entry.notUnderstoodDate !== undefined && (
+        <div className="text-xs break-words text-gw-primary">
+          {entry.notUnderstoodDate}, not understood
+        </div>
       )}
       {entry.columnLabels.length > 0 && (
         <div className="text-xs text-gw-secondary">

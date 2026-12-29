@@ -45,6 +45,7 @@ import {
   type OrganizerDropCoordinates,
 } from "./organizerDropModel";
 import { resolveOrderDrop, type OrderDropSource } from "./organizerOrderDrop";
+import { isOrderAxis, isSourceOrderAxis } from "./organizerAxisFields";
 
 /** Pointer drags start after this many pixels (as the existing Organizer). */
 const ORGANIZER_GRID_DRAG_DISTANCE = 8;
@@ -117,13 +118,15 @@ const overlap = (
 /**
  * The cell the dragged card is in: the one whose rect holds the card's centre
  * (the card starts inside its own cell and each move centres it in a cell),
- * else the one with the nearest centre.
+ * else the one with the nearest centre. Both the keyboard coordinate getter
+ * and the cell collision detection use it, so an arrow press and a drop agree
+ * on the cell.
  */
-function currentCellRect(
-  cells: readonly TargetRect[],
+function currentCellRect<Rect extends TargetRect>(
+  cells: readonly Rect[],
   cx: number,
   cy: number,
-): TargetRect | undefined {
+): Rect | undefined {
   const holding = cells.find(
     (r) =>
       cx >= r.left &&
@@ -132,7 +135,7 @@ function currentCellRect(
       cy <= r.top + r.height,
   );
   if (holding) return holding;
-  let nearest: TargetRect | undefined;
+  let nearest: Rect | undefined;
   let nearestDistance = Number.POSITIVE_INFINITY;
   for (const r of cells) {
     const distance = Math.hypot(
@@ -248,15 +251,42 @@ function createCoordinateGetter(prefix: string): KeyboardCoordinateGetter {
   };
 }
 
-const prefixCollision =
-  (prefix: string): CollisionDetection =>
-  (args) =>
-    closestCenter({
-      ...args,
-      droppableContainers: args.droppableContainers.filter((c) =>
-        String(c.id).startsWith(prefix),
-      ),
-    });
+/**
+ * Over cells: the one cell of `currentCellRect`. Comparing centres alone would
+ * let a short neighbour beat the tall cell the card is still inside.
+ */
+const cellCollision: CollisionDetection = ({
+  collisionRect,
+  droppableRects,
+  droppableContainers,
+}) => {
+  const containers = new Map(
+    droppableContainers.flatMap((container) => {
+      if (!String(container.id).startsWith(CELL_PREFIX)) return [];
+      const rect = droppableRects.get(container.id);
+      return rect ? [[rect, container] as const] : [];
+    }),
+  );
+  const cell = currentCellRect(
+    [...containers.keys()],
+    collisionRect.left + collisionRect.width / 2,
+    collisionRect.top + collisionRect.height / 2,
+  );
+  const container = cell && containers.get(cell);
+  if (!container) return [];
+  return [
+    { id: container.id, data: { droppableContainer: container, value: 0 } },
+  ];
+};
+
+/** Over cards (order mode): the card with the nearest centre. */
+const cardCollision: CollisionDetection = (args) =>
+  closestCenter({
+    ...args,
+    droppableContainers: args.droppableContainers.filter((c) =>
+      String(c.id).startsWith(CARD_PREFIX),
+    ),
+  });
 
 /** What a drop resolved to, before any callback runs. */
 interface OrganizerFieldDropContext {
@@ -342,7 +372,7 @@ export interface UseOrganizerGridDragResult {
 export function useOrganizerGridDrag(
   options: UseOrganizerGridDragOptions,
 ): UseOrganizerGridDragResult {
-  const isOrder = options.columns.axis === "order";
+  const isOrder = isSourceOrderAxis(options.columns.axis);
   const prefix = isOrder ? CARD_PREFIX : CELL_PREFIX;
   const [activeId, setActiveId] = React.useState<string | null>(null);
 
@@ -350,10 +380,7 @@ export function useOrganizerGridDrag(
     () => createCoordinateGetter(prefix),
     [prefix],
   );
-  const collisionDetection = React.useMemo(
-    () => prefixCollision(prefix),
-    [prefix],
-  );
+  const collisionDetection = isOrder ? cardCollision : cellCollision;
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: { distance: ORGANIZER_GRID_DRAG_DISTANCE },
@@ -375,7 +402,7 @@ export function useOrganizerGridDrag(
         : parseCellDroppableId(overId);
       if (!overCell) return { kind: "none" };
       const cellLabel = describeCell(o, overCell);
-      if (o.columns.axis === "order") {
+      if (isSourceOrderAxis(o.columns.axis)) {
         return resolveOrder(o, active, overCard, overCell, cellLabel);
       }
       const card = o.getCard(active.cardId);
@@ -494,7 +521,7 @@ function describeCell(
 ): string {
   const named: string[] = [];
   if (o.rows.axis !== "none") named.push(`row ${labelOf(o.rows, cell.rowKey)}`);
-  if (o.columns.axis !== "order") {
+  if (!isOrderAxis(o.columns.axis)) {
     named.push(`column ${labelOf(o.columns, cell.columnKey)}`);
   }
   return named.length > 0 ? named.join(", ") : "the list";
@@ -508,8 +535,16 @@ function resolveOrder(
   cellLabel: string,
 ): Resolved {
   if (!o.orderDrop) return { kind: "refused", message: UNMOVABLE };
+  const { source } = o.orderDrop;
+  // Stored `order` is "Folders first" on "This folder" and "As written"
+  // elsewhere (telling-and-date-order SR-15).
+  const isFoldersFirst =
+    o.columns.axis === "order" &&
+    source.kind === "folder" &&
+    source.scope === "children";
   const result = resolveOrderDrop({
-    source: o.orderDrop.source,
+    source,
+    order: isFoldersFirst ? "folders-first" : "as-written",
     filterActive: o.orderDrop.filterActive,
     siblingIds: o.orderDrop.siblingIds,
     activeCardId: active.cardId,

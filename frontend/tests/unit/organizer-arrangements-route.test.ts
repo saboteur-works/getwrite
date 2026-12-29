@@ -104,6 +104,19 @@ describe("POST /api/project/organizer-arrangements", () => {
     expect(del).not.toHaveBeenCalled();
   });
 
+  it.each(["as-written", { kind: "chronological", key: "storyDate" }])(
+    "passes the Columns order %j to the core unchanged",
+    async (columns) => {
+      add.mockResolvedValueOnce({ ok: true, id: generateUUID() });
+      const res = await call({ ...addBody, columns });
+      expect(res.status).toBe(200);
+      expect(add).toHaveBeenCalledWith(
+        projectId,
+        expect.objectContaining({ columns }),
+      );
+    },
+  );
+
   it("dispatches rename and delete", async () => {
     const id = generateUUID();
     rename.mockResolvedValueOnce({ ok: true, id });

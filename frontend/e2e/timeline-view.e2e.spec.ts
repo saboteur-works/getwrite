@@ -425,3 +425,514 @@ for (const scheme of ["light", "dark"] as const) {
     });
   }
 }
+
+/** WCAG contrast of an element's text against the nearest painted background. */
+async function readTextContrast(text: Locator): Promise<number> {
+  return text.evaluate((element) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    const context = canvas.getContext("2d", { willReadFrequently: true })!;
+    const luminance = (color: string): number => {
+      context.clearRect(0, 0, 1, 1);
+      context.fillStyle = color;
+      context.fillRect(0, 0, 1, 1);
+      const [r, g, b] = Array.from(
+        context.getImageData(0, 0, 1, 1).data.slice(0, 3),
+      ).map((channel) => {
+        const c = channel / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    let painted: Element | null = element;
+    while (
+      painted &&
+      getComputedStyle(painted).backgroundColor === "rgba(0, 0, 0, 0)"
+    ) {
+      painted = painted.parentElement;
+    }
+    // With nothing painted there is no ratio to report.
+    if (!painted) return 0;
+    const [high, low] = [
+      luminance(getComputedStyle(element).color),
+      luminance(getComputedStyle(painted).backgroundColor),
+    ].sort((a, b) => b - a);
+    return (high + 0.05) / (low + 0.05);
+  });
+}
+
+const NO_DATE_STORY = "/iframe.html?id=workarea-timelineview--no-date-group";
+
+const NO_DATE_CASES = [
+  { ...VIEWPORTS[0], scheme: "light" },
+  { ...VIEWPORTS[1], scheme: "light" },
+  { ...VIEWPORTS[0], scheme: "dark" },
+  { ...VIEWPORTS[1], scheme: "dark" },
+] as const;
+
+for (const { name, width, height, scheme } of NO_DATE_CASES) {
+  const where = `at ${name} width in ${scheme}`;
+
+  test(`timeline view No date group is in view without scrolling the time axis ${where}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto(`${NO_DATE_STORY}&globals=colorMode:${scheme}`);
+
+    const group = page.getByRole("region", { name: "No date" });
+    const heading = group.getByRole("heading", { name: "No date" });
+    const items = group.getByRole("button");
+    await expect(items).toHaveCount(3);
+    for (const locator of [heading, ...(await items.all())]) {
+      await expect(locator).toBeInViewport({ ratio: 1 });
+    }
+
+    // The axis really does scroll, and scrolling it leaves the group put.
+    const before = await group.boundingBox();
+    const scrolled = await page
+      .getByTestId("timeline-axis")
+      .evaluate((axis) => {
+        let node: HTMLElement | null = axis as HTMLElement;
+        while (node && node.style.overflowX !== "auto") {
+          node = node.parentElement;
+        }
+        node!.scrollTo(node!.scrollWidth, node!.scrollHeight);
+        return { left: node!.scrollLeft, top: node!.scrollTop };
+      });
+    expect(scrolled.left).toBeGreaterThan(0);
+    expect(scrolled.top).toBeGreaterThan(0);
+    expect(await group.boundingBox()).toEqual(before);
+
+    const stored = group.getByText("the 1800s, not understood");
+    for (const text of [heading, items.first(), stored]) {
+      expect(await readTextContrast(text)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  test(`timeline view No date group is reached and used by keyboard ${where}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto(`${NO_DATE_STORY}&globals=colorMode:${scheme}`);
+
+    const group = page.getByRole("region", { name: "No date" });
+    const first = group.getByRole("button", { name: "Loose Notes" });
+    await page.getByRole("button", { name: "Zoom in" }).focus();
+    await page.keyboard.press("Tab");
+    await expect(first).toBeFocused();
+    await expect(first).toHaveCSS("outline-style", "solid");
+    await expect(first).toHaveCSS("outline-width", "2px");
+
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("selected-resource-id")).toHaveText(
+      "loose-a",
+    );
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(first).toBeFocused();
+
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Space");
+    await expect(page.getByTestId("selected-resource-id")).toHaveText(
+      "loose-b",
+    );
+  });
+}
+
+const COMPARISON_STORY = "/iframe.html?id=workarea-timelineview--comparison";
+
+for (const { name, width, height, scheme } of NO_DATE_CASES) {
+  const where = `at ${name} width in ${scheme}`;
+
+  test(`timeline view comparison is narrowed and used by keyboard ${where}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto(`${COMPARISON_STORY}&globals=colorMode:${scheme}`);
+
+    const toggle = page.getByRole("button", { name: "Compare orders" });
+    await toggle.focus();
+    await page.keyboard.press("Enter");
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect(toggle).toHaveCSS("outline-style", "solid");
+    await expect(toggle).toHaveCSS("outline-width", "2px");
+
+    const comparison = page.getByRole("region", { name: "Order comparison" });
+    // Wider than a phone, the lists show first and the table is chosen.
+    if (name === "desktop") {
+      for (const form of ["Lists", "Table"]) {
+        const button = comparison.getByRole("button", {
+          name: form,
+          exact: true,
+        });
+        await page.keyboard.press("Tab");
+        await expect(button).toBeFocused();
+        await expect(button).toHaveCSS("outline-style", "solid");
+        await expect(button).toHaveCSS("outline-width", "2px");
+      }
+      await page.keyboard.press("Enter");
+    }
+    const rows = comparison.getByRole("rowheader");
+    await expect(rows).toHaveCount(6);
+
+    const scope = comparison.getByRole("button", { name: /^Folder compared/ });
+    await page.keyboard.press("Tab");
+    await expect(scope).toBeFocused();
+    await expect(scope).toHaveCSS("outline-style", "solid");
+    await expect(scope).toHaveCSS("outline-width", "2px");
+
+    // The list opens on "Whole project"; the folder is two Tabs further.
+    await page.keyboard.press("Enter");
+    const list = page.getByTestId("folder-tree-list");
+    await expect(
+      list.getByRole("button", { name: "Whole project" }),
+    ).toBeFocused();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    const partOne = list.getByRole("button", { name: "Part One", exact: true });
+    await expect(partOne).toBeFocused();
+    // The picker marks focus in its list by a fill and an outline.
+    await expect(partOne).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(partOne).toHaveCSS("outline-style", "solid");
+    await expect(partOne).toHaveCSS("outline-width", "2px");
+    await page.keyboard.press("Enter");
+    await expect(rows).toHaveText(["Alpha", "Bravo", "Charlie"]);
+    await expect(scope).toBeFocused();
+
+    await page.keyboard.press("Tab");
+    const first = comparison.getByRole("button", { name: "Alpha" });
+    await expect(first).toBeFocused();
+    await expect(first).toHaveCSS("outline-style", "solid");
+    await expect(first).toHaveCSS("outline-width", "2px");
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("selected-resource-id")).toHaveText(
+      "doc-alpha",
+    );
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(first).toBeFocused();
+    await expect(comparison).toBeVisible();
+
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Space");
+    await expect(page.getByTestId("selected-resource-id")).toHaveText(
+      "doc-bravo",
+    );
+
+    // Back to the whole project.
+    await scope.focus();
+    await page.keyboard.press("Enter");
+    await expect(
+      list.getByRole("button", { name: "Whole project" }),
+    ).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(rows).toHaveCount(6);
+  });
+
+  test(`timeline view comparison table is readable ${where}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto(`${COMPARISON_STORY}&globals=colorMode:${scheme}`);
+    await page.getByRole("button", { name: "Compare orders" }).click();
+
+    const comparison = page.getByRole("region", { name: "Order comparison" });
+    if (name === "desktop") {
+      await comparison
+        .getByRole("button", { name: "Table", exact: true })
+        .click();
+    }
+    const table = comparison.getByRole("table");
+    await expect(table).toBeVisible();
+    for (const heading of ["As written", "Chronological order"]) {
+      await expect(
+        table.getByRole("columnheader", { name: heading }),
+      ).toBeVisible();
+    }
+    for (const text of [
+      table.getByRole("columnheader", { name: "As written" }),
+      table.getByRole("button", { name: "Alpha" }),
+      table.getByText("back", { exact: true }),
+      table.getByText("the 1800s, not understood"),
+    ]) {
+      await expect(text).toBeVisible();
+      expect(await readTextContrast(text)).toBeGreaterThanOrEqual(4.5);
+    }
+
+    // Every column is in the window's width, with nothing to scroll sideways.
+    const overflow = await comparison.evaluate(
+      (section) => section.scrollWidth - section.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+    await expect(
+      table.getByRole("columnheader", { name: "Gap from previous" }),
+    ).toBeInViewport({ ratio: 1 });
+
+    if (name === "phone") {
+      await expect(
+        page.getByRole("button", { name: /lines|lists/i }),
+      ).toHaveCount(0);
+      await expect(page.getByRole("tab")).toHaveCount(0);
+    }
+  });
+}
+
+const LONG_NAMES_STORY = "/iframe.html?id=timeline-ordercomparison--long-names";
+
+/** The words in the table that are drawn on more than one line. */
+function findBrokenWords(table: Locator): Promise<string[]> {
+  return table.evaluate((element) => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    const broken: string[] = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.parentElement?.closest(".timeline-comparison-sr-only")) continue;
+      for (const match of node.textContent!.matchAll(/\S+/g)) {
+        const range = document.createRange();
+        range.setStart(node, match.index);
+        range.setEnd(node, match.index + match[0].length);
+        const tops = new Set(
+          Array.from(range.getClientRects(), (rect) => Math.round(rect.top)),
+        );
+        if (tops.size > 1) broken.push(match[0]);
+      }
+    }
+    return broken;
+  });
+}
+
+for (const { name, width, height } of [
+  { name: "desktop", width: 1280, height: 800 },
+  { name: "phone", width: 412, height: 915 },
+]) {
+  test(`timeline view comparison table keeps words whole at ${name} width`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(LONG_NAMES_STORY);
+    if (name === "desktop") {
+      await page.getByRole("button", { name: "Table", exact: true }).click();
+    }
+    const table = page.getByRole("table");
+    await expect(table.getByRole("rowheader")).toHaveCount(5);
+    await page.evaluate(() => document.fonts.ready);
+
+    // Only the one word too long for its column breaks.
+    await expect
+      .poll(() => findBrokenWords(table))
+      .toEqual(["Antidisestablishmentarianismagain"]);
+    const overflow = await page
+      .getByRole("region", { name: "Order comparison" })
+      .evaluate((section) => section.scrollWidth - section.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+    expect(
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth -
+          document.documentElement.clientWidth,
+      ),
+    ).toBeLessThanOrEqual(0);
+  });
+}
+
+const FULL_BOOK_STORY =
+  "/iframe.html?id=timeline-ordercomparison--five-hundred-documents";
+
+/** The 500-document lists, at 1280×800 in the given scheme. */
+async function openFullBook(
+  page: Page,
+  scheme: "light" | "dark",
+): Promise<{ written: Locator; chronological: Locator }> {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ colorScheme: scheme });
+  await page.goto(`${FULL_BOOK_STORY}&globals=colorMode:${scheme}`);
+  const written = page.getByRole("list", { name: "As written" });
+  await expect(written.getByRole("listitem")).toHaveCount(500);
+  return {
+    written,
+    chronological: page.getByRole("list", { name: "Chronological order" }),
+  };
+}
+
+for (const { name, width, height } of VIEWPORTS) {
+  test(`timeline view comparison table does not stretch the page with 500 documents at ${name} width`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(FULL_BOOK_STORY);
+    // At phone width the table is the only form.
+    if (name === "desktop") {
+      await page.getByRole("button", { name: "Table", exact: true }).click();
+    }
+    const region = page.getByRole("region", { name: "Order comparison" });
+    await expect(region.getByRole("rowheader")).toHaveCount(500);
+
+    // The comparison scrolls its rows itself, as it does in the app.
+    expect(
+      await region.evaluate(
+        (section) => section.scrollHeight - section.clientHeight,
+      ),
+    ).toBeGreaterThan(height);
+    // Its hidden text is placed against it or something inside it, so the
+    // text is clipped and scrolled with the rows.
+    const outside = await region.evaluate(
+      (section) =>
+        Array.from(
+          section.querySelectorAll<HTMLElement>(".timeline-comparison-sr-only"),
+        ).filter((text) => !section.contains(text.offsetParent)).length,
+    );
+    expect(outside).toBe(0);
+    // Only the story's padding is beyond the window, not the rows.
+    expect(
+      await page.evaluate(() => document.documentElement.scrollHeight),
+    ).toBeLessThan(height + 100);
+  });
+}
+
+for (const scheme of ["light", "dark"] as const) {
+  test(`timeline view comparison lists are readable at normal text size with 500 documents in ${scheme}`, async ({
+    page,
+  }) => {
+    const { written, chronological } = await openFullBook(page, scheme);
+    await expect(chronological.getByRole("listitem")).toHaveCount(475);
+    await expect(
+      page.getByRole("list", { name: "No date" }).getByRole("listitem"),
+    ).toHaveCount(25);
+
+    const name = written.getByRole("button", { name: "Scene 1", exact: true });
+    await expect(name).toHaveCSS("font-size", "14px");
+    const item = written.getByRole("listitem").nth(1);
+    for (const text of [
+      name,
+      item.getByText(/^Chronological order/),
+      written.getByText("back", { exact: true }).first(),
+      page.getByRole("heading", { name: "No date" }),
+    ]) {
+      expect(await readTextContrast(text)).toBeGreaterThanOrEqual(4.5);
+    }
+    const overflow = await page
+      .getByRole("region", { name: "Order comparison" })
+      .evaluate((section) => section.scrollWidth - section.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+
+    // One line per dated document, each end level with its name.
+    const lines = page.locator(".timeline-comparison-lines line");
+    await expect(lines).toHaveCount(475);
+    const first = await lines
+      .first()
+      .evaluate((line) => ({
+        top: line.closest("svg")!.getBoundingClientRect().top,
+        y1: Number(line.getAttribute("y1")),
+        y2: Number(line.getAttribute("y2")),
+      }));
+    const from = (await name.boundingBox())!;
+    const to = (await chronological
+      .getByRole("button", { name: "Scene 1", exact: true })
+      .boundingBox())!;
+    expect(
+      Math.abs(first.top + first.y1 - (from.y + from.height / 2)),
+    ).toBeLessThan(1);
+    expect(
+      Math.abs(first.top + first.y2 - (to.y + to.height / 2)),
+    ).toBeLessThan(1);
+  });
+
+  test(`timeline view comparison pointer travels to an off-screen place in ${scheme}`, async ({
+    page,
+  }) => {
+    const { written, chronological } = await openFullBook(page, scheme);
+    // Scene 1 is dated last, so its other place is far down the other list.
+    const here = written.getByRole("button", { name: "Scene 1", exact: true });
+    const there = chronological.getByRole("button", {
+      name: "Scene 1",
+      exact: true,
+    });
+    await expect(there).not.toBeInViewport();
+
+    await here.click();
+    const marked = chronological.locator('li[aria-current="true"]');
+    await expect(there).toBeInViewport({ ratio: 1 });
+    await expect(there).toBeFocused();
+    await expect(marked).toHaveCSS("outline-style", "dashed");
+    await expect(marked).toHaveCSS("outline-width", "2px");
+    expect(
+      await readTextContrast(marked.getByText(/^As written/)),
+    ).toBeGreaterThanOrEqual(4.5);
+    await expect(here).not.toBeInViewport();
+    // Brought to the middle of the comparison, its details with it.
+    const region = page.getByRole("region", { name: "Order comparison" });
+    await expect
+      .poll(async () => {
+        const outer = (await region.boundingBox())!;
+        const inner = (await there.boundingBox())!;
+        return Math.abs(
+          inner.y + inner.height / 2 - (outer.y + outer.height / 2),
+        );
+      })
+      .toBeLessThan(2);
+    await expect(marked).toBeInViewport({ ratio: 1 });
+
+    await there.click();
+    await expect(here).toBeInViewport({ ratio: 1 });
+    await expect(written.locator('li[aria-current="true"]')).toHaveCount(1);
+    await expect(page.locator('li[aria-current="true"]')).toHaveCount(1);
+  });
+
+  test(`timeline view comparison place numbers stay on one line, up to four digits, in ${scheme}`, async ({
+    page,
+  }) => {
+    const { written } = await openFullBook(page, scheme);
+    const numbers = written.locator(".timeline-comparison-number");
+    // The story stops at 500, so a four-digit place is written in by hand.
+    const [short, long] = await numbers.evaluateAll((elements) => {
+      elements[1].textContent = "8888";
+      return [elements[0], elements[1]].map((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const box = element.getBoundingClientRect();
+        return {
+          lines: range.getClientRects().length,
+          left: box.left,
+          right: box.right,
+          overflow: element.scrollWidth - element.clientWidth,
+        };
+      });
+    });
+    expect(long.lines).toBe(1);
+    expect(long.overflow).toBeLessThanOrEqual(0);
+    expect(long.left).toBe(short.left);
+    expect(long.right).toBe(short.right);
+  });
+
+  test(`timeline view comparison keyboard travels to an off-screen place in ${scheme}`, async ({
+    page,
+  }) => {
+    const { written, chronological } = await openFullBook(page, scheme);
+    const here = written.getByRole("button", { name: "Scene 1", exact: true });
+    const there = chronological.getByRole("button", {
+      name: "Scene 1",
+      exact: true,
+    });
+
+    // Tab from the folder picker, so that the focus ring is the keyboard's.
+    await page.getByRole("button", { name: /^Folder compared/ }).focus();
+    await page.keyboard.press("Tab");
+    await expect(here).toBeFocused();
+    await expect(here).toHaveCSS("outline-style", "solid");
+    await expect(here).toHaveCSS("outline-width", "2px");
+
+    for (const [press, target] of [
+      ["Enter", there],
+      ["Space", here],
+    ] as const) {
+      await page.keyboard.press(press);
+      await expect(target).toBeFocused();
+      await expect(target).toBeInViewport({ ratio: 1 });
+      await expect(target).toHaveCSS("outline-style", "solid");
+      await expect(target).toHaveCSS("outline-width", "2px");
+    }
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+}

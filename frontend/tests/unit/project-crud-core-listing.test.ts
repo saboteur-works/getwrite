@@ -9,7 +9,12 @@ import { createMemoryAdapter } from "../../src/lib/models/memoryAdapter";
 import { flushIndexer } from "../../src/lib/models/indexer-queue";
 import { createProjectFromType } from "../../src/lib/models/project-creator";
 import { httpProjectsTransport } from "../../src/lib/api/projects";
-import { listProjectsCore } from "../../src/lib/models/project-crud-core";
+import {
+  listProjectsCore,
+  loadProjectCore,
+} from "../../src/lib/models/project-crud-core";
+import { ProjectListEntrySchema } from "../../src/lib/api/schemas";
+import { UNRECOGNISED_ARRANGEMENTS } from "../helpers/unrecognisedArrangements";
 import { ProjectLockedError } from "../../src/lib/models/locked-access";
 import { KEYRING_FILENAME } from "../../src/lib/models/crypto/keyring-store";
 
@@ -55,6 +60,66 @@ describe("listProjectsCore — workspace-root dotfiles", () => {
     expect(entries).toHaveLength(1);
     // The keyring must not surface as a skipped-project warning on every listing.
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("lists and opens a project holding unrecognised arrangements, keeping every field through the client parse (SR-27)", async () => {
+    const manifest = JSON.stringify({
+      id: PROJECT_ID,
+      name: "A Project",
+      createdAt: "2026-01-01T00:00:00Z",
+      config: {
+        editorConfig: {},
+        organizerArrangements: UNRECOGNISED_ARRANGEMENTS,
+      },
+    });
+    await io.writeFile(`${WORKSPACE}/${PROJECT_ID}/project.json`, manifest);
+
+    const [entries, opened] = await io.runForTenant(
+      `${WORKSPACE}/${PROJECT_ID}`,
+      async () => [await listProjectsCore(), await loadProjectCore(PROJECT_ID)],
+    );
+    const list = entries as Awaited<ReturnType<typeof listProjectsCore>>;
+    expect(list).toHaveLength(1);
+    expect(list[0]).not.toHaveProperty("isUnusable");
+
+    const client = ProjectListEntrySchema.parse(
+      JSON.parse(JSON.stringify(list[0])),
+    ) as { project: { config?: { organizerArrangements?: unknown } } };
+    expect(client.project.config?.organizerArrangements).toStrictEqual(
+      UNRECOGNISED_ARRANGEMENTS,
+    );
+    expect(JSON.stringify(opened)).toContain("New source kind");
+    // Opening may write (the one-time load migrations), so compare entries.
+    const after = JSON.parse(
+      await io.readFile(`${WORKSPACE}/${PROJECT_ID}/project.json`, "utf8"),
+    ) as { config: { organizerArrangements: unknown } };
+    expect(after.config.organizerArrangements).toStrictEqual(
+      UNRECOGNISED_ARRANGEMENTS,
+    );
+  });
+
+  it("still lists a project with a malformed arrangement as unusable", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const [entry] = UNRECOGNISED_ARRANGEMENTS;
+    for (const list of [
+      [{ ...entry, id: "nope" }],
+      [{ ...entry, name: "x".repeat(101) }],
+      Array.from({ length: 51 }, () => entry),
+    ]) {
+      await io.writeFile(
+        `${WORKSPACE}/${PROJECT_ID}/project.json`,
+        JSON.stringify({
+          id: PROJECT_ID,
+          name: "A Project",
+          createdAt: "2026-01-01T00:00:00Z",
+          config: { organizerArrangements: list },
+        }),
+      );
+      const entries = await io.runForTenant(`${WORKSPACE}/${PROJECT_ID}`, () =>
+        listProjectsCore(),
+      );
+      expect(entries[0]).toMatchObject({ unusableReason: "invalid-manifest" });
+    }
   });
 
   it("carries the manifest's config on a normal entry (Feature 101, Task 2 reading)", async () => {

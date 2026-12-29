@@ -2,8 +2,14 @@ import React from "react";
 import Select from "../../../common/UI/Select";
 import type {
   OrganizerAxis,
+  OrganizerOrderAxis,
   OrganizerSource,
 } from "../../../../src/lib/models/organizer-grid-types";
+import {
+  getOrderName,
+  isThisFolderSource,
+  type OrganizerDateField,
+} from "./organizerAxisFields";
 
 /**
  * @module OrganizerGridToolbar
@@ -30,6 +36,8 @@ export interface OrganizerSmartFolderChoice {
 export interface OrganizerGridToolbarProps {
   /** Fields offered to both pickers (never "none" or "order"). */
   fieldChoices: OrganizerAxisChoice[];
+  /** Date fields Columns offers a chronological order by. */
+  dateFields?: readonly OrganizerDateField[];
   rows: OrganizerAxis;
   columns: OrganizerAxis;
   onRowsChange: (axis: OrganizerAxis) => void;
@@ -48,7 +56,7 @@ const MISSING_SMART_FOLDER_LABEL = "Smart folder (not found)";
 /** Select value for an axis. */
 function axisValue(axis: OrganizerAxis): string {
   if (typeof axis === "string") return axis;
-  return axis.kind === "field" ? `field:${axis.key}` : axis.kind;
+  return "key" in axis ? `${axis.kind}:${axis.key}` : axis.kind;
 }
 
 /** Parses a select value back into an axis, or null when unknown. */
@@ -56,8 +64,34 @@ function parseAxis(
   value: string,
   choices: OrganizerAxisChoice[],
 ): OrganizerAxis | null {
-  if (value === "none" || value === "order") return value;
   return choices.find((c) => axisValue(c.axis) === value)?.axis ?? null;
+}
+
+/**
+ * The order entries of Columns: "Folders first" ("This folder" only), "As
+ * written", then a chronological order per date field. A chronological order
+ * in use whose field is not offered keeps its own entry, so the select never
+ * shows another order in its place.
+ */
+function orderChoices(
+  source: OrganizerSource,
+  dateFields: readonly OrganizerDateField[],
+  columns: OrganizerAxis,
+): OrganizerAxisChoice[] {
+  const isInUseMissing =
+    typeof columns !== "string" &&
+    columns.kind === "chronological" &&
+    !dateFields.some((f) => f.key === columns.key);
+  const axes: OrganizerOrderAxis[] = [
+    "order",
+    ...(isThisFolderSource(source) ? (["as-written"] as const) : []),
+    ...dateFields.map((f) => ({ kind: "chronological" as const, key: f.key })),
+    ...(isInUseMissing ? [columns] : []),
+  ];
+  return axes.map((axis) => ({
+    axis,
+    label: getOrderName(axis, source, dateFields),
+  }));
 }
 
 function sourceValue(source: OrganizerSource): string {
@@ -73,7 +107,6 @@ const LABEL_CLASS =
 interface AxisPickerProps {
   label: string;
   value: OrganizerAxis;
-  leading: { value: string; label: string };
   choices: OrganizerAxisChoice[];
   onChange: (axis: OrganizerAxis) => void;
 }
@@ -81,7 +114,6 @@ interface AxisPickerProps {
 function AxisPicker({
   label,
   value,
-  leading,
   choices,
   onChange,
 }: AxisPickerProps): JSX.Element {
@@ -97,7 +129,6 @@ function AxisPicker({
         onChange={handleChange}
         className={SELECT_CLASS}
       >
-        <option value={leading.value}>{leading.label}</option>
         {choices.map((c) => (
           <option key={axisValue(c.axis)} value={axisValue(c.axis)}>
             {c.label}
@@ -109,11 +140,12 @@ function AxisPicker({
 }
 
 /**
- * Rows picker (none or a field), Columns picker (order or a field) and the
+ * Rows picker (none or a field), Columns picker (an order or a field) and the
  * source select. A field chosen for one axis is not offered for the other.
  */
 export default function OrganizerGridToolbar({
   fieldChoices,
+  dateFields = [],
   rows,
   columns,
   onRowsChange,
@@ -176,15 +208,16 @@ export default function OrganizerGridToolbar({
       <AxisPicker
         label="Rows"
         value={rows}
-        leading={{ value: "none", label: "None" }}
-        choices={rowChoices}
+        choices={[{ axis: "none", label: "None" }, ...rowChoices]}
         onChange={onRowsChange}
       />
       <AxisPicker
         label="Columns"
         value={columns}
-        leading={{ value: "order", label: "Order" }}
-        choices={columnChoices}
+        choices={[
+          ...orderChoices(source, dateFields, columns),
+          ...columnChoices,
+        ]}
         onChange={onColumnsChange}
       />
     </div>

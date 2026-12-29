@@ -44,7 +44,12 @@ import {
   resolveCardTitle,
   resolveOrganizerCardBody,
 } from "./cardBody";
-import { buildAxisValueList } from "./organizerAxisFields";
+import {
+  buildAxisValueList,
+  getOrderName,
+  isOrderAxis,
+  isSourceOrderAxis,
+} from "./organizerAxisFields";
 import {
   buildOrganizerGridModel,
   buildOrganizerPhoneGroups,
@@ -139,6 +144,7 @@ function storedValueOf(
   card: AnyResource,
   folderSubtype: string | undefined,
 ): MetadataValue | undefined {
+  if (axis === "none" || isSourceOrderAxis(axis)) return undefined;
   if (typeof axis === "string") return undefined;
   if (axis.kind === "status") return card.userMetadata?.status;
   if (axis.kind === "subtype") {
@@ -152,7 +158,10 @@ function storedValueOf(
 const axisLines = (
   axis: OrganizerAxis,
   lines: OrganizerAxisValue[] | undefined,
-) => ({ axis, values: typeof axis === "string" || !lines ? [] : lines });
+) => ({
+  axis,
+  values: axis === "none" || isOrderAxis(axis) || !lines ? [] : lines,
+});
 
 export interface OrganizerGridViewProps {
   /** The effective source (a followed folder already resolved). */
@@ -221,10 +230,19 @@ export default function OrganizerGridView({
   const [dropMessage, setDropMessage] = React.useState<string | null>(null);
   const [overlayWidth, setOverlayWidth] = React.useState<number | null>(null);
 
+  const schemaFields = React.useMemo(
+    () => metadataSchema.groups.flatMap((group) => group.fields),
+    [metadataSchema],
+  );
+
   const axisInput = (axis: OrganizerAxis): OrganizerGridAxisInput => ({
     axis,
+    heading:
+      axis !== "none" && isOrderAxis(axis)
+        ? getOrderName(axis, source, schemaFields)
+        : undefined,
     list:
-      typeof axis === "string"
+      axis === "none" || isOrderAxis(axis)
         ? null
         : buildAxisValueList({
             axis,
@@ -279,6 +297,8 @@ export default function OrganizerGridView({
 
   const handleOpen = (id: string) => dispatch(setSelectedResourceId(id));
   const handleSelect = (id: string) => {
+    // D-53: re-selecting changes nothing, so nothing would use up the flag.
+    if (id === selectedResourceId) return;
     dispatch(setSuppressNextViewAutoSwitch(true));
     dispatch(setSelectedResourceId(id));
   };
@@ -295,6 +315,7 @@ export default function OrganizerGridView({
         textExcerpt: excerpts[id],
       }),
       folderSubtype: folderMetadataById?.[id]?.resourceSubtype,
+      notUnderstoodDate: gridModel?.notUnderstoodDates.get(id),
       isSelected: id === selectedResourceId,
       onOpen: () => handleOpen(id),
       onSelect: () => handleSelect(id),
@@ -346,10 +367,6 @@ export default function OrganizerGridView({
     if (dropState.status === "saved") afterSave.current();
   }, [dropState]);
 
-  const schemaFields = React.useMemo(
-    () => metadataSchema.groups.flatMap((group) => group.fields),
-    [metadataSchema],
-  );
   const gridDrag = useOrganizerGridDrag({
     rows: axisLines(rowsAxis, gridModel?.rows),
     columns: axisLines(columnsAxis, gridModel?.columns),
@@ -462,7 +479,7 @@ export default function OrganizerGridView({
               renderCard={(info) => (
                 <DraggableGridCard
                   info={info}
-                  isOrderMode={columnsAxis === "order"}
+                  isOrderMode={isSourceOrderAxis(columnsAxis)}
                 />
               )}
             />

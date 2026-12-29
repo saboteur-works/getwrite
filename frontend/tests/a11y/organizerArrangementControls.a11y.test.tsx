@@ -10,6 +10,7 @@ import { afterEach, describe, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import OrganizerArrangementControls from "../../components/WorkArea/Views/OrganizerView/OrganizerArrangementControls";
+import OrganizerGridToolbar from "../../components/WorkArea/Views/OrganizerView/OrganizerGridToolbar";
 import type { OrganizerArrangement } from "../../src/lib/models/organizer-grid-types";
 import { runAxe } from "./helpers/axe";
 
@@ -76,6 +77,25 @@ describe("a11y: OrganizerArrangementControls", () => {
       screen.getByRole("button", { name: "Save current arrangement" }),
     );
     await user.click(screen.getByRole("button", { name: "Save" }));
+    await runAxe(container, ["region"]);
+  });
+
+  it("toolbar with the order choices and a date field in use", async () => {
+    const { container } = render(
+      <OrganizerGridToolbar
+        fieldChoices={[{ axis: { kind: "status" }, label: "Status" }]}
+        dateFields={[{ key: "storyDate", label: "Event Date" }]}
+        rows="none"
+        columns={{ kind: "chronological", key: "storyDate" }}
+        onRowsChange={vi.fn()}
+        onColumnsChange={vi.fn()}
+        source={{ kind: "folder", folderId: "f1", scope: "children" }}
+        folderId="f1"
+        smartFolders={[]}
+        onSourceChange={vi.fn()}
+      />,
+    );
+    screen.getByRole("combobox", { name: "Columns" });
     await runAxe(container, ["region"]);
   });
 

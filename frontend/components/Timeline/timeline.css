@@ -371,3 +371,385 @@
     transparent 5px
   );
 }
+
+/* ── "No date" group ──
+ * Above the time axis and outside its scroll container, so it is in view
+ * however far the axis is scrolled (telling-and-date-order SR-3). Its height is
+ * bounded in viewport units, which hold where the host gives no height. Text
+ * reads the host's text tokens, which follow the colour scheme. Never red.
+ */
+.timeline-root .timeline-no-date {
+  flex-shrink: 0;
+  max-height: min(30vh, 220px);
+  overflow-y: auto;
+  padding: 6px 0;
+  border-bottom: 0.5px solid var(--timeline-axis-color);
+}
+
+.timeline-root .timeline-no-date-heading {
+  margin: 0 0 4px;
+  color: var(--color-gw-primary, #1a1a1a);
+  font-family: var(--timeline-font-family);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.timeline-root .timeline-no-date-empty {
+  margin: 0;
+  color: var(--color-gw-secondary, #616161);
+  font-family: var(--timeline-font-family);
+  font-size: 11px;
+}
+
+/* The padding leaves room for the focus ring inside the scrolling group. */
+.timeline-root .timeline-no-date-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 3px;
+  list-style: none;
+}
+
+.timeline-root .timeline-no-date-item {
+  max-width: 100%;
+  min-height: 28px;
+  padding: 3px 10px;
+  background: transparent;
+  border: 0.5px solid var(--color-gw-secondary, #616161);
+  border-radius: var(--timeline-item-radius);
+  color: var(--color-gw-primary, #1a1a1a);
+  font-family: var(--timeline-font-family);
+  font-size: 11px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.timeline-root .timeline-no-date-item:hover {
+  border-color: var(--color-gw-primary, #1a1a1a);
+}
+
+.timeline-root .timeline-no-date-item:focus-visible {
+  outline: 2px solid var(--color-gw-primary, #1a1a1a);
+  outline-offset: 1px;
+}
+
+.timeline-root .timeline-no-date-stored {
+  margin-left: 4px;
+  color: var(--color-gw-secondary, #616161);
+}
+
+/* ── Timeline view: chart or order comparison ──
+ * The bar keeps its height; the chart or the comparison takes the rest.
+ */
+.timeline-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.timeline-view-bar {
+  display: flex;
+  flex-shrink: 0;
+  justify-content: flex-end;
+  padding: 8px var(--spacing-4, 16px) 0;
+}
+
+.timeline-view-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* Pressed is told apart by weight and fill, not by hue. Never red. */
+.timeline-view-toggle {
+  min-height: 28px;
+  padding: 3px 12px;
+  background: transparent;
+  border: 0.5px solid var(--color-gw-secondary, #616161);
+  border-radius: 0;
+  color: var(--color-gw-primary, #1a1a1a);
+  font-family: var(--timeline-font-family);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.timeline-view-toggle[aria-pressed="true"] {
+  background: var(--color-gw-chrome3, #e4e2dc);
+  border-color: var(--color-gw-primary, #1a1a1a);
+  font-weight: 700;
+}
+
+.timeline-view-toggle:focus-visible,
+.timeline-comparison button:focus-visible {
+  outline: 2px solid var(--color-gw-primary, #1a1a1a);
+  outline-offset: 1px;
+}
+
+/* ── Order comparison ──
+ * Text reads the host's text tokens, which follow the colour scheme. Jumps,
+ * direction and "not understood" are words. Never red.
+ */
+.timeline-comparison {
+  /* Holds the absolutely positioned hidden text inside this scroll container,
+     so that it cannot stretch the page. */
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px var(--spacing-4, 16px) 16px;
+  color: var(--color-gw-primary, #1a1a1a);
+  font-family: var(--timeline-font-family);
+  font-size: 13px;
+}
+
+.timeline-comparison-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.timeline-comparison-heading {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.timeline-comparison-scope {
+  width: min(100%, 280px);
+}
+
+.timeline-comparison-message {
+  margin: 0 0 8px;
+  color: var(--color-gw-secondary, #616161);
+}
+
+/*
+ * Fixed column widths: a name's words stay whole, and only a word too long for
+ * its column breaks, without ever widening the table.
+ */
+.timeline-comparison-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  line-height: 1.4;
+  overflow-wrap: break-word;
+}
+
+.timeline-comparison-table thead th:nth-child(1) {
+  width: 11%;
+}
+
+.timeline-comparison-table thead th:nth-child(2) {
+  width: 28%;
+}
+
+.timeline-comparison-table thead th:nth-child(3) {
+  width: 22%;
+}
+
+.timeline-comparison-table thead th:nth-child(4) {
+  width: 18.5%;
+}
+
+.timeline-comparison-table thead th:nth-child(5) {
+  width: 20.5%;
+}
+
+.timeline-comparison-table th,
+.timeline-comparison-table td {
+  padding: 4px 12px 4px 3px;
+  border-bottom: 0.5px solid var(--timeline-axis-color);
+  text-align: left;
+  vertical-align: top;
+  font-weight: 400;
+}
+
+.timeline-comparison-table thead th {
+  color: var(--color-gw-secondary, #616161);
+  font-size: 11px;
+}
+
+.timeline-comparison-name {
+  max-width: 100%;
+  min-height: 24px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  /* The interface's normal text size, however many documents there are. */
+  font-size: var(--text-gw-body, 14px);
+  text-align: left;
+  text-decoration: underline;
+  overflow-wrap: break-word;
+  cursor: pointer;
+}
+
+.timeline-comparison-jump {
+  display: inline-block;
+  padding: 0 5px;
+  border: 0.5px solid var(--color-gw-secondary, #616161);
+  border-radius: var(--timeline-item-radius);
+  font-weight: 700;
+}
+
+.timeline-comparison-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.timeline-comparison-forms {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+/*
+ * The two lists, with the lines in the gap between them. Nothing is clipped or
+ * left out: the comparison scrolls, and both lists scroll with it.
+ */
+.timeline-comparison-lists {
+  --timeline-comparison-gutter: 96px;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: var(--timeline-comparison-gutter);
+  align-items: start;
+  line-height: 1.4;
+}
+
+.timeline-comparison-list-heading {
+  margin: 0 0 4px;
+  color: var(--color-gw-secondary, #616161);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+h4.timeline-comparison-list-heading {
+  margin-top: 16px;
+}
+
+.timeline-comparison-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.timeline-comparison-place {
+  display: flex;
+  gap: 8px;
+  padding: 4px 6px;
+  border-bottom: 0.5px solid var(--timeline-axis-color);
+  overflow-wrap: anywhere;
+}
+
+/* The other place is told apart by a dashed outline, not by hue. */
+.timeline-comparison-place[aria-current="true"] {
+  background: var(--color-gw-chrome3, #e4e2dc);
+  outline: 2px dashed var(--color-gw-primary, #1a1a1a);
+  outline-offset: -2px;
+}
+
+/* Wide enough for four digits on one line, so every name starts level. */
+.timeline-comparison-number {
+  /* Not `ch`, which measured narrower than these monospaced digits. */
+  flex: 0 0 2.5em;
+  padding-top: 3px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.timeline-comparison-place-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Room for the focus ring when a place is scrolled to the edge. */
+.timeline-comparison-place .timeline-comparison-name {
+  scroll-margin: 12px;
+}
+
+.timeline-comparison-details {
+  color: var(--color-gw-secondary, #616161);
+  font-size: 12px;
+}
+
+/* The marked place's fill takes the stronger text colour, for contrast. */
+.timeline-comparison-place[aria-current="true"] .timeline-comparison-details {
+  color: var(--color-gw-primary, #1a1a1a);
+}
+
+.timeline-comparison-lines {
+  position: absolute;
+  top: 0;
+  left: calc(50% - var(--timeline-comparison-gutter) / 2);
+  width: var(--timeline-comparison-gutter);
+  height: 100%;
+  pointer-events: none;
+}
+
+.timeline-comparison-lines line {
+  stroke: var(--color-gw-secondary, #616161);
+  stroke-width: 1;
+}
+
+.timeline-comparison-lines line[data-marked="true"] {
+  stroke: var(--color-gw-primary, #1a1a1a);
+  stroke-width: 3;
+}
+
+/* The five columns share a phone's width and wrap inside their cells. */
+@media (max-width: 767px) {
+  .timeline-comparison {
+    padding-left: 8px;
+    padding-right: 8px;
+    font-size: 12px;
+  }
+
+  .timeline-comparison-table th,
+  .timeline-comparison-table td {
+    padding-right: 4px;
+    padding-left: 2px;
+  }
+
+  .timeline-comparison-table thead th {
+    font-size: 10px;
+  }
+
+  .timeline-comparison-table thead th:nth-child(1) {
+    width: 13%;
+  }
+
+  .timeline-comparison-table thead th:nth-child(2) {
+    width: 22.5%;
+  }
+
+  .timeline-comparison-table thead th:nth-child(3) {
+    width: 23%;
+  }
+
+  .timeline-comparison-table thead th:nth-child(4) {
+    width: 22%;
+  }
+
+  .timeline-comparison-table thead th:nth-child(5) {
+    width: 19.5%;
+  }
+}

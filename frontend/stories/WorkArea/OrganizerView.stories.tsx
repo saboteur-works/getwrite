@@ -229,6 +229,99 @@ export const WithFiltersExpanded: Story = {
   },
 };
 
+// A folder in a project with the Timeline fields on, so Columns offers a
+// chronological order by Event Date and Event End Date beside "Folders first"
+// and "As written".
+const dateOrderStore = configureStore({
+  reducer: {
+    projects: projectsReducer,
+    resources: resourcesReducer,
+    queries: queryReducer,
+  },
+  preloadedState: {
+    projects: {
+      selectedProjectId: "date-proj",
+      projects: {
+        "date-proj": {
+          id: "date-proj",
+          name: "Date Order Project",
+          rootPath: "/story/date-proj",
+          features: { timeline: true },
+          statuses: ["Draft", "Final"],
+          metadataSchema: {
+            groups: [
+              {
+                id: "builtin-story-timeline",
+                label: "Timeline",
+                fields: [
+                  { key: "storyDate", label: "Event Date", type: "date" },
+                  {
+                    key: "storyEndDate",
+                    label: "Event End Date",
+                    type: "date",
+                  },
+                ],
+              },
+            ],
+          },
+        } as StoredProject,
+      },
+    },
+    resources: {
+      selectedResourceId: "org-folder",
+      resources: childResources,
+      folders: [selectedFolder],
+      suppressNextViewAutoSwitch: false,
+    },
+  },
+});
+
+export const WithDateFields: Story = {
+  render: () => (
+    <Provider store={dateOrderStore}>
+      <OrganizerView showBody={true} />
+    </Provider>
+  ),
+};
+
+// Enough cards that the Organizer scrolls them inside itself at desktop and
+// phone sizes; each has words, so a word-count filter can keep all of them.
+const longFolderStore = configureStore({
+  reducer: {
+    projects: projectsReducer,
+    resources: resourcesReducer,
+    queries: queryReducer,
+  },
+  preloadedState: {
+    resources: {
+      selectedResourceId: "org-folder",
+      resources: Array.from(
+        { length: 30 },
+        (_, i): TextResource => ({
+          id: `long-res-${i}`,
+          slug: `long-res-${i}`,
+          name: `Scene ${i + 1}`,
+          orderIndex: i,
+          type: "text",
+          folderId: "org-folder",
+          createdAt: now,
+          wordCount: 500,
+        }),
+      ) as AnyResource[],
+      folders: [selectedFolder],
+      suppressNextViewAutoSwitch: false,
+    },
+  },
+});
+
+export const WithManyCards: Story = {
+  render: () => (
+    <Provider store={longFolderStore}>
+      <OrganizerView showBody={true} />
+    </Provider>
+  ),
+};
+
 export const Interactive: Story = {
   render: () => {
     const [shouldShow, setShow] = React.useState(true);

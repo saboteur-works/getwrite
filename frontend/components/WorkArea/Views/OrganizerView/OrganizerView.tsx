@@ -24,6 +24,7 @@ import {
   selectActiveProjectDirectoryId,
   selectActiveProjectMetadataSchema,
   selectNotesEnabled,
+  selectTimelineEnabled,
 } from "../../../../src/store/projectsSlice";
 import { Eye, EyeClosed } from "lucide-react";
 import { shallowEqual } from "react-redux";
@@ -42,6 +43,7 @@ import { useOrganizerCardReorder } from "./useOrganizerCardReorder";
 import { ORGANIZER_GRID_CARD_CAP } from "./organizerGridCap";
 import { ORGANIZER_FILTER_ACTIVE_REASON } from "./organizerOrderDrop";
 import { useOrganizerPicks } from "./useOrganizerPicks";
+import { getDateOrderFields } from "./organizerAxisFields";
 import { useOrganizerSourceData } from "./useOrganizerSourceData";
 import { useOrganizerShownCardData } from "./useOrganizerShownCardData";
 import {
@@ -238,8 +240,40 @@ export default function OrganizerView({
     source: effectiveSource,
     browsedFolderId: selectedFolder?.id ?? null,
     projectId,
+    childOrder: columnsAxis === "as-written" ? "as-written" : "folders-first",
   });
   const { allChildren, filterableChildren, folderMetadataById } = data;
+  // Folder cards are hidden when their details could not be read.
+  const isFolderReadFailed = data.folderReadError !== null;
+
+  // The date fields a chronological order can use, for the source's cards.
+  const isTimelineEnabled = useAppSelector(selectTimelineEnabled);
+  const dateFields = getDateOrderFields({
+    schema: metadataSchema,
+    source:
+      effectiveSource.kind === "smart-folder"
+        ? "smart-folder"
+        : effectiveSource.scope,
+    documents: allChildren.filter((c) => c.type !== "folder"),
+    folderSubtypes: allChildren
+      .filter((c) => c.type === "folder" && !isFolderReadFailed)
+      .map((c) => folderMetadataById?.[c.id]?.resourceSubtype),
+    browsedFolderId: folderId,
+    isTimelineEnabled,
+  });
+  // Cards and folder subtypes are both needed to say what a source offers. A
+  // failed folder read settles it too: the documents alone then decide.
+  const isDateFieldsKnown =
+    data.sourceProblem === null &&
+    (data.childFolderIdsKey === "" ||
+      folderMetadataById !== undefined ||
+      isFolderReadFailed);
+  const { isDateOrderUnchecked, checkDateOrder } = picks;
+  React.useEffect(() => {
+    if (isDateOrderUnchecked && isDateFieldsKnown) {
+      checkDateOrder(dateFields.map((field) => field.key));
+    }
+  });
 
   const [filterState, dispatchFilter] = React.useReducer(
     organizerFilterReducer,
@@ -291,9 +325,7 @@ export default function OrganizerView({
     filterableChildren,
     filterState,
     refFields,
-  ).filter(
-    (child) => !(data.folderReadError !== null && child.type === "folder"),
-  );
+  ).filter((child) => !(isFolderReadFailed && child.type === "folder"));
 
   // FR-9: whether any filter is currently active, used to distinguish a
   // genuinely empty folder from one filtered down to zero visible cards.
@@ -305,8 +337,9 @@ export default function OrganizerView({
       (value) => value !== undefined && value !== "",
     );
 
-  // The default arrangement (Rows none, Columns order, direct children) stays
-  // today's wrapping list; every other combination is the grid branch.
+  // The default arrangement (Rows none, "Folders first", which is Columns
+  // `order` on direct children) stays today's wrapping list; every other
+  // combination is the grid branch.
   const isDefaultArrangement =
     rowsAxis === "none" &&
     columnsAxis === "order" &&
@@ -332,6 +365,8 @@ export default function OrganizerView({
 
   const handleOpen = (id: string) => dispatch(setSelectedResourceId(id));
   const handleSelect = (id: string) => {
+    // D-53: re-selecting changes nothing, so nothing would use up the flag.
+    if (id === selectedResourceId) return;
     dispatch(setSuppressNextViewAutoSwitch(true));
     dispatch(setSelectedResourceId(id));
   };
@@ -443,7 +478,11 @@ export default function OrganizerView({
   });
 
   return (
-    <div className={`p-4 overflow-y-scroll h-[calc(100vh-12rem)] ${className}`}>
+    // `relative` holds the absolutely positioned hidden text inside this scroll
+    // container, so that it cannot stretch the page.
+    <div
+      className={`relative p-4 overflow-y-scroll h-[calc(100vh-12rem)] ${className}`}
+    >
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-gw-h2 font-semibold text-gw-secondary">
           {selectedFolder ? selectedFolder.name : "Organizer"}
@@ -467,6 +506,7 @@ export default function OrganizerView({
           folderId={selectedFolder.id}
           cards={allChildren}
           folderMetadataById={folderMetadataById}
+          dateFields={dateFields}
         />
       )}
 

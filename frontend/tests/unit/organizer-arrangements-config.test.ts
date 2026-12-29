@@ -29,6 +29,7 @@ import projectsReducer, {
 import type { OrganizerArrangement } from "../../src/lib/models/organizer-grid-types";
 import type { Project } from "../../src/lib/models/types";
 import { removeDirRetry } from "./helpers/fs-utils";
+import { UNRECOGNISED_ARRANGEMENTS } from "../helpers/unrecognisedArrangements";
 
 const PROJECT_ID = "11111111-1111-4111-8111-111111111111";
 const FOLDER_ID = "22222222-2222-4222-8222-222222222222";
@@ -153,6 +154,68 @@ describe("config.organizerArrangements plumbing (Feature 109 Task 24)", () => {
     });
   });
 
+  describe("with the new order values (telling-and-date-order SR-15)", () => {
+    const columnsList: OrganizerArrangement["columns"][] = [
+      "as-written",
+      { kind: "chronological", key: "storyDate" },
+      { kind: "chronological", key: "storyEndDate" },
+      "order",
+    ];
+    const list: OrganizerArrangement[] = columnsList.map((columns, i) => ({
+      ...ARRANGEMENTS[0],
+      id: `44444444-4444-4444-8444-44444444444${i}`,
+      name: `Order ${i}`,
+      columns,
+    }));
+    const cfg = { organizerArrangements: list };
+
+    it("survives the persisted and API ProjectSchema parses", () => {
+      expect(
+        PersistedProjectSchema.parse(projectWith(cfg)).config
+          ?.organizerArrangements,
+      ).toEqual(list);
+      expect(
+        ApiProjectSchema.parse(projectWith(cfg)).config?.organizerArrangements,
+      ).toEqual(list);
+    });
+
+    it("survives a project load: disk, loadProjectConfig, client parse, Redux, with `order` not rewritten", async () => {
+      const root = await fs.mkdtemp(path.join(os.tmpdir(), "getwrite-oac-"));
+      try {
+        await writeProjectFile(root, cfg);
+        const file = path.join(root, PROJECT_FILENAME);
+        const before = await fs.readFile(file, "utf8");
+        const loaded = await loadProjectConfig(root);
+        expect(loaded.organizerArrangements).toEqual(list);
+        const client = ApiProjectSchema.parse(
+          JSON.parse(JSON.stringify(projectWith(loaded as never))),
+        );
+        const store = makeStore();
+        store.dispatch(
+          setProject(buildStoredProject(client as Project, [], [])),
+        );
+        expect(
+          store.getState().projects.projects[PROJECT_ID].organizerArrangements,
+        ).toEqual(list);
+        expect(await fs.readFile(file, "utf8")).toBe(before);
+      } finally {
+        await removeDirRetry(root);
+      }
+    });
+
+    it("refuses a chronological order with no date field", () => {
+      for (const columns of [
+        { kind: "chronological" },
+        { kind: "chronological", key: "" },
+      ]) {
+        const bad = [{ ...ARRANGEMENTS[0], columns }];
+        expect(
+          ProjectConfigSchema.safeParse({ organizerArrangements: bad }).success,
+        ).toBe(false);
+      }
+    });
+  });
+
   describe("with no key", () => {
     const cfg = { maxRevisions: 50 };
 
@@ -203,11 +266,41 @@ describe("config.organizerArrangements plumbing (Feature 109 Task 24)", () => {
   });
 
   describe("schema bounds", () => {
-    it("refuses an unknown key on an arrangement", () => {
-      const bad = [{ ...ARRANGEMENTS[0], extra: 1 }];
-      expect(
-        ProjectConfigSchema.safeParse({ organizerArrangements: bad }).success,
-      ).toBe(false);
+    it("reads and keeps every unrecognised arrangement (telling-and-date-order SR-27)", () => {
+      const cfg = { organizerArrangements: UNRECOGNISED_ARRANGEMENTS };
+      for (const parsed of [
+        ProjectConfigSchema.parse(cfg),
+        PersistedProjectSchema.parse(projectWith(cfg)).config,
+        ApiProjectSchema.parse(projectWith(cfg)).config,
+        normalizeProjectConfig(cfg as never),
+      ]) {
+        expect(parsed?.organizerArrangements).toStrictEqual(
+          UNRECOGNISED_ARRANGEMENTS,
+        );
+      }
+    });
+
+    it("refuses a known kind that is missing what it needs", () => {
+      for (const over of [
+        { source: undefined },
+        { source: "folder" },
+        { source: {} },
+        { source: { kind: "folder", folderId: "nope", scope: "children" } },
+        { source: { kind: "folder", folderId: FOLDER_ID } },
+        { source: { kind: "smart-folder" } },
+        { rows: undefined },
+        { rows: 3 },
+        { rows: "" },
+        { rows: {} },
+        { columns: { kind: "field" } },
+        { columns: { kind: "chronological", key: "" } },
+      ]) {
+        expect(
+          ProjectConfigSchema.safeParse({
+            organizerArrangements: [{ ...ARRANGEMENTS[0], ...over }],
+          }).success,
+        ).toBe(false);
+      }
     });
 
     it("refuses a non-UUID id, a blank or long name and a malformed axis", () => {
@@ -215,7 +308,7 @@ describe("config.organizerArrangements plumbing (Feature 109 Task 24)", () => {
         { ...ARRANGEMENTS[0], id: "nope" },
         { ...ARRANGEMENTS[0], name: "" },
         { ...ARRANGEMENTS[0], name: "x".repeat(101) },
-        { ...ARRANGEMENTS[0], columns: "status" },
+        { ...ARRANGEMENTS[0], columns: 1 },
       ]) {
         expect(
           ProjectConfigSchema.safeParse({ organizerArrangements: [bad] })

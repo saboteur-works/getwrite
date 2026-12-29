@@ -4,6 +4,7 @@ import {
   type ArrangementAvailabilityInputs,
 } from "../components/WorkArea/Views/OrganizerView/organizerArrangementAvailability";
 import type { OrganizerArrangement } from "../src/lib/models/organizer-grid-types";
+import { UNRECOGNISED_ARRANGEMENTS } from "./helpers/unrecognisedArrangements";
 
 const arrangement = (
   over: Partial<OrganizerArrangement> = {},
@@ -27,9 +28,132 @@ const inputs = (
       { key: "mood", type: "select" },
       { key: "notes", type: "text" },
       { key: "old", type: "select", deprecated: true },
+      { key: "storyDate", type: "date" },
+      { key: "storyEndDate", type: "date" },
+      { key: "sceneDay", type: "date" },
+      { key: "oldDay", type: "date", deprecated: true },
     ],
+    isTimelineEnabled: true,
   },
   ...over,
+});
+
+/** Loaded schema inputs with the given date fields and Timeline flag. */
+const dateSchema = (
+  fields: ReadonlyArray<{ key: string; type: string }>,
+  isTimelineEnabled = true,
+): Partial<ArrangementAvailabilityInputs> => ({
+  schema: { state: "loaded", fields, isTimelineEnabled },
+});
+
+describe("date order availability (telling-and-date-order SR-17)", () => {
+  const byDate = (key: string) =>
+    arrangement({ rows: "none", columns: { kind: "chronological", key } });
+  const allDates = [
+    { key: "storyDate", type: "date" },
+    { key: "storyEndDate", type: "date" },
+  ];
+
+  it.each([
+    [
+      "a deleted field",
+      "sceneDay",
+      dateSchema([]),
+      "date-field-missing",
+      "The date field this arrangement is ordered by no longer exists.",
+    ],
+    [
+      "a field changed to another type",
+      "sceneDay",
+      dateSchema([{ key: "sceneDay", type: "text" }]),
+      "date-field-retyped",
+      "The field this arrangement is ordered by is no longer a date field.",
+    ],
+    [
+      "Event Date with the Timeline fields off",
+      "storyDate",
+      dateSchema(allDates, false),
+      "event-date-off",
+      "This arrangement is ordered by Event Date, and the Timeline fields are off.",
+    ],
+    [
+      "Event End Date with the Timeline fields off",
+      "storyEndDate",
+      dateSchema(allDates, false),
+      "event-end-date-off",
+      "This arrangement is ordered by Event End Date, and the Timeline fields are off.",
+    ],
+  ])("says why for %s", (_what, key, over, reason, message) => {
+    expect(getArrangementAvailability(byDate(key), inputs(over))).toEqual({
+      status: "unavailable",
+      reason,
+      message,
+    });
+  });
+
+  it.each(["storyDate", "storyEndDate", "sceneDay"])(
+    "is available for %s once the field and the flag are in place",
+    (key) => {
+      expect(getArrangementAvailability(byDate(key), inputs())).toEqual({
+        status: "available",
+      });
+    },
+  );
+
+  it("does not turn a custom date field off with the Timeline fields", () => {
+    expect(
+      getArrangementAvailability(
+        byDate("sceneDay"),
+        inputs(dateSchema([{ key: "sceneDay", type: "date" }], false)),
+      ),
+    ).toEqual({ status: "available" });
+  });
+
+  it("keeps a deprecated date field usable: it is neither deleted nor retyped", () => {
+    expect(getArrangementAvailability(byDate("oldDay"), inputs())).toEqual({
+      status: "available",
+    });
+  });
+});
+
+describe("unrecognised arrangements (telling-and-date-order SR-27)", () => {
+  it.each(UNRECOGNISED_ARRANGEMENTS)(
+    "is unavailable with its reason: $name",
+    (entry) => {
+      const result = getArrangementAvailability(
+        entry as unknown as OrganizerArrangement,
+        inputs({ folders: { state: "loaded", ids: [] } }),
+      );
+      expect(result).toEqual({
+        status: "unavailable",
+        reason: "unrecognised",
+        message:
+          "This arrangement holds a setting this version of GetWrite does not recognise.",
+      });
+    },
+  );
+
+  it("does not wait for the project's lists to load", () => {
+    const [entry] = UNRECOGNISED_ARRANGEMENTS;
+    expect(
+      getArrangementAvailability(
+        entry as unknown as OrganizerArrangement,
+        inputs({ queries: { state: "loading" } }),
+      ),
+    ).toMatchObject({ reason: "unrecognised" });
+  });
+
+  it("recognises the As written and Chronological order values", () => {
+    for (const columns of [
+      "as-written",
+      { kind: "chronological", key: "storyDate" },
+      { kind: "chronological", key: "storyEndDate" },
+    ] as const) {
+      expect(
+        getArrangementAvailability(arrangement({ columns }), inputs()),
+      ).toEqual({ status: "available" });
+    }
+  });
 });
 
 describe("getArrangementAvailability", () => {
@@ -175,6 +299,15 @@ describe("getArrangementAvailability", () => {
       });
     },
   );
+
+  it.each([
+    "as-written" as const,
+    { kind: "chronological" as const, key: "storyDate" },
+  ])("does not apply the order %j stored on Rows", (rows) => {
+    expect(
+      getArrangementAvailability(arrangement({ rows }), inputs()),
+    ).toMatchObject({ status: "unavailable", reason: "axis-not-allowed" });
+  });
 
   it("does not mutate its inputs", () => {
     const a = arrangement();

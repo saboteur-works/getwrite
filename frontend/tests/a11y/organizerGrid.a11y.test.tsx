@@ -145,6 +145,45 @@ describe("a11y: OrganizerGrid", () => {
     await runAxe(container, ["region"]);
   });
 
+  it("has no axe violations in chronological order with a No date column, a folder group and a date not understood", async () => {
+    const chronological = buildOrganizerGridModel({
+      cards: [...cards.slice(0, 3), { id: "d", kind: "folder" }],
+      rows,
+      columns: {
+        axis: { kind: "chronological", key: "storyDate" },
+        list: null,
+        values: new Map([
+          ["a", "1850"],
+          ["b", "the winter"],
+        ]),
+        heading: "Chronological order by Event Date",
+      },
+      cap: null,
+    });
+    const { container } = render(
+      <DndContext>
+        <OrganizerGrid
+          model={chronological}
+          resources={resources}
+          getCardProps={(id) => ({
+            onOpen: () => undefined,
+            notUnderstoodDate: chronological.notUnderstoodDates.get(id),
+          })}
+          CellComponent={DroppableCell}
+          renderCard={(info) => <DraggableCard info={info} />}
+        />
+      </DndContext>,
+    );
+    expect(
+      screen.getByRole("columnheader", { name: "No date" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("columnheader", { name: "Folders" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("the winter, not understood")).toBeInTheDocument();
+    await runAxe(container, ["region"]);
+  });
+
   it("shows the structure the test relies on: None, Other values, a duplicate note and an empty cell, in text", () => {
     render(
       <OrganizerGrid

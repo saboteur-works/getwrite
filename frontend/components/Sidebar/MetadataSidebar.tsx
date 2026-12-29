@@ -35,8 +35,7 @@ import CapturedSection from "./CapturedSection";
 import FolderMetadataSection from "./FolderMetadataSection";
 import SourceAttachmentsSection from "./SourceAttachmentsSection";
 import CitationFieldsSection from "./CitationFieldsSection";
-import { isFieldVisibleForSubtype } from "../../src/lib/models/field-subtype-scope";
-import { isFieldDeprecated } from "../../src/lib/models/field-deprecation";
+import { getSidebarDocumentFields } from "./sidebarFields";
 import { workOutEndDate } from "../../src/lib/models/flexible-date-span";
 import CollapsibleSection from "../common/UI/CollapsibleSection/CollapsibleSection";
 import useAppSelector from "../../src/store/hooks";
@@ -313,28 +312,11 @@ export default function MetadataSidebar({
   const rawResources = useAppSelector(selectRawResourcesList, shallowEqual);
   const folders = useAppSelector(selectFoldersList, shallowEqual);
 
-  /**
-   * Whether a field's sidebar control should render. Built-in fields governed by
-   * a project feature toggle are hidden when their feature is disabled; the
-   * schema entry and any stored sidecar value are left untouched, so toggling the
-   * feature back on restores the control with its prior value. Non-gated fields
-   * (custom fields and the always-on `status`) always render.
-   */
-  const isFieldVisible = (field: MetadataField): boolean => {
-    switch (field.key) {
-      case "synopsis":
-        return isSynopsisEnabled;
-      case "notes":
-        return isNotesEnabled;
-      case "pov":
-        return isPovEnabled;
-      case "storyDate":
-      case "storyDuration":
-      case "storyEndDate":
-        return isTimelineEnabled;
-      default:
-        return true;
-    }
+  const featureFlags = {
+    isSynopsisEnabled,
+    isNotesEnabled,
+    isPovEnabled,
+    isTimelineEnabled,
   };
 
   const renderDateBox = (field: MetadataField, note?: string): JSX.Element => {
@@ -557,21 +539,10 @@ export default function MetadataSidebar({
               <SubtypeSection />
             </CollapsibleSection>
             {schema.groups.map((group) => {
-              if (
-                group.folderId &&
-                editableResource.folderId !== group.folderId
-              ) {
-                return null;
-              }
-              const visibleFields = group.fields.filter(
-                (field) =>
-                  !isFieldDeprecated(field) &&
-                  isFieldVisible(field) &&
-                  isFieldVisibleForSubtype(
-                    field.key,
-                    field.appliesTo,
-                    editableResource.resourceSubtype,
-                  ),
+              const visibleFields = getSidebarDocumentFields(
+                group,
+                editableResource,
+                featureFlags,
               );
               if (visibleFields.length === 0) {
                 return null;

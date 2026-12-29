@@ -23,10 +23,17 @@ import OrganizerView from "../components/WorkArea/Views/OrganizerView/OrganizerV
 import { createTextResource } from "../src/lib/models/resource";
 import { makeStore } from "../src/store/store";
 import {
+  selectFoldersAndResources,
   setFolders,
   setResources,
   setSelectedResourceId,
 } from "../src/store/resourcesSlice";
+import { buildResourceTree } from "../components/ResourceTree/buildResourceTree";
+import {
+  ORGANIZER_FILTER_ACTIVE_REASON,
+  ORGANIZER_ORDER_FLATTENED_REASON,
+  ORGANIZER_ORDER_SMART_FOLDER_REASON,
+} from "../components/WorkArea/Views/OrganizerView/organizerOrderDrop";
 import { setProject, setSelectedProjectId } from "../src/store/projectsSlice";
 import { loadSavedQueries } from "../src/store/querySlice";
 import {
@@ -458,6 +465,200 @@ describe("order drop while filtered (FR-9)", () => {
     expect(reorderResources).not.toHaveBeenCalled();
     expect(setOrganizerFields).not.toHaveBeenCalled();
     noWritingLogOrRevisionCall();
+  });
+});
+
+describe("As written drag (telling-and-date-order SR-22)", () => {
+  /** By position: Alpha, Folder1, Bravo, Folder2, Charlie, Delta. */
+  const interleaved = () =>
+    storeWith(
+      [
+        doc("Alpha", 0, "Draft"),
+        doc("Bravo", 2, "Final"),
+        doc("Charlie", 4, "Draft"),
+        doc("Delta", 5),
+      ],
+      [
+        folder(FOLDER1_ID, "Folder1", PARENT_ID, 1),
+        folder(FOLDER2_ID, "Folder2", PARENT_ID, 3),
+      ],
+    );
+
+  /** The browsed folder's children as the resource tree orders them. */
+  const treeNames = (store: ReturnType<typeof makeStore>): string[] => {
+    const tree = buildResourceTree(
+      selectFoldersAndResources(store.getState().resources),
+    );
+    return [...tree[PARENT_ID].children]
+      .sort((a, b) => tree[a].orderIndex - tree[b].orderIndex)
+      .map((id) => tree[id].name);
+  };
+
+  const cardId = (store: ReturnType<typeof makeStore>, name: string): string =>
+    name === "Folder1"
+      ? FOLDER1_ID
+      : name === "Folder2"
+        ? FOLDER2_ID
+        : idOf(store, name);
+
+  const titles = () =>
+    screen
+      .getAllByRole("heading", { level: 3 })
+      .map((h: HTMLElement) => h.textContent);
+
+  const BEFORE = ["Alpha", "Folder1", "Bravo", "Folder2", "Charlie", "Delta"];
+
+  it.each([
+    [
+      "Charlie",
+      "Alpha",
+      ["Charlie", "Alpha", "Folder1", "Bravo", "Folder2", "Delta"],
+    ],
+    [
+      "Folder1",
+      "Charlie",
+      ["Alpha", "Bravo", "Folder2", "Charlie", "Folder1", "Delta"],
+    ],
+  ])(
+    "in the list, dropping %s on %s changes only its place",
+    async (moved, target, after) => {
+      const store = interleaved();
+      renderView(store);
+      pick("Columns", "as-written");
+      expect(titles()).toEqual(BEFORE);
+      expect(treeNames(store)).toEqual(BEFORE);
+
+      await drop(
+        cardDraggableId(cardId(store, moved), "all", "order"),
+        cardDraggableId(cardId(store, target), "all", "order"),
+      );
+
+      expect(treeNames(store)).toEqual(after);
+      expect(titles()).toEqual(after);
+      expect(reorderResources).toHaveBeenCalledTimes(1);
+      expect(setOrganizerFields).not.toHaveBeenCalled();
+      noWritingLogOrRevisionCall();
+    },
+  );
+
+  it("with a field on Rows, changes only the dragged card's place among all its siblings", async () => {
+    const store = interleaved();
+    renderView(store);
+    pick("Columns", "as-written");
+    pick("Rows", "status");
+
+    // Draft holds Alpha and Charlie; the four cards between keep their order.
+    await drop(
+      cardDraggableId(idOf(store, "Alpha"), "Draft", "order"),
+      cardDraggableId(idOf(store, "Charlie"), "Draft", "order"),
+    );
+
+    expect(treeNames(store)).toEqual([
+      "Folder1",
+      "Bravo",
+      "Folder2",
+      "Charlie",
+      "Alpha",
+      "Delta",
+    ]);
+    expect(setOrganizerFields).not.toHaveBeenCalled();
+  });
+
+  const refused = async (
+    store: ReturnType<typeof makeStore>,
+    message: string,
+    overRow = "Draft",
+  ) => {
+    await drop(
+      cardDraggableId(idOf(store, "Charlie"), "Draft", "order"),
+      cardDraggableId(idOf(store, "Alpha"), overRow, "order"),
+    );
+    expect(screen.getByText(message, { exact: false })).toBeInTheDocument();
+    expect(treeNames(store)).toEqual(BEFORE);
+    expect(reorderResources).not.toHaveBeenCalled();
+    expect(setOrganizerFields).not.toHaveBeenCalled();
+  };
+
+  it.each([
+    ["as-written", "As written"],
+    ["order", "Folders first"],
+  ])(
+    "refuses a drop into another row with Columns %s, naming %s",
+    async (columns, name) => {
+      const store = interleaved();
+      renderView(store);
+      pick("Columns", columns);
+      pick("Rows", "status");
+      await refused(
+        store,
+        `Use a field drag to change a card's row. A drop in ${name} only reorders within a row.`,
+        "Final",
+      );
+    },
+  );
+
+  it("refuses a drag while filtered", async () => {
+    const store = interleaved();
+    renderView(store);
+    pick("Columns", "as-written");
+    pick("Rows", "status");
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+    pick("Filter by status", "Draft");
+    await refused(store, ORGANIZER_FILTER_ACTIVE_REASON);
+  });
+
+  it("refuses a drag among descendants", async () => {
+    const store = interleaved();
+    renderView(store);
+    pick("Columns", "as-written");
+    pick("Source", "descendants");
+    pick("Rows", "status");
+    await refused(store, ORGANIZER_ORDER_FLATTENED_REASON);
+  });
+
+  it("refuses a drag in a smart folder", async () => {
+    const store = interleaved();
+    vi.mocked(evaluateQueryAst).mockResolvedValue({
+      ids: [idOf(store, "Alpha"), idOf(store, "Charlie")],
+    } as never);
+    vi.mocked(fetchSavedQueryList).mockResolvedValueOnce({
+      queries: [
+        {
+          id: QUERY_ID,
+          name: "Drafts",
+          definition: { op: "eq", field: "status", value: "draft" },
+        },
+      ],
+    } as never);
+    await store.dispatch(loadSavedQueries({ projectId: PROJECT_ID }));
+    renderView(store);
+    pick("Columns", "as-written");
+    pick("Source", `smart:${QUERY_ID}`);
+    pick("Rows", "status");
+    await screen.findByText("Alpha");
+    await refused(store, ORGANIZER_ORDER_SMART_FOLDER_REASON);
+  });
+
+  it("leaves a Folders first drag as it was: the row band moves through its own slots", async () => {
+    const store = interleaved();
+    renderView(store);
+    pick("Rows", "status");
+    // Folders first lists: Folder1, Folder2, Alpha, Bravo, Charlie, Delta.
+    await drop(
+      cardDraggableId(idOf(store, "Alpha"), "Draft", "order"),
+      cardDraggableId(idOf(store, "Charlie"), "Draft", "order"),
+    );
+    expect(
+      titles().filter((t: string | null) => t === "Alpha" || t === "Charlie"),
+    ).toEqual(["Charlie", "Alpha"]);
+    expect(treeNames(store)).toEqual([
+      "Folder1",
+      "Folder2",
+      "Charlie",
+      "Bravo",
+      "Alpha",
+      "Delta",
+    ]);
   });
 });
 

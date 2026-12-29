@@ -188,6 +188,69 @@ describe("OrganizerGrid structure", () => {
   });
 });
 
+describe("OrganizerGrid chronological order (telling-and-date-order SR-20)", () => {
+  const chronological: OrganizerGridAxisInput = {
+    axis: { kind: "chronological", key: "storyDate" },
+    list: null,
+    values: new Map([["b", "1850"]]),
+    heading: "Chronological order by Event Date",
+  };
+  const headings = () =>
+    screen
+      .getAllByRole("columnheader")
+      .map((h: HTMLElement) => h.textContent)
+      .slice(1);
+
+  it("heads the dated cards and the No date column in text", () => {
+    render(
+      <OrganizerGrid
+        model={model(none, chronological)}
+        resources={resources}
+        getCardProps={noProps}
+      />,
+    );
+    expect(headings()).toEqual([
+      "Chronological order by Event Date",
+      "No date",
+    ]);
+    expect(
+      within(
+        screen.getByRole("gridcell", { name: "All, No date, 2 cards" }),
+      ).getAllByRole("article"),
+    ).toHaveLength(2);
+  });
+
+  it("heads a group of folder cards, reachable by the arrow keys", async () => {
+    const folderModel = buildOrganizerGridModel({
+      cards: [{ id: "a", kind: "folder" }],
+      rows: none,
+      columns: chronological,
+      cap: null,
+    });
+    render(
+      <OrganizerGrid
+        model={folderModel}
+        resources={resources}
+        getCardProps={noProps}
+      />,
+    );
+    expect(headings()).toEqual([
+      "Chronological order by Event Date",
+      "No date",
+      "Folders",
+    ]);
+    screen.getAllByRole("gridcell")[0].focus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(
+      screen.getByRole("gridcell", { name: "All, No date, empty" }),
+    ).toHaveFocus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(
+      screen.getByRole("gridcell", { name: "All, Folders, 1 card" }),
+    ).toHaveFocus();
+  });
+});
+
 describe("OrganizerGrid keyboard", () => {
   it("has one tab stop among cells (roving tabindex)", () => {
     render(

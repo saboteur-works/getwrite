@@ -520,7 +520,7 @@ describe("keyboard drag in order mode", () => {
     await keyboardDrag("Drag A", ["Space", "ArrowDown", "Space"]);
     await waitFor(() => expect(options.onRefuse).toHaveBeenCalledTimes(1));
     expect(options.onRefuse).toHaveBeenCalledWith(
-      "Use a field drag to change a card's row. Dropping on order only reorders within a row.",
+      "Use a field drag to change a card's row. A drop in Folders first only reorders within a row.",
     );
     expect(options.onOrderDrop).not.toHaveBeenCalled();
   });
@@ -542,6 +542,172 @@ describe("keyboard drag in order mode", () => {
       ),
     );
   });
+
+  it("As written columns refuse a card in another row too", async () => {
+    const options = orderOptions({
+      columns: { axis: "as-written", values: [] },
+    });
+    function Two(): React.ReactElement {
+      const drag = useOrganizerGridDrag(options);
+      return (
+        <DndContext {...drag.dndContextProps}>
+          <Card
+            cardId="A"
+            rowKey="draft"
+            columnKey="order"
+            rect={rectAttr(0, 0)}
+          />
+          <Card
+            cardId="B"
+            rowKey="final"
+            columnKey="order"
+            rect={rectAttr(0, 100)}
+          />
+        </DndContext>
+      );
+    }
+    render(<Two />);
+    await keyboardDrag("Drag A", ["Space", "ArrowDown", "Space"]);
+    await waitFor(() =>
+      expect(options.onRefuse).toHaveBeenCalledWith(
+        "Use a field drag to change a card's row. A drop in As written only reorders within a row.",
+      ),
+    );
+    expect(options.onOrderDrop).not.toHaveBeenCalled();
+    expect(options.onFieldDrop).not.toHaveBeenCalled();
+  });
+});
+
+describe("keyboard drag in chronological order", () => {
+  const dateOptions = (): UseOrganizerGridDragOptions =>
+    baseOptions({
+      columns: {
+        axis: { kind: "chronological", key: "storyDate" },
+        values: [],
+      },
+    });
+  const sameRow =
+    "A chronological order comes from dates, so a drop within a row changes nothing.";
+
+  it.each([
+    ["another column", ["ArrowRight"]],
+    ["its own cell", []],
+  ])("a drop on %s of its row goes to onRefuse", async (_name, moves) => {
+    const options = dateOptions();
+    render(<Harness options={options} />);
+    await keyboardDrag("Drag A", ["Space", ...moves, "Space"]);
+    await waitFor(() => expect(options.onRefuse).toHaveBeenCalledWith(sameRow));
+    expect(options.onFieldDrop).not.toHaveBeenCalled();
+    expect(options.onOrderDrop).not.toHaveBeenCalled();
+  });
+
+  it("a drop in another row passes only the row field", async () => {
+    const options = dateOptions();
+    render(<Harness options={options} />);
+    await keyboardDrag("Drag A", ["Space", "ArrowRight", "ArrowDown", "Space"]);
+    await waitFor(() => expect(options.onFieldDrop).toHaveBeenCalledTimes(1));
+    const [input, ctx] = vi.mocked(options.onFieldDrop).mock.calls[0];
+    expect(input).toEqual({
+      resourceId: "A",
+      changes: [{ target: { kind: "status" }, op: "set", value: "final" }],
+    });
+    expect(ctx.cellLabel).toBe("row Final");
+    expect(options.onOrderDrop).not.toHaveBeenCalled();
+    expect(options.onRefuse).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * A tall own cell under two short ones, with the rects measured in Chromium on
+ * the Status rows of a chronological grid: the card's centre is inside the tall
+ * cell, but nearer the short neighbour's centre than its own cell's.
+ */
+describe("the cell a card is over, with rows of different heights", () => {
+  const CELLS = [
+    { rowKey: "draft", top: 272, height: 96 },
+    { rowKey: "final", top: 368, height: 96 },
+    { rowKey: "other", top: 464, height: 610 },
+  ];
+  const chronological: OrganizerAxisValueList = {
+    axis: { kind: "chronological", key: "storyDate" },
+    values: [],
+  };
+
+  const overId = (cardTop: number, options = baseOptions()): string => {
+    const { result } = renderHook(() => useOrganizerGridDrag(options));
+    const containers = CELLS.map(({ rowKey }) => ({
+      id: cellDroppableId(rowKey, "One"),
+    }));
+    const droppableRects = new Map(
+      CELLS.map(({ rowKey, top, height }) => [
+        cellDroppableId(rowKey, "One"),
+        { left: 177, top, width: 520, height },
+      ]),
+    );
+    const args = {
+      collisionRect: { left: 185, top: cardTop, width: 504, height: 192 },
+      droppableContainers: containers,
+      droppableRects,
+      pointerCoordinates: null,
+    } as unknown as Parameters<typeof result.current.collisionDetection>[0];
+    return String(result.current.collisionDetection(args)[0]?.id);
+  };
+
+  it.each([
+    ["field", columns],
+    ["chronological", chronological],
+  ])("is the cell holding the card's centre (%s columns)", (_name, cols) => {
+    expect(overId(473, baseOptions({ columns: cols }))).toBe(
+      cellDroppableId("other", "One"),
+    );
+  });
+
+  it("is the nearest cell when the centre is outside every cell", () => {
+    expect(overId(1200)).toBe(cellDroppableId("other", "One"));
+    expect(overId(0)).toBe(cellDroppableId("draft", "One"));
+  });
+
+  function Tall(props: {
+    options: UseOrganizerGridDragOptions;
+  }): React.ReactElement {
+    const drag = useOrganizerGridDrag(props.options);
+    return (
+      <DndContext {...drag.dndContextProps}>
+        {CELLS.map(({ rowKey, top, height }) => (
+          <Cell
+            key={rowKey}
+            rowKey={rowKey}
+            columnKey="One"
+            rect={`177,${top},520,${height}`}
+          />
+        ))}
+        <Card
+          cardId="A"
+          rowKey="other"
+          columnKey="One"
+          rect="185,473,504,192"
+        />
+      </DndContext>
+    );
+  }
+
+  it.each([
+    ["field", columns],
+    ["chronological", chronological],
+  ])(
+    "picking up and dropping in place writes nothing (%s columns)",
+    async (_name, cols) => {
+      const options = baseOptions({
+        columns: cols,
+        getCard: () => ({ id: "A", kind: "resource", userMetadata: {} }),
+      });
+      render(<Tall options={options} />);
+      await keyboardDrag("Drag A", ["Space", "Space"]);
+      await new Promise((r) => setTimeout(r, 20));
+      expect(options.onFieldDrop).not.toHaveBeenCalled();
+      expect(options.onOrderDrop).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("announcements", () => {

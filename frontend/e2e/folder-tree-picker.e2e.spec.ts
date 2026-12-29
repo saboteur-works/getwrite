@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Locator } from "@playwright/test";
 
 const STORY = "/iframe.html?id=resourcetree-foldertreepicker--in-dialog";
 
@@ -44,6 +44,93 @@ test("folder list scrolls via wheel inside a modal dialog", async ({
       { timeout: 15000 },
     )
     .toBeGreaterThan(before);
+});
+
+/** A focused item's outline, and its contrast with what is behind it. */
+function readFocusRing(
+  item: Locator,
+): Promise<{ style: string; width: string; contrast: number }> {
+  return item.evaluate((element) => {
+    // Painted to a canvas, so that any colour syntax reads as sRGB.
+    const context = document.createElement("canvas").getContext("2d")!;
+    const luminance = (color: string): number => {
+      context.fillStyle = color;
+      context.fillRect(0, 0, 1, 1);
+      const [r, g, b] = Array.from(
+        context.getImageData(0, 0, 1, 1).data.slice(0, 3),
+        (channel) => {
+          const value = channel / 255;
+          return value <= 0.04045
+            ? value / 12.92
+            : ((value + 0.055) / 1.055) ** 2.4;
+        },
+      );
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    let behind: Element | null = element;
+    while (
+      behind &&
+      getComputedStyle(behind).backgroundColor === "rgba(0, 0, 0, 0)"
+    ) {
+      behind = behind.parentElement;
+    }
+    const styles = getComputedStyle(element);
+    const [light, dark] = [
+      luminance(styles.outlineColor),
+      luminance(getComputedStyle(behind!).backgroundColor),
+    ].sort((a, b) => b - a);
+    return {
+      style: styles.outlineStyle,
+      width: styles.outlineWidth,
+      contrast: (light + 0.05) / (dark + 0.05),
+    };
+  });
+}
+
+for (const scheme of ["light", "dark"] as const) {
+  test(`keyboard focus is outlined on every item of the open list in ${scheme}`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    // Nested folders, so the list has chevrons as well as folder buttons.
+    await page.goto(
+      `/iframe.html?id=resourcetree-foldertreepicker--pre-selected&globals=colorMode:${scheme}`,
+    );
+    await page.locator('button[aria-haspopup="listbox"]').focus();
+    await page.keyboard.press("Enter");
+    const list = page.getByTestId("folder-tree-list");
+    await expect(list.getByRole("button").first()).toBeFocused();
+
+    // The root option, then the first folder's chevron and the folder itself.
+    for (let step = 0; step < 3; step += 1) {
+      const focused = list.locator("button:focus");
+      await expect(focused).toHaveCount(1);
+      await expect
+        .poll(async () => (await readFocusRing(focused)).contrast)
+        .toBeGreaterThanOrEqual(3);
+      const ring = await readFocusRing(focused);
+      expect(ring.style).toBe("solid");
+      expect(ring.width).toBe("2px");
+      await page.keyboard.press("Tab");
+    }
+  });
+}
+
+test("a pointer opens the list without drawing a focus outline", async ({
+  page,
+}) => {
+  // Outside a dialog: a dialog focuses the trigger itself on opening, and the
+  // browser then keeps `:focus-visible` on it through the click.
+  await page.goto(
+    "/iframe.html?id=resourcetree-foldertreepicker--pre-selected",
+  );
+  await page.locator('button[aria-haspopup="listbox"]').click();
+  const first = page
+    .getByTestId("folder-tree-list")
+    .getByRole("button")
+    .first();
+  await expect(first).toBeVisible();
+  await expect(first).not.toHaveCSS("outline-style", "solid");
 });
 
 const ROOT_LABEL_STORY =

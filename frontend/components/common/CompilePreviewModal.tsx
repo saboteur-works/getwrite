@@ -340,7 +340,7 @@ function CompileModalBody(
           {entityMode
             ? // The entity-mode list is read-only (FR-11), so the whole-project
               // copy inviting a selection describes a control that isn't there.
-              "Every resource associated with this entity, in resource-tree order."
+              "Every resource associated with this entity, listed As written."
             : "Select which resources to include in the compiled output."}
         </p>
 

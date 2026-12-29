@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 let fakeState: any = {
@@ -121,7 +121,7 @@ describe("TimelineView", () => {
     expect(screen.getByText(/2 SCENES/i)).toBeInTheDocument();
   });
 
-  it("omits resources without storyDate from the timeline", () => {
+  it("draws no chip for a resource without storyDate", () => {
     fakeState.resources.resources = [
       createTextResource({
         name: "Dated",
@@ -133,8 +133,11 @@ describe("TimelineView", () => {
     render(<TimelineView />);
     expect(screen.getByRole("button", { name: "Dated" })).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Undated" }),
-    ).not.toBeInTheDocument();
+      screen.getAllByRole("list", { name: "timeline items" }),
+    ).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Undated" })).not.toHaveAttribute(
+      "data-item-id",
+    );
   });
 });
 
@@ -323,5 +326,207 @@ describe("TimelineView — POV / Notes feature gating (Task 9)", () => {
 
     expect(() => render(<TimelineView />)).not.toThrow();
     expect(screen.getByRole("button", { name: "Scene A" })).toBeInTheDocument();
+  });
+});
+
+describe("TimelineView — No date group", () => {
+  const ACT_ONE = "a1b2c3d4-e5f6-4890-abcd-ef1234567890";
+
+  const doc = (
+    name: string,
+    orderIndex: number,
+    userMetadata: Record<string, string> = {},
+    overrides: { type?: string; folderId?: string } = {},
+  ) => ({
+    ...createTextResource({ name, plainText: "", userMetadata }),
+    orderIndex,
+    ...overrides,
+  });
+
+  const group = (): HTMLElement =>
+    screen.getByRole("region", { name: "No date" });
+  const names = (): string[] =>
+    within(group())
+      .queryAllByRole("button")
+      .map((button: HTMLElement) => button.textContent ?? "");
+
+  it("lists undated documents as written, not in store order", () => {
+    fakeState.resources.folders = [
+      { id: ACT_ONE, name: "Act One", type: "folder", orderIndex: 1 },
+    ];
+    fakeState.resources.resources = [
+      doc("Last", 2),
+      doc("In folder", 0, {}, { folderId: ACT_ONE }),
+      doc("First", 0),
+    ];
+    render(<TimelineView />);
+    expect(names()).toEqual(["First", "In folder", "Last"]);
+  });
+
+  it("lists every kind of document and no folder", () => {
+    fakeState.resources.folders = [
+      { id: ACT_ONE, name: "Act One", type: "folder", orderIndex: 4 },
+    ];
+    fakeState.resources.resources = [
+      doc("A text", 0),
+      doc("A source", 1, {}, { type: "source" }),
+      doc("An image", 2, {}, { type: "image" }),
+      doc("A recording", 3, {}, { type: "audio" }),
+    ];
+    render(<TimelineView />);
+    expect(names()).toEqual(["A text", "A source", "An image", "A recording"]);
+  });
+
+  it("marks stored text not understood and keeps the count line", () => {
+    fakeState.resources.resources = [
+      doc("Kept", 0, { storyDate: "the 1800s" }),
+      doc("Empty", 1, { storyDate: "" }),
+      doc("Dated", 2, { storyDate: "1847" }),
+    ];
+    render(<TimelineView />);
+    expect(names()).toEqual(["Kept the 1800s, not understood", "Empty"]);
+    expect(screen.getByText("1 date not understood")).toBeInTheDocument();
+  });
+
+  it("is shown empty when every document is dated", () => {
+    fakeState.resources.resources = [doc("Dated", 0, { storyDate: "1847" })];
+    render(<TimelineView />);
+    expect(
+      within(group()).getByText("No documents without a date"),
+    ).toBeInTheDocument();
+  });
+
+  it("is shown when no document is dated", () => {
+    fakeState.resources.resources = [doc("Loose", 0)];
+    render(<TimelineView />);
+    expect(names()).toEqual(["Loose"]);
+    expect(screen.getByText(/no dated scenes/i)).toBeInTheDocument();
+  });
+
+  it("is unchanged by the point-of-view filter", async () => {
+    fakeState.projects.projects.proj1.features = { pov: true };
+    fakeState.resources.resources = [
+      doc("Scene A", 0, { storyDate: "1847", pov: "Alice" }),
+      doc("Scene B", 1, { storyDate: "1848", pov: "Bob" }),
+      doc("Loose Alice", 2, { pov: "Alice" }),
+      doc("Loose none", 3),
+    ];
+    const user = userEvent.setup();
+    render(<TimelineView />);
+    await user.click(screen.getByRole("button", { name: "Bob" }));
+    expect(names()).toEqual(["Loose Alice", "Loose none"]);
+  });
+
+  it.each(["click", "Enter", "Space"])(
+    "selects on %s, telling the host first, with no panel and no write",
+    async (method) => {
+      const fetchSpy = vi.spyOn(globalThis, "fetch");
+      const loose = doc("Loose", 0);
+      fakeState.resources.resources = [loose];
+      const onSelectItem = vi.fn();
+      mockDispatch.mockClear();
+      const user = userEvent.setup();
+      render(<TimelineView onSelectItem={onSelectItem} />);
+      const button = within(group()).getByRole("button", { name: "Loose" });
+      if (method === "click") {
+        await user.click(button);
+      } else {
+        button.focus();
+        await user.keyboard(method === "Enter" ? "{Enter}" : " ");
+      }
+      expect(onSelectItem).toHaveBeenCalledWith(loose.id);
+      expect(mockDispatch.mock.calls).toEqual([
+        [{ type: "resources/setSelectedResourceId", payload: loose.id }],
+      ]);
+      expect(onSelectItem.mock.invocationCallOrder[0]).toBeLessThan(
+        mockDispatch.mock.invocationCallOrder[0],
+      );
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(fetchSpy).not.toHaveBeenCalled();
+      fetchSpy.mockRestore();
+    },
+  );
+});
+
+describe("TimelineView — order comparison", () => {
+  const doc = (
+    name: string,
+    orderIndex: number,
+    userMetadata: Record<string, string> = {},
+  ) => ({
+    ...createTextResource({ name, plainText: "", userMetadata }),
+    orderIndex,
+  });
+
+  const toggle = (): HTMLElement =>
+    screen.getByRole("button", { name: "Compare orders" });
+  const rowNames = (): (string | null)[] =>
+    within(screen.getByRole("table"))
+      .getAllByRole("rowheader")
+      .map((cell: HTMLElement) => cell.textContent);
+  // The comparison opens on its lists; these cases read the table.
+  const openTable = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(toggle());
+    await user.click(screen.getByRole("button", { name: "Table" }));
+  };
+
+  it("is off at first, and replaces the chart while on", async () => {
+    fakeState.resources.resources = [
+      doc("Dated", 0, { storyDate: "1847" }),
+      doc("Loose", 1),
+    ];
+    const user = userEvent.setup();
+    render(<TimelineView />);
+    expect(toggle()).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+
+    await openTable(user);
+    expect(toggle()).toHaveAttribute("aria-pressed", "true");
+    expect(rowNames()).toEqual(["Dated", "Loose"]);
+    expect(screen.queryByTestId("timeline-axis")).not.toBeInTheDocument();
+
+    await user.click(toggle());
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.getByTestId("timeline-axis")).toBeInTheDocument();
+  });
+
+  it("lists as written, whatever the point-of-view filter was", async () => {
+    fakeState.projects.projects.proj1.features = { pov: true };
+    fakeState.resources.resources = [
+      doc("Second", 1, { storyDate: "1847", pov: "Bob" }),
+      doc("First", 0, { storyDate: "1848", pov: "Alice" }),
+    ];
+    const user = userEvent.setup();
+    render(<TimelineView />);
+    await user.click(screen.getByRole("button", { name: "Bob" }));
+    await openTable(user);
+    expect(rowNames()).toEqual(["First", "Second"]);
+  });
+
+  it("selects only, keeps the comparison open and writes nothing", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const scene = doc("Scene", 0, { storyDate: "1847" });
+    fakeState.resources.resources = [scene];
+    const onSelectItem = vi.fn();
+    mockDispatch.mockClear();
+    const user = userEvent.setup();
+    render(<TimelineView onSelectItem={onSelectItem} />);
+    await openTable(user);
+    await user.click(screen.getByRole("button", { name: /^Folder compared/ }));
+    await user.click(screen.getByRole("button", { name: "Whole project" }));
+    expect(mockDispatch).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Scene" }));
+    expect(onSelectItem).toHaveBeenCalledWith(scene.id);
+    expect(mockDispatch.mock.calls).toEqual([
+      [{ type: "resources/setSelectedResourceId", payload: scene.id }],
+    ]);
+    expect(onSelectItem.mock.invocationCallOrder[0]).toBeLessThan(
+      mockDispatch.mock.invocationCallOrder[0],
+    );
+    expect(screen.getByRole("table")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
   });
 });

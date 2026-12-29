@@ -24,10 +24,22 @@ export const ORGANIZER_ARRANGEMENT_NAME_MAX_LENGTH = 100;
 // Axes, sources, arrangements (FR-14, OQ-2)
 // ---------------------------------------------------------------------------
 
-/** Axis spelled as stored: the two plain words, or an object for a field. */
+/**
+ * A Columns choice that orders cards and makes no column per value
+ * (telling-and-date-order SR-15). `order` is "Folders first" on the "This
+ * folder" source and "As written" on any other; `as-written` is "As written"
+ * on "This folder"; `chronological` is "Chronological order" by the date field
+ * named by `key`.
+ */
+export type OrganizerOrderAxis =
+  | "order"
+  | "as-written"
+  | { kind: "chronological"; key: string };
+
+/** Axis spelled as stored: plain words for none and order, an object otherwise. */
 export type OrganizerAxis =
   | "none"
-  | "order"
+  | OrganizerOrderAxis
   | { kind: "status" }
   | { kind: "subtype" }
   | { kind: "field"; key: string };
@@ -40,7 +52,12 @@ export type OrganizerSource =
   | { kind: "folder"; folderId: string; scope: OrganizerFolderScope }
   | { kind: "smart-folder"; queryId: string };
 
-/** A saved arrangement: source, rows and columns, no filters (OQ-203). */
+/**
+ * A saved arrangement: source, rows and columns, no filters (OQ-203). A stored
+ * one may also hold values and fields this version does not know
+ * (telling-and-date-order SR-27); availability reports those as
+ * `unrecognised`, and only an available one is read as these shapes.
+ */
 export interface OrganizerArrangement {
   /** UUID. */
   id: string;
@@ -57,7 +74,12 @@ export type OrganizerUnavailableReason =
   | "query-missing"
   | "field-missing"
   | "field-not-axis-type"
-  | "axis-not-allowed";
+  | "date-field-missing"
+  | "date-field-retyped"
+  | "event-date-off"
+  | "event-end-date-off"
+  | "axis-not-allowed"
+  | "unrecognised";
 
 /** Availability of a saved arrangement; `pending` while inputs still load. */
 export type OrganizerArrangementAvailability =

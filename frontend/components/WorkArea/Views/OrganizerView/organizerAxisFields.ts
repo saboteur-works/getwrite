@@ -10,6 +10,11 @@ import {
   isFieldVisibleForSubtype,
 } from "../../../../src/lib/models/field-subtype-scope";
 import { isFieldDeprecated } from "../../../../src/lib/models/field-deprecation";
+import {
+  getSidebarDocumentFields,
+  getSidebarFolderFields,
+  type SidebarDocument,
+} from "../../../Sidebar/sidebarFields";
 import type {
   MetadataField,
   MetadataFieldType,
@@ -21,7 +26,141 @@ import type {
   OrganizerAxis,
   OrganizerAxisValue,
   OrganizerAxisValueList,
+  OrganizerOrderAxis,
+  OrganizerSource,
 } from "../../../../src/lib/models/organizer-grid-types";
+
+/** Whether an axis orders the cards (one column, no field value per line). */
+export function isOrderAxis(axis: OrganizerAxis): axis is OrganizerOrderAxis {
+  if (typeof axis === "string") return axis !== "none";
+  return axis.kind === "chronological";
+}
+
+/**
+ * Whether an axis shows the source's own order, where a drag reorders:
+ * `order` and `as-written`.
+ */
+export function isSourceOrderAxis(axis: OrganizerAxis): boolean {
+  return axis === "order" || axis === "as-written";
+}
+
+/**
+ * Whether the source is "This folder": the one source that offers "Folders
+ * first".
+ */
+export function isThisFolderSource(source: OrganizerSource): boolean {
+  return source.kind === "folder" && source.scope === "children";
+}
+
+/**
+ * What the writer chose for Columns, independent of the source. A stored
+ * `order` is two choices: `folders-first` in "This folder", `as-written`
+ * elsewhere (telling-and-date-order SR-15).
+ */
+export type OrganizerColumnsChoice =
+  | "folders-first"
+  | Exclude<OrganizerAxis, "order">;
+
+/** The choice a Columns axis stands for on a source. */
+export function readColumnsChoice(
+  axis: OrganizerAxis,
+  source: OrganizerSource,
+): OrganizerColumnsChoice {
+  if (axis !== "order") return axis;
+  return isThisFolderSource(source) ? "folders-first" : "as-written";
+}
+
+/**
+ * The Columns axis, in its stored form, for a choice on a source. `null`
+ * (nothing chosen) is the source's default, which is stored `order` for every
+ * source.
+ */
+export function columnsAxisFor(
+  choice: OrganizerColumnsChoice | null,
+  source: OrganizerSource,
+): OrganizerAxis {
+  if (choice === null || choice === "folders-first") return "order";
+  if (choice !== "as-written") return choice;
+  return isThisFolderSource(source) ? "as-written" : "order";
+}
+
+/** A date field cards can be put in chronological order by. */
+export interface OrganizerDateField {
+  key: string;
+  label: string;
+}
+
+const CHRONOLOGICAL_NAME = "Chronological order";
+
+/**
+ * The on-screen name of the order a Columns axis stands for on a source, with
+ * the date field in use (telling-and-date-order SR-1, SR-14).
+ */
+export function getOrderName(
+  axis: OrganizerOrderAxis,
+  source: OrganizerSource,
+  dateFields: readonly OrganizerDateField[],
+): string {
+  if (axis === "as-written") return "As written";
+  if (axis === "order") {
+    return isThisFolderSource(source) ? "Folders first" : "As written";
+  }
+  const field = dateFields.find((f) => f.key === axis.key);
+  return field
+    ? `${CHRONOLOGICAL_NAME} by ${field.label}`
+    : `${CHRONOLOGICAL_NAME} by a date field that was not found`;
+}
+
+export interface DateOrderFieldsInput {
+  schema: MetadataSchema;
+  source: OrganizerAxisSource;
+  /** The document cards of the source. */
+  documents: readonly SidebarDocument[];
+  /** Subtypes of the folder cards (children source only), one entry per folder card. */
+  folderSubtypes: readonly (string | undefined)[];
+  /** Where a new document would be, used when there are no document cards. */
+  browsedFolderId: string | undefined;
+  /** `features.timeline`. */
+  isTimelineEnabled: boolean;
+}
+
+/**
+ * The date fields the metadata sidebar offers for the cards, in schema order:
+ * for some document card, or (children source only) for some folder card.
+ */
+export function getDateOrderFields(
+  input: DateOrderFieldsInput,
+): OrganizerDateField[] {
+  const documents =
+    input.documents.length > 0
+      ? input.documents
+      : [{ folderId: input.browsedFolderId }];
+  // No date field is governed by the other three toggles.
+  const flags = {
+    isSynopsisEnabled: false,
+    isNotesEnabled: false,
+    isPovEnabled: false,
+    isTimelineEnabled: input.isTimelineEnabled,
+  };
+  const offered = new Set<MetadataField>();
+  for (const group of input.schema.groups) {
+    for (const document of documents) {
+      for (const field of getSidebarDocumentFields(group, document, flags)) {
+        offered.add(field);
+      }
+    }
+  }
+  if (input.source === "children") {
+    for (const subtype of input.folderSubtypes) {
+      for (const field of getSidebarFolderFields(input.schema, subtype)) {
+        offered.add(field);
+      }
+    }
+  }
+  return allFields(input.schema)
+    .filter((field) => field.type === "date" && offered.has(field))
+    .map((field) => ({ key: field.key, label: field.label }));
+}
 
 /** Heading of the line that holds stored values outside the field's list. */
 export const OTHER_VALUES_LABEL = "Other values";
@@ -45,7 +184,6 @@ export interface AxisChoicesInput {
   documentSubtypes: readonly (string | undefined)[];
   /** Subtypes of the folder cards (children source only), one entry per folder card. */
   folderSubtypes: readonly (string | undefined)[];
-  position: "rows" | "columns";
   /** The axis chosen on the other picker; its field is not offered again. */
   other: OrganizerAxis;
 }
@@ -108,8 +246,9 @@ function isSameAxis(a: OrganizerAxis, b: OrganizerAxis): boolean {
 }
 
 /**
- * The entries of a Rows or Columns picker, in order: None, Order (Columns
- * only), the status, the subtype, then fields in schema order. A field is
+ * The field entries of a Rows or Columns picker, in order: None, the status,
+ * the subtype, then fields in schema order. Columns' order entries are not
+ * here: they depend on the source. A field is
  * offered when its type is one of select, multiselect, resource-ref or
  * multi-resource-ref, it is not deprecated, and either some document card's
  * subtype shows it or (children source only) some folder card is offered it.
@@ -130,20 +269,14 @@ export function getAxisChoices(input: AxisChoicesInput): OrganizerAxisChoice[] {
       label: field.label,
     }));
 
-  const choices: OrganizerAxisChoice[] = [{ axis: "none", label: "None" }];
-  if (input.position === "columns") {
-    choices.push({ axis: "order", label: "Order" });
-  }
-  choices.push(
+  const choices: OrganizerAxisChoice[] = [
+    { axis: "none", label: "None" },
     { axis: { kind: "status" }, label: "Status" },
     { axis: { kind: "subtype" }, label: "Subtype" },
     ...fields,
-  );
+  ];
   return choices.filter(
-    (choice) =>
-      choice.axis === "none" ||
-      choice.axis === "order" ||
-      !isSameAxis(choice.axis, input.other),
+    (choice) => choice.axis === "none" || !isSameAxis(choice.axis, input.other),
   );
 }
 
@@ -253,14 +386,14 @@ function listValueLines(input: AxisValueListInput): OrganizerAxisValue[] {
  * present among the cards in first-appearance order with the first saved
  * name), then "Other values" (never a drop target), then "None" last. A
  * reference with a null id gets no line of its own: it belongs to "Other
- * values". The `none` and `order` axes have no lines (the grid model treats
+ * values". The `none` and order axes have no lines (the grid model treats
  * them as a single sequence). A field with no values, or one missing from
  * the schema, yields only the Other and None lines.
  */
 export function buildAxisValueList(
   input: AxisValueListInput,
 ): OrganizerAxisValueList {
-  if (input.axis === "none" || input.axis === "order") {
+  if (input.axis === "none" || isOrderAxis(input.axis)) {
     return { axis: input.axis, values: [] };
   }
   return {

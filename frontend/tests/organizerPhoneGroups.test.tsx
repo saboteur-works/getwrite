@@ -2,8 +2,15 @@ import React from "react";
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, within, fireEvent } from "@testing-library/react";
 import OrganizerPhoneGroups from "../components/WorkArea/Views/OrganizerView/OrganizerPhoneGroups";
-import type { OrganizerPhoneGroup } from "../components/WorkArea/Views/OrganizerView/organizerGridModel";
+import {
+  buildOrganizerGridModel,
+  buildOrganizerPhoneGroups,
+  type OrganizerPhoneGroup,
+} from "../components/WorkArea/Views/OrganizerView/organizerGridModel";
 import { createTextResource } from "../src/lib/models/resource";
+import { createFolderResource } from "../src/lib/models/resource-factory";
+import type { OrganizerAxisValueList } from "../src/lib/models/organizer-grid-types";
+import type { AnyResource } from "../src/lib/models/types";
 
 const a = createTextResource({ name: "Alpha", plainText: "a" });
 const b = createTextResource({ name: "Beta", plainText: "b" });
@@ -135,5 +142,175 @@ describe("OrganizerPhoneGroups", () => {
   it("does not hide a card whose resource is missing", () => {
     render(<OrganizerPhoneGroups groups={groups} resourcesById={{}} />);
     expect(screen.getAllByRole("listitem")).toHaveLength(4);
+  });
+});
+
+/** Chronological order (telling-and-date-order SR-20), through the grid model. */
+describe("OrganizerPhoneGroups in chronological order", () => {
+  const document = (name: string, storyDate?: string): AnyResource =>
+    createTextResource({
+      name,
+      plainText: "",
+      userMetadata: storyDate ? { storyDate } : {},
+    });
+
+  // Source order, with folders first as "This folder" lists them.
+  const notes = createFolderResource({ name: "Notes" });
+  const research = createFolderResource({ name: "Research" });
+  const later = document("Later", "March 1848");
+  const garbled = document("Garbled", "after the flood");
+  const earlier = document("Earlier", "1847-03-12");
+  const blank = document("Blank");
+  const all = [notes, research, later, garbled, earlier, blank];
+  const byId = Object.fromEntries(all.map((r) => [r.id, r]));
+
+  const statusList: OrganizerAxisValueList = {
+    axis: { kind: "status" },
+    values: ["Draft", "Final"].map((v) => ({
+      key: v,
+      kind: "value",
+      label: v,
+      isDropTarget: true,
+      value: v,
+    })),
+  };
+  const statusOf = new Map([
+    [later.id, "Draft"],
+    [garbled.id, "Draft"],
+    [earlier.id, "Draft"],
+    [blank.id, "Final"],
+    [notes.id, "Final"],
+  ]);
+
+  function build({
+    byStatus = false,
+    cap = null,
+    chronological = true,
+  }: {
+    byStatus?: boolean;
+    cap?: number | null;
+    chronological?: boolean;
+  } = {}): OrganizerPhoneGroup[] {
+    return buildOrganizerPhoneGroups(
+      buildOrganizerGridModel({
+        cards: all.map((r) => ({
+          id: r.id,
+          kind: r.type === "folder" ? "folder" : "resource",
+        })),
+        rows: byStatus
+          ? { axis: { kind: "status" }, list: statusList, values: statusOf }
+          : { axis: "none", list: null, values: new Map() },
+        columns: {
+          axis: chronological
+            ? { kind: "chronological", key: "storyDate" }
+            : "as-written",
+          list: null,
+          values: new Map(all.map((r) => [r.id, r.userMetadata?.storyDate])),
+        },
+        cap,
+      }),
+    );
+  }
+
+  const titlesIn = (element: HTMLElement): (string | null)[] =>
+    within(element)
+      .getAllByRole("listitem")
+      .map(
+        (li: HTMLElement) => within(li).getAllByRole("button")[0].textContent,
+      );
+
+  const itemOf = (title: string): HTMLElement => {
+    const item = screen.getByRole("button", { name: title }).closest("li");
+    if (!item) throw new Error(`no list item for ${title}`);
+    return item;
+  };
+
+  const show = (phoneGroups: OrganizerPhoneGroup[], rowsNone = true): void => {
+    render(
+      <OrganizerPhoneGroups
+        groups={phoneGroups}
+        resourcesById={byId}
+        rowsNone={rowsNone}
+      />,
+    );
+  };
+
+  it("lists dated cards by date, then undated ones, then folders", () => {
+    show(build());
+    expect(titlesIn(screen.getByRole("list"))).toEqual([
+      "Earlier",
+      "Later",
+      "Garbled",
+      "Blank",
+      "Notes",
+      "Research",
+    ]);
+  });
+
+  it("keeps that order within each row group", () => {
+    show(build({ byStatus: true }), false);
+    expect(titlesIn(screen.getByRole("group", { name: /Draft/ }))).toEqual([
+      "Earlier",
+      "Later",
+      "Garbled",
+    ]);
+    expect(titlesIn(screen.getByRole("group", { name: /Final/ }))).toEqual([
+      "Blank",
+      "Notes",
+    ]);
+    expect(titlesIn(screen.getByRole("group", { name: /None/ }))).toEqual([
+      "Research",
+    ]);
+  });
+
+  it("says No date on each undated card only", () => {
+    show(build());
+    for (const title of ["Garbled", "Blank"]) {
+      expect(within(itemOf(title)).getByText("No date")).toBeTruthy();
+    }
+    expect(screen.getAllByText("No date")).toHaveLength(2);
+  });
+
+  it("identifies each folder card as a folder", () => {
+    show(build());
+    for (const title of ["Notes", "Research"]) {
+      expect(within(itemOf(title)).getByText("Folder")).toBeTruthy();
+    }
+    expect(screen.getAllByText("Folder")).toHaveLength(2);
+    expect(screen.queryByText("folder file")).toBeNull();
+  });
+
+  it("identifies a folder card whose resource is missing", () => {
+    render(
+      <OrganizerPhoneGroups groups={build()} resourcesById={{}} rowsNone />,
+    );
+    expect(screen.getAllByText("Folder")).toHaveLength(2);
+  });
+
+  it("shows a date that is not understood as stored, with its mark", () => {
+    show(build());
+    expect(
+      within(itemOf("Garbled")).getByText("after the flood, not understood"),
+    ).toBeTruthy();
+    expect(screen.getAllByText(/not understood/)).toHaveLength(1);
+  });
+
+  it("keeps the cards the cap keeps today, then orders them", () => {
+    show(build({ cap: 4 }));
+    // Notes, Research, Later and Garbled are the first four of the source.
+    expect(titlesIn(screen.getByRole("list"))).toEqual([
+      "Later",
+      "Garbled",
+      "Notes",
+      "Research",
+    ]);
+  });
+
+  it("adds no date or folder text in another order", () => {
+    show(build({ chronological: false }));
+    expect(titlesIn(screen.getByRole("list"))).toEqual(all.map((r) => r.name));
+    expect(screen.queryByText("No date")).toBeNull();
+    expect(screen.queryByText("Folder")).toBeNull();
+    expect(screen.queryByText(/not understood/)).toBeNull();
   });
 });

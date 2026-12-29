@@ -22,6 +22,7 @@ import {
   replaceSavedProjectType,
 } from "../../src/lib/project-types-write-core";
 import { clearProjectTypeCache } from "../../src/lib/projectTypes";
+import { validateProjectType } from "../../src/lib/models/schemas";
 import * as io from "../../src/lib/models/io";
 
 const nativeSpec = vi.hoisted(() => ({ current: undefined as unknown }));
@@ -253,6 +254,60 @@ describe("createProjectFromType: seeded arrangements (Feature 109, FR-18)", () =
       { name: "   ", reason: "invalid" },
     ]);
   });
+
+  const newOrders = [
+    "as-written",
+    { kind: "chronological", key: "storyDate" },
+  ] as const;
+
+  it.each(newOrders)(
+    "the project type check refuses %j with the arrangements message (SR-29)",
+    (order) => {
+      for (const position of ["rows", "columns"]) {
+        const result = validateProjectType(
+          typeSpec("t", {
+            arrangements: [seed("A", "Workspace", { [position]: order })],
+          }),
+        );
+        expect(result.success).toBe(false);
+        if (!result.success) {
+          expect(result.issues.map((i) => i.message)).toEqual([
+            "Arrangements must each have a name, a folder source, rows (none or a field) and columns (order or a field), with no repeated names.",
+          ]);
+        }
+      }
+    },
+  );
+
+  it.each(newOrders)(
+    "a module seed with %j is skipped with the invalid warning (SR-29)",
+    async (order) => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const result = await createProjectFromType({
+        projectRoot: tmp,
+        spec: asSpec(typeSpec("t")),
+        moduleManifest: [
+          moduleWith("m", [
+            seed("On columns", "Workspace", { columns: order }),
+            seed("On rows", "Workspace", { rows: order }),
+            seed("Ok", "Workspace"),
+          ]),
+        ],
+      });
+      expect(
+        ((await readConfig(tmp)).organizerArrangements ?? []).map(
+          (a) => a.name,
+        ),
+      ).toEqual(["Ok"]);
+      expect(result.skippedArrangements).toEqual([
+        { name: "On columns", reason: "invalid" },
+        { name: "On rows", reason: "invalid" },
+      ]);
+      expect(warn).toHaveBeenCalledWith(
+        'arrangements: "On columns" not seeded (invalid)',
+      );
+    },
+  );
 
   it("adds enabled modules' arrangements after the type's; the type wins a duplicate name", async () => {
     const result = await createProjectFromType({
