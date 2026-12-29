@@ -45,3 +45,11 @@
 - Reproduce: Not yet run. Make the `folder.json` of a top-level folder invalid, then create a folder with the same name and compare the file.
 - Evidence: `frontend/src/lib/models/resource-persistence.ts` (`readFolderDescriptorId`, `resolveFolderDir`)
 - Found: defect pass, 2026-12-29
+
+### D-71: Renaming a field's key while a folder save is in progress may bring the old key back
+
+- Area: metadata
+- What happens: Suspected from reading the code, not reproduced. If a folder's metadata save, or an Organizer drop that sets a field, is still in progress when the field's key is renamed, that write may store the value under the old key after the rename has finished. The value would then be missing from the renamed field.
+- Reproduce: Not yet run. Delay the folder metadata write, rename the field's key while it is pending, then read the folder's stored values.
+- Evidence: `frontend/components/Sidebar/FolderMetadataSection.tsx`, `frontend/components/WorkArea/Views/OrganizerView/useOrganizerFieldDrop.ts`, `frontend/src/lib/models/field-key-rename.ts`
+- Found: defect pass, 2026-12-29
