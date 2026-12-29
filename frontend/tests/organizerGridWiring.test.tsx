@@ -639,7 +639,7 @@ describe("As written drag (telling-and-date-order SR-22)", () => {
     await refused(store, ORGANIZER_ORDER_SMART_FOLDER_REASON);
   });
 
-  it("leaves a Folders first drag as it was: the row band moves through its own slots", async () => {
+  it("in a Folders first row band, changes only the dragged card's place in the tree (D-59)", async () => {
     const store = interleaved();
     renderView(store);
     pick("Rows", "status");
@@ -653,12 +653,135 @@ describe("As written drag (telling-and-date-order SR-22)", () => {
     ).toEqual(["Charlie", "Alpha"]);
     expect(treeNames(store)).toEqual([
       "Folder1",
+      "Bravo",
       "Folder2",
       "Charlie",
-      "Bravo",
       "Alpha",
       "Delta",
     ]);
+  });
+
+  /** A drop in the default list, whose cards are named by their own ids. */
+  const listDrop = (
+    store: ReturnType<typeof makeStore>,
+    moved: string,
+    target: string,
+  ) => drop(cardId(store, moved), cardId(store, target));
+
+  /** The tree's names as "Folders first" lists them. */
+  const foldersFirst = (names: string[]): string[] => [
+    ...names.filter((n) => n.startsWith("Folder")),
+    ...names.filter((n) => !n.startsWith("Folder")),
+  ];
+
+  it.each([
+    [
+      "a document forward",
+      "Alpha",
+      "Charlie",
+      ["Folder1", "Bravo", "Folder2", "Charlie", "Alpha", "Delta"],
+    ],
+    [
+      "a document back",
+      "Charlie",
+      "Alpha",
+      ["Charlie", "Alpha", "Folder1", "Bravo", "Folder2", "Delta"],
+    ],
+    [
+      "a folder forward past documents",
+      "Folder1",
+      "Folder2",
+      ["Alpha", "Bravo", "Folder2", "Folder1", "Charlie", "Delta"],
+    ],
+    [
+      "a folder back past documents",
+      "Folder2",
+      "Folder1",
+      ["Alpha", "Folder2", "Folder1", "Bravo", "Charlie", "Delta"],
+    ],
+    // Across the boundary the card ends at the edge of its own group. Before
+    // Folder2 would leave the documents' order unchanged, so it goes before
+    // the first document.
+    [
+      "a document onto a folder",
+      "Charlie",
+      "Folder2",
+      ["Charlie", "Alpha", "Folder1", "Bravo", "Folder2", "Delta"],
+    ],
+    // Next to the dropped-on card already gives the shown order.
+    [
+      "a folder onto the last document",
+      "Folder1",
+      "Delta",
+      ["Alpha", "Bravo", "Folder2", "Charlie", "Delta", "Folder1"],
+    ],
+    // Right after Bravo would leave the folders' order unchanged, so it goes
+    // after the last folder.
+    [
+      "a folder onto an earlier-in-tree document",
+      "Folder1",
+      "Bravo",
+      ["Alpha", "Bravo", "Folder2", "Folder1", "Charlie", "Delta"],
+    ],
+  ])(
+    "in the Folders first list, moving %s changes only its place (D-59)",
+    async (_case, moved, target, after) => {
+      const store = interleaved();
+      renderView(store);
+
+      await listDrop(store, moved, target);
+
+      expect(treeNames(store)).toEqual(after);
+      expect(titles()).toEqual(foldersFirst(after));
+      expect(reorderResources).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([
+    ["the first document", "Alpha", "Folder1"],
+    ["the last folder", "Folder2", "Delta"],
+  ])(
+    "writes nothing when %s is dropped across the boundary it is already at",
+    async (_case, moved, target) => {
+      const store = interleaved();
+      renderView(store);
+
+      await listDrop(store, moved, target);
+
+      expect(treeNames(store)).toEqual(BEFORE);
+      expect(reorderResources).not.toHaveBeenCalled();
+    },
+  );
+
+  it("leaves A, C, B, Part when C is dropped on B in a tree of A, B, Part, C (D-59)", async () => {
+    const store = storeWith(
+      [doc("A", 0), doc("B", 1), doc("C", 3)],
+      [folder(FOLDER1_ID, "Part", PARENT_ID, 2)],
+    );
+    renderView(store);
+
+    await drop(idOf(store, "C"), idOf(store, "B"));
+
+    expect(treeNames(store)).toEqual(["A", "C", "B", "Part"]);
+    expect(titles()).toEqual(["Part", "A", "C", "B"]);
+  });
+
+  it("orders tied and missing positions as the resource tree does before moving", async () => {
+    // A missing position counts as 0, and a folder leads a document it ties.
+    const store = storeWith(
+      [
+        doc("Alpha", undefined as unknown as number),
+        doc("Bravo", 1),
+        doc("Charlie", 2),
+      ],
+      [folder(FOLDER1_ID, "Folder1", PARENT_ID, 1)],
+    );
+    renderView(store);
+    expect(treeNames(store)).toEqual(["Alpha", "Folder1", "Bravo", "Charlie"]);
+
+    await listDrop(store, "Charlie", "Bravo");
+
+    expect(treeNames(store)).toEqual(["Alpha", "Folder1", "Charlie", "Bravo"]);
   });
 });
 

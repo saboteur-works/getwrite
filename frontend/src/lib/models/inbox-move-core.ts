@@ -29,10 +29,15 @@ import {
   resolveResourceProjectRootOrThrow,
   type ReorderResourcesInput,
 } from "./resource-crud-core";
+import { ReorderSaveError } from "./reorder-save-error";
 
 /** Shown when the compile default could not be cleared after a move out of the Inbox. */
 export const INBOX_EXCLUSION_NOT_CLEARED_NOTICE =
   "The item was moved, but its saved compile default was not cleared. It may still start unticked in the Compile dialog.";
+
+/** Shown when a move was saved only in part and the clearing could not be done. */
+export const INBOX_EXCLUSION_UNCHECKED_NOTICE =
+  "A saved compile default was not cleared. An item moved out of the Inbox may still start unticked in the Compile dialog.";
 
 /** Result of a move: `notice` is set when the clearing failed (the move stands). */
 export interface ReorderOutcome {
@@ -144,11 +149,63 @@ async function planClearing(
 }
 
 /**
+ * The planned ids that are now stored outside the Inbox subtree. After a move
+ * saved only in part, this is what did leave: not an item whose own save
+ * failed, nor one whose way out was a folder that was not saved.
+ */
+async function nowOutsideInbox(
+  projectRoot: string,
+  ids: readonly string[],
+): Promise<string[]> {
+  const config = await loadProjectConfig(projectRoot);
+  if (!config.inboxFolderId) return [];
+  const folders = (await readFolderTree(
+    path.join(projectRoot, "folders"),
+  )) as InboxFolderNode[];
+  const result = computeInboxSubtree(folders, config.inboxFolderId);
+  if (!result.ok) throw new Error("The Inbox folder could not be worked out.");
+  const known = new Set(folders.map((f) => f.id));
+  const left: string[] = [];
+  for (const id of ids) {
+    const folderId = (await readSidecar(projectRoot, id))?.["folderId"];
+    if (
+      typeof folderId === "string" &&
+      known.has(folderId) &&
+      !result.subtree.folderIds.has(folderId)
+    ) {
+      left.push(id);
+    }
+  }
+  return left;
+}
+
+/** Clears the exclusions of what left; the notice says when that failed. */
+async function clearAfterPartialSave(
+  projectRoot: string,
+  plan: ClearPlan,
+): Promise<string | undefined> {
+  if (!plan.ok) return INBOX_EXCLUSION_UNCHECKED_NOTICE;
+  if (plan.ids.length === 0) return undefined;
+  try {
+    const left = await nowOutsideInbox(projectRoot, plan.ids);
+    if (left.length > 0) await removeCompileExclusions(projectRoot, left);
+  } catch (err) {
+    if (isLockedAccessError(err)) throw err;
+    // eslint-disable-next-line no-console
+    console.error("inbox compile exclusion clearing failed", err);
+    return INBOX_EXCLUSION_UNCHECKED_NOTICE;
+  }
+  return undefined;
+}
+
+/**
  * Persists a reorder like `reorderResourcesCore` (same errors), then clears
- * the compile exclusion of every resource that left the Inbox subtree.
+ * the compile exclusion of every resource that left the Inbox subtree. That
+ * includes what left in a move saved only in part (`ReorderSaveError`).
  *
  * @returns `{}` or `{ notice }` when the clearing could not be done.
- * @throws What `reorderResourcesCore` throws; a locked-access error.
+ * @throws What `reorderResourcesCore` throws, a `ReorderSaveError` carrying
+ * any clearing notice; a locked-access error.
  */
 export async function reorderResourcesClearingInboxExclusions(
   projectId: string,
@@ -156,7 +213,14 @@ export async function reorderResourcesClearingInboxExclusions(
 ): Promise<ReorderOutcome> {
   const projectRoot = resolveResourceProjectRootOrThrow(projectId);
   const plan = await planClearing(projectRoot, input);
-  await reorderResourcesCore(projectId, input);
+  try {
+    await reorderResourcesCore(projectId, input);
+  } catch (err) {
+    if (err instanceof ReorderSaveError) {
+      err.notice = await clearAfterPartialSave(projectRoot, plan);
+    }
+    throw err;
+  }
   if (!plan.ok) return { notice: INBOX_EXCLUSION_NOT_CLEARED_NOTICE };
   if (plan.ids.length === 0) return {};
   try {

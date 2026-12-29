@@ -11,7 +11,19 @@
  * shell-level UI concerns (project selection, project-scoped resource lists),
  * while resource editing details are maintained in `resourcesSlice`.
  */
-import { createAsyncThunk, createSlice, PayloadAction } from "@reduxjs/toolkit";
+import {
+  createAsyncThunk,
+  createSlice,
+  current,
+  PayloadAction,
+} from "@reduxjs/toolkit";
+import {
+  renameArrangementField,
+  renameCardBodyField,
+  type FieldKeyRename,
+  type FieldKeyRenameOutcome,
+} from "../lib/models/field-key-references";
+import { notifyFolderValuesChanged } from "../lib/folder-values-signal";
 import { Project } from "../lib/models";
 import { DEFAULT_METADATA_SCHEMA } from "../lib/models/default-metadata-schema";
 import { DEFAULT_RELATIONSHIP_TYPES } from "../lib/models/default-relationship-types";
@@ -261,6 +273,18 @@ export interface ProjectsState {
   selectedProjectId: string | null;
   /** Dictionary of stored projects keyed by project ID. */
   projects: Record<string, StoredProject>;
+  /** The latest "Rename key" of this session; absent until there is one. */
+  lastFieldKeyRename?: FieldKeyRenameNotice;
+}
+
+/** A completed "Rename key", for state that holds a field key of its own. */
+export interface FieldKeyRenameNotice extends FieldKeyRename {
+  projectId: string;
+  referencesFollowed: boolean;
+  /** Another field still holds `oldKey`, so values are under both keys. */
+  isOldKeyKept: boolean;
+  /** Grows with each rename, so the same pair twice still reads as new. */
+  sequence: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -419,14 +443,29 @@ export const reorderMetadataGroups = makeSchemaThunk<{
   postReorderGroups(ctx, newGroupIdOrder),
 );
 
-export const renameMetadataFieldKey = makeSchemaThunk<{
-  projectId: string;
-  groupId: string;
-  fieldKey: string;
-  newKey: string;
-}>("projects/renameMetadataFieldKey", (ctx, { groupId, fieldKey, newKey }) =>
-  postRenameFieldKey(ctx, groupId, fieldKey, newKey),
-);
+export const renameMetadataFieldKey = createAsyncThunk<
+  SchemaActionResult & FieldKeyRenameOutcome,
+  { projectId: string; groupId: string; fieldKey: string; newKey: string },
+  { state: any; rejectValue: string }
+>("projects/renameMetadataFieldKey", async (args, thunkApi) => {
+  const context = resolveMetadataSchemaRequestContext(
+    thunkApi.getState(),
+    args.projectId,
+  );
+  if ("error" in context) return thunkApi.rejectWithValue(context.error);
+  try {
+    const result = await postRenameFieldKey(
+      context,
+      args.groupId,
+      args.fieldKey,
+      args.newKey,
+    );
+    notifyFolderValuesChanged();
+    return { projectId: args.projectId, ...result };
+  } catch (error) {
+    return thunkApi.rejectWithValue(getSchemaThunkErrorMessage(error));
+  }
+});
 
 export const changeMetadataFieldType = makeSchemaThunk<{
   projectId: string;
@@ -819,7 +858,6 @@ const projectsSlice = createSlice({
       removeMetadataGroup,
       renameMetadataGroup,
       reorderMetadataGroups,
-      renameMetadataFieldKey,
     ] as const;
 
     for (const thunk of schemaThunks) {
@@ -831,6 +869,37 @@ const projectsSlice = createSlice({
         return state;
       });
     }
+
+    // A key rename also moves the references the server moved, and is noted
+    // for views that hold the key themselves.
+    builder.addCase(renameMetadataFieldKey.fulfilled, (state, action) => {
+      const { projectId, schema } = action.payload;
+      const didReferencesFollow = action.payload.referencesFollowed;
+      const project = state.projects[projectId];
+      if (!project) return;
+      const { fieldKey: oldKey, newKey } = action.meta.arg;
+      const rename = { oldKey, newKey };
+      project.metadataSchema = schema;
+      state.lastFieldKeyRename = {
+        ...rename,
+        projectId,
+        referencesFollowed: didReferencesFollow,
+        isOldKeyKept: action.payload.isOldKeyKept,
+        sequence: (state.lastFieldKeyRename?.sequence ?? 0) + 1,
+      };
+      if (!didReferencesFollow) return;
+      if (project.organizerCardBody) {
+        project.organizerCardBody = renameCardBodyField(
+          project.organizerCardBody,
+          rename,
+        );
+      }
+      if (project.organizerArrangements) {
+        project.organizerArrangements = project.organizerArrangements.map(
+          (arrangement) => renameArrangementField(current(arrangement), rename),
+        );
+      }
+    });
 
     // Feature-config thunks share fulfilled handling: mirror the persisted
     // config (all three blocks) back into the stored project. A `null`

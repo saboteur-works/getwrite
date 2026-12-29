@@ -1,18 +1,24 @@
 /**
  * @module organizerOrderDrop
- * Pure model for a drop in the Organizer grid when columns are "Folders first"
- * or "As written" (Feature 109, FR-9, OQ-15; telling-and-date-order SR-22).
- * It maps the drop onto the full, unfiltered sibling order of the browsed
- * folder, in the shape the function returned by `useOrganizerCardReorder`
- * takes (`newChildIds`), or returns a refusal with the text to show. It writes
+ * Pure model for a drop in the Organizer's list or grid when the order is
+ * "Folders first" or "As written" (Feature 109, FR-9, OQ-15;
+ * telling-and-date-order SR-22; D-59). It maps the drop onto the full,
+ * unfiltered sibling order of the browsed folder as the resource tree has it,
+ * in the shape the function returned by `useOrganizerCardReorder` takes
+ * (`newChildIds`), or returns a refusal with the text to show. It writes
  * nothing and imports no React, Redux or `@dnd-kit`.
  *
- * Mapping: the row band shows a subsequence of the siblings.
- * - As written: the dragged card alone moves, to the drop target's place in
- *   the full order; every other sibling keeps its order.
- * - Folders first: the band's new order (the dragged card moved to the drop
- *   target's place) is written back into the slots the band's cards held in
- *   the full order; siblings outside the band keep their slots.
+ * In both orders the dragged card alone moves and every other sibling keeps
+ * its order. It lands after the card it is dropped on when that card is shown
+ * later, and before it when shown earlier.
+ *
+ * "Folders first" shows folders ahead of documents whatever their places in
+ * the tree, so there a drop must also give the order the cards are shown in:
+ * folders and documents each keep the order of the dragged card's move. A card
+ * dropped across that boundary therefore ends at the edge of its own group. If
+ * the place next to the drop target does not give that order, the card goes
+ * next to its neighbour in its own group instead. A drop that leaves the shown
+ * order as it was writes nothing.
  */
 import type { OrganizerFolderScope } from "../../../../src/lib/models/organizer-grid-types";
 
@@ -54,8 +60,10 @@ export interface OrderDropInput {
   order: OrderDropOrder;
   /** True while any Organizer filter is active. */
   filterActive: boolean;
-  /** Full unfiltered direct children of the browsed folder, in order. */
+  /** Full unfiltered direct children of the browsed folder, in tree order. */
   siblingIds: readonly string[];
+  /** Which of the siblings are folders. */
+  folderIds: readonly string[];
   activeCardId: string;
   activeRowKey: string;
   /** Row of the drop target. */
@@ -149,29 +157,56 @@ export function resolveOrderDrop(input: OrderDropInput): OrderDropResult {
     return refuse("invalid-input", INVALID_INPUT_MESSAGE);
   }
 
+  const nextToTarget = placeBeside(
+    siblingIds,
+    activeCardId,
+    overCardId,
+    to > from,
+  );
   if (input.order === "as-written") {
-    const newChildIds = moveWithin(
-      siblingIds,
-      siblingIds.indexOf(activeCardId),
-      siblingIds.indexOf(overCardId),
-    );
-    return { kind: "reorder", newChildIds };
+    return { kind: "reorder", newChildIds: nextToTarget };
   }
+
+  const folders = new Set(input.folderIds);
+  const isOwnGroup = (id: string): boolean =>
+    folders.has(id) === folders.has(activeCardId);
+  const shown = rowCardIds.filter(isOwnGroup);
+  const wanted = moveWithin(rowCardIds, from, to).filter(isOwnGroup);
+  if (isSameOrder(shown, wanted)) return { kind: "noop" };
+
+  const shownIn = (ids: readonly string[]): string[] => {
+    const band = new Set(wanted);
+    return ids.filter((id) => band.has(id));
+  };
+  if (isSameOrder(shownIn(nextToTarget), wanted)) {
+    return { kind: "reorder", newChildIds: nextToTarget };
+  }
+  // The order changed, so the group holds another card to go next to.
+  const at = wanted.indexOf(activeCardId);
+  const isLast = at === wanted.length - 1;
   return {
     kind: "reorder",
-    newChildIds: moveWithinBand(siblingIds, rowCardIds, from, to),
+    newChildIds: placeBeside(
+      siblingIds,
+      activeCardId,
+      wanted[isLast ? at - 1 : at + 1],
+      isLast,
+    ),
   };
 }
 
-/** Reorders the band's cards inside the slots they hold among the siblings. */
-function moveWithinBand(
-  siblingIds: readonly string[],
-  rowCardIds: readonly string[],
-  from: number,
-  to: number,
+/** Moves one id to just after, or just before, another; the rest keep order. */
+function placeBeside(
+  ids: readonly string[],
+  movedId: string,
+  targetId: string,
+  isAfter: boolean,
 ): string[] {
-  const newBand = moveWithin(rowCardIds, from, to);
-  const bandSet = new Set(rowCardIds);
-  let next = 0;
-  return siblingIds.map((id) => (bandSet.has(id) ? newBand[next++] : id));
+  const next = ids.filter((id) => id !== movedId);
+  next.splice(next.indexOf(targetId) + (isAfter ? 1 : 0), 0, movedId);
+  return next;
+}
+
+function isSameOrder(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((id, index) => id === b[index]);
 }

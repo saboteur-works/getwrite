@@ -10,6 +10,10 @@ import {
   isResourceId,
   respondInvalidResourceId,
 } from "../../../../src/lib/models/resource-id";
+import {
+  DeleteRefusedError,
+  respondDeleteRefused,
+} from "../../../../src/lib/models/delete-errors";
 
 interface ResourceActionBody {
   projectId: string;
@@ -67,6 +71,9 @@ async function handlePost(
   } catch (error) {
     if (error instanceof InvalidProjectIdCoreError) {
       return respondInvalidProjectId();
+    }
+    if (error instanceof DeleteRefusedError) {
+      return respondDeleteRefused(error);
     }
     throw error;
   }

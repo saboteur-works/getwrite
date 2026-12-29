@@ -72,6 +72,17 @@ function defaultAction(): ActionChoice {
   return "keep";
 }
 
+/**
+ * A replacement value as it is to be stored: as typed for text and dates, and
+ * trimmed for other types, whose values must match an option (which is
+ * trimmed) or be read as a number, a boolean or an id. Only spaces is empty.
+ */
+function replacementValue(typed: string, newType: MetadataFieldType): string {
+  const trimmed = typed.trim();
+  const shouldKeepSpaces = newType === "text" || newType === "date";
+  return shouldKeepSpaces && trimmed !== "" ? typed : trimmed;
+}
+
 function isSkippedEntry(canonicalKey: string): boolean {
   return (
     canonicalKey === NULL_VALUE_KEY ||
@@ -188,7 +199,7 @@ export default function MigrationPreview({
       } else if (row.action === "normalize") {
         migrations[row.canonicalKey] = {
           action: "normalize",
-          normalizedTo: row.normalizedTo.trim(),
+          normalizedTo: replacementValue(row.normalizedTo, newType),
         };
       }
     }

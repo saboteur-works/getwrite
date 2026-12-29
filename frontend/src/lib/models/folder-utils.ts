@@ -21,26 +21,44 @@ async function childDirs(dir: string): Promise<string[]> {
   return dirs;
 }
 
+/** One directory's `folder.json`: what it holds, or why it could not be read. */
+export type FolderDescriptorRead = { filePath: string } & (
+  | { isRead: true; data: unknown }
+  | { isRead: false; error: unknown }
+);
+
+/**
+ * Reads the `folder.json` of every directory under `dir`, at any depth, parents
+ * before their children. A missing or unparsable file is returned as unread,
+ * not thrown, and the walk still descends; the caller decides what it means.
+ */
+export async function readFolderDescriptorFiles(
+  dir: string,
+): Promise<FolderDescriptorRead[]> {
+  const result: FolderDescriptorRead[] = [];
+  for (const subDir of await childDirs(dir)) {
+    const filePath = path.join(subDir, "folder.json");
+    try {
+      const data: unknown = JSON.parse(await readFile(filePath, "utf-8"));
+      result.push({ filePath, isRead: true, data });
+    } catch (error) {
+      result.push({ filePath, isRead: false, error });
+    }
+    result.push(...(await readFolderDescriptorFiles(subDir)));
+  }
+  return result;
+}
+
 /**
  * Recursively reads folder descriptors from a `folders/` directory tree.
  *
- * For each immediate child directory it attempts to read `folder.json`; on
- * failure (missing file, parse error) it silently continues so orphan
- * directories never cause a 500.  Recursion then descends into each
- * subdirectory regardless of whether a descriptor was found.
+ * A directory whose `folder.json` cannot be read or parsed is left out, so
+ * orphan directories never cause a 500.
  */
 export async function readFolderTree(dir: string): Promise<unknown[]> {
-  const result: unknown[] = [];
-  for (const subDir of await childDirs(dir)) {
-    try {
-      const data = await readFile(path.join(subDir, "folder.json"), "utf-8");
-      result.push(JSON.parse(data));
-    } catch {
-      // no folder.json — skip descriptor, still recurse
-    }
-    result.push(...(await readFolderTree(subDir)));
-  }
-  return result;
+  return (await readFolderDescriptorFiles(dir)).flatMap((read) =>
+    read.isRead ? [read.data] : [],
+  );
 }
 
 /**

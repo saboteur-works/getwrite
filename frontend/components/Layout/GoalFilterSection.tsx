@@ -8,6 +8,11 @@ import { useQueryBuilderState } from "../QueryBuilder/useQueryBuilderState";
 import type { FilterChipField } from "../QueryBuilder/FilterChip";
 import type { ResourceOption } from "../Sidebar/controls/ResourceRefInput";
 import { setGoalFilter } from "../../src/lib/api/goal-filter";
+import { useFollowFieldKeyRename } from "../../src/hooks/useFollowFieldKeyRename";
+import {
+  canQueriesFollow,
+  renameQueryField,
+} from "../../src/lib/models/field-key-references";
 import {
   buildGoalFilterDraft,
   prepareGoalFilterSave,
@@ -64,6 +69,14 @@ export default function GoalFilterSection({
     () => buildGoalFilterDraft(currentFilter, fields),
     [currentFilter, fields],
   );
+
+  // The dialog stays mounted through a "Rename key" made on another of its
+  // tabs, so the draft and the filter it is read against both move (D-63).
+  useFollowFieldKeyRename((rename) => {
+    if (!rename.referencesFollowed || !canQueriesFollow(rename)) return;
+    builder.renameFieldKey(rename);
+    setCurrentFilter((filter: unknown) => renameQueryField(filter, rename));
+  });
 
   const { reset } = builder;
   const hasSeeded = useRef<boolean>(false);
@@ -167,6 +180,7 @@ export default function GoalFilterSection({
               resolveFolderOptions={resolveFolderOptions}
               isAdvanced={builder.isAdvanced}
               rawAst={builder.rawAst}
+              fieldKeyRename={builder.fieldKeyRename}
               onGlobalCombinatorChange={builder.onGlobalCombinatorChange}
               onGroupCombinatorChange={builder.onGroupCombinatorChange}
               onGroupAdd={builder.onGroupAdd}

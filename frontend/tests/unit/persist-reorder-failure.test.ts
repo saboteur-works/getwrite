@@ -25,6 +25,7 @@ const toastInfo = vi.fn();
 
 import { makeStore } from "../../src/store/store";
 import { persistReorder } from "../../src/store/resourcesSlice";
+import { ReorderSaveError } from "../../src/lib/models/reorder-save-error";
 
 const payload = {
   projectId: "aaaaaaaa-1111-4111-8111-111111111111",
@@ -50,6 +51,45 @@ describe("persistReorder", () => {
 
     expect(toastError).toHaveBeenCalledTimes(1);
     expect(toastError.mock.calls[0][0]).toBe("Order not saved");
+  });
+
+  it("carries the ids that were not saved, and says only some of it was lost", async () => {
+    const failure = new ReorderSaveError(["r1"]);
+    failure.notice = "Not cleared.";
+    reorderResources.mockRejectedValue(failure);
+    const store = makeStore();
+
+    const result = await store.dispatch(
+      persistReorder({
+        ...payload,
+        resourceOrder: [
+          ...payload.resourceOrder,
+          { id: "r2", orderIndex: 0, folderId: null },
+        ],
+      }),
+    );
+
+    expect(result.meta.requestStatus).toBe("rejected");
+    expect(result.payload).toEqual({ failedIds: ["r1"] });
+    expect(toastError.mock.calls[0]).toEqual([
+      "Order not saved",
+      "Some of the new order could not be saved. Reload to see what was saved.",
+    ]);
+    expect(toastInfo).toHaveBeenCalledWith(
+      "Compile default not cleared\nNot cleared.",
+    );
+  });
+
+  it("names no ids when nothing says which were saved", async () => {
+    reorderResources.mockRejectedValue(new Error("boom"));
+    const store = makeStore();
+
+    const result = await store.dispatch(persistReorder(payload));
+
+    expect(result.payload).toBeUndefined();
+    expect(toastError.mock.calls[0][1]).toBe(
+      "The new order could not be saved. Reload to see the saved order.",
+    );
   });
 
   it("shows nothing when the save succeeds", async () => {

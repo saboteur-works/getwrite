@@ -9,7 +9,7 @@
  * Gregorian calendar, applied to all years, with no time zone. Years are
  * numbered as historians do: 1 BCE is followed by 1 CE.
  */
-//Last Updated: 2026-12-25
+//Last Updated: 2026-12-29
 
 /** Era of a year. */
 export type DateEra = "BCE" | "CE";
@@ -408,8 +408,28 @@ const FORMS: ReadonlyArray<[RegExp, (groups: Groups) => ExactDate | null]> = [
 ];
 
 /**
+ * The form the Scrivener importer stores, matched against the value exactly as
+ * it is: `YYYY-MM-DD HH:MM:SS[.fffff] ±HHMM`.
+ */
+const SCRIVENER_PATTERN = new RegExp(
+  `${ISO_DATE} (?<hour>\\d{2}):(?<minute>\\d{2}):(?<second>\\d{2})(?:\\.\\d+)? [+-]\\d{4}$`,
+);
+
+/**
+ * A stored Scrivener date: the day and time as written. Positions are whole
+ * minutes with no time zone, so the seconds and the offset are not used.
+ */
+function readScrivenerTime(value: string): FlexibleDate | null {
+  const groups: Groups | undefined = SCRIVENER_PATTERN.exec(value)?.groups;
+  if (!groups || Number(groups.second) > 59) return null;
+  const date = readIsoDay(groups);
+  return date && { ...date, isApproximate: false };
+}
+
+/**
  * Reads a date value: typed text, a template value or a stored value. Only a
- * whole string in the grammar of SR-2 is a date.
+ * whole string in the grammar of SR-2, or exactly in the form a Scrivener
+ * import stores, is a date.
  *
  * @param value - Anything; a non-string is never a date.
  * @returns The date, or null when the value is not understood. Null is also the
@@ -421,6 +441,8 @@ const FORMS: ReadonlyArray<[RegExp, (groups: Groups) => ExactDate | null]> = [
  */
 export function parseFlexibleDate(value: unknown): FlexibleDate | null {
   if (typeof value !== "string") return null;
+  const imported = readScrivenerTime(value);
+  if (imported) return imported;
   const text = value.trim().replace(/\s+/g, " ").toLowerCase();
   const body = text.replace(APPROXIMATE_PREFIX, "");
   const isApproximate = body !== text;

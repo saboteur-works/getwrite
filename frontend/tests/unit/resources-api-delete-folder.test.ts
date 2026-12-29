@@ -15,6 +15,7 @@ import type { AnyResource, Folder } from "../../src/lib/models/types";
 import {
   collectFolderDescendantIds,
   deleteFolder,
+  deleteResource,
 } from "../../src/lib/api/resources";
 
 const directoryUuid = "aaaaaaaa-1111-4111-8111-111111111111";
@@ -58,6 +59,33 @@ describe("resources.ts deleteFolder — non-2xx rejection (Trash UI follow-ups, 
     await expect(deleteFolder(folderId, directoryUuid)).rejects.toThrow();
 
     vi.unstubAllGlobals();
+  });
+});
+
+describe("resources.ts delete refusals", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ["deleteFolder", () => deleteFolder(folderId, directoryUuid)],
+    ["deleteResource", () => deleteResource(folderId, directoryUuid)],
+  ])("%s rejects with the message a refusal carries", async (_name, run) => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(
+          jsonResponse(
+            { error: "Nothing was deleted.", code: "delete-refused" },
+            false,
+            409,
+          ),
+        ),
+    );
+
+    await expect(run()).rejects.toMatchObject({
+      name: "DeleteRefusedError",
+      message: "Nothing was deleted.",
+    });
   });
 });
 

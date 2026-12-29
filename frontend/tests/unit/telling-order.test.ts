@@ -67,6 +67,22 @@ describe("orderByTelling: places and order", () => {
     ).toEqual([2, null, 1]);
   });
 
+  it("treats a typed and an imported moment as equal (D-47)", () => {
+    const imported = "2024-01-05 10:00:00 +0000";
+    const typed = "2024-01-05T10:00";
+
+    for (const values of [
+      [imported, typed],
+      [typed, imported],
+    ]) {
+      const order = orderByTelling(written(...values), FIELD);
+
+      expect(ids(order.chronological)).toEqual(["d1", "d2"]);
+      expect(jumpsOf(order)).toEqual([]);
+      expect(order.asWritten.map((e) => e.status)).toEqual(["dated", "dated"]);
+    }
+  });
+
   it("follows As written for equal positions", () => {
     // The approximate mark is ignored, and both spellings are one day.
     const order = orderByTelling(

@@ -373,8 +373,8 @@ export default function ResourceTree({
         dispatch(updateResources(payload.resourceOrder));
       }
       if (currentProject && projectDirectoryId) {
-        // A move that could not be saved is put back (the thunk has already
-        // shown its message), so the item is left where it was.
+        // What could not be saved is put back (the thunk has already shown its
+        // message): the items it names, or all of them when it names none.
         const before = rawResources;
         void dispatch(
           persistReorder({
@@ -384,7 +384,12 @@ export default function ResourceTree({
           }),
         ).then((result) => {
           if (result.meta.requestStatus !== "rejected") return;
-          const original = (id: string) => before.find((r) => r.id === id);
+          const unsaved = (result.payload as { failedIds?: string[] })
+            ?.failedIds;
+          const original = (id: string) =>
+            unsaved && !unsaved.includes(id)
+              ? undefined
+              : before.find((r) => r.id === id);
           dispatch(
             updateFolders(
               payload.folderOrder.flatMap(({ id }) => {

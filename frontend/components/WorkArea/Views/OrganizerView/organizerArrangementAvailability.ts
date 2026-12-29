@@ -18,10 +18,12 @@ import type {
   OrganizerArrangement,
   OrganizerArrangementAvailability,
   OrganizerAxis,
-  OrganizerSource,
   OrganizerUnavailableReason,
 } from "../../../../src/lib/models/organizer-grid-types";
+import { isRecognisedArrangement } from "../../../../src/lib/models/organizer-arrangement-recognition";
 import { isOrderAxis } from "./organizerAxisFields";
+
+export { isRecognisedArrangement };
 
 /** One list that is either still loading or loaded with the ids it holds. */
 type LoadableIds =
@@ -78,58 +80,6 @@ const MESSAGES: Record<OrganizerUnavailableReason, string> = {
   unrecognised:
     "This arrangement holds a setting this version of GetWrite does not recognise.",
 };
-
-const ARRANGEMENT_KEYS = ["id", "name", "source", "rows", "columns"];
-
-/** Whether `value` is an object holding no field outside `keys`. */
-function holdsOnly(value: unknown, keys: readonly string[]): boolean {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    Object.keys(value).every((key) => keys.includes(key))
-  );
-}
-
-function isKnownSource(source: OrganizerSource): boolean {
-  if (source.kind === "folder") {
-    return (
-      holdsOnly(source, ["kind", "folderId", "scope"]) &&
-      (source.scope === "children" || source.scope === "descendants")
-    );
-  }
-  return (
-    source.kind === "smart-folder" && holdsOnly(source, ["kind", "queryId"])
-  );
-}
-
-function isKnownAxis(axis: OrganizerAxis): boolean {
-  if (typeof axis === "string") {
-    return axis === "none" || axis === "order" || axis === "as-written";
-  }
-  if (axis.kind === "status" || axis.kind === "subtype") {
-    return holdsOnly(axis, ["kind"]);
-  }
-  return (
-    (axis.kind === "field" || axis.kind === "chronological") &&
-    holdsOnly(axis, ["kind", "key"])
-  );
-}
-
-/**
- * Whether a stored arrangement holds only values and fields this version knows
- * (telling-and-date-order SR-27). An unrecognised one is never applied, and
- * nothing else of it is read.
- */
-export function isRecognisedArrangement(
-  arrangement: OrganizerArrangement,
-): boolean {
-  return (
-    holdsOnly(arrangement, ARRANGEMENT_KEYS) &&
-    isKnownSource(arrangement.source) &&
-    isKnownAxis(arrangement.rows) &&
-    isKnownAxis(arrangement.columns)
-  );
-}
 
 const unavailable = (
   reason: OrganizerUnavailableReason,

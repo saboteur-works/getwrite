@@ -32,6 +32,7 @@ import type {
   MetadataGroup,
   MetadataSchema,
 } from "../../../../src/lib/models/types";
+import type { FieldKeyRenameOutcome } from "../../../../src/lib/models/field-key-references";
 import { resolveProjectPath } from "../../../../src/lib/models/project-path";
 import { isLockedAccessError } from "../../../../src/lib/models/locked-access";
 import { withStorageContext } from "../../_tenant/with-storage-context";
@@ -209,8 +210,11 @@ interface ErrorResponse {
 // Helpers
 // ---------------------------------------------------------------------------
 
-function okSchema(schema: MetadataSchema): NextResponse<SchemaResponse> {
-  return NextResponse.json({ schema });
+function okSchema(
+  schema: MetadataSchema,
+  renamed?: FieldKeyRenameOutcome,
+): NextResponse<SchemaResponse> {
+  return NextResponse.json({ schema, ...renamed });
 }
 
 function invalidFieldKey(key: string): NextResponse<ErrorResponse> {
@@ -243,8 +247,16 @@ async function handlePost(req: NextRequest): Promise<Response> {
   const { projectPath } = resolved;
 
   try {
-    const schema = await dispatchMetadataSchemaAction(projectPath, body);
-    return okSchema(schema);
+    // Only `rename-key` reports an outcome, which joins the schema.
+    let renamed: FieldKeyRenameOutcome | undefined;
+    const schema = await dispatchMetadataSchemaAction(
+      projectPath,
+      body,
+      (outcome) => {
+        renamed = outcome;
+      },
+    );
+    return okSchema(schema, renamed);
   } catch (error) {
     if (isLockedAccessError(error)) {
       throw error;

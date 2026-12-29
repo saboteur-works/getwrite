@@ -21,7 +21,11 @@ vi.mock("../components/TipTapEditor", () => ({
 
 import AppShell from "../components/Layout/AppShell";
 import { makeStore } from "../src/store/store";
-import { setProject, setSelectedProjectId } from "../src/store/projectsSlice";
+import {
+  renameMetadataFieldKey,
+  setProject,
+  setSelectedProjectId,
+} from "../src/store/projectsSlice";
 import { setResources } from "../src/store/resourcesSlice";
 import { createTextResource } from "../src/lib/models/resource";
 import type { AnyResource } from "../src/lib/models/types";
@@ -57,6 +61,22 @@ interface Harness {
   tagReads: string[];
 }
 
+/** The saved smart folder's query; a test can replace it. */
+let savedDefinition: unknown = SAVED_DEFINITION;
+/** Every saved-query write's request body. */
+let savedBodies: string[] = [];
+
+/** A project schema with one custom field, for the rename tests. */
+const MOOD_SCHEMA = {
+  groups: [
+    {
+      id: "g",
+      label: "G",
+      fields: [{ key: "mood", label: "Mood", type: "text" }],
+    },
+  ],
+};
+
 /** Per-project tag replies; a `gate` holds the reply until released. */
 const replies = new Map<string, { reply: TagsReply; gate?: Deferred }>();
 
@@ -87,6 +107,7 @@ function setup(): Harness {
     store.dispatch(
       setProject({
         ...makeProject(id, name),
+        metadataSchema: MOOD_SCHEMA,
         folders: [],
         resources: [],
       } as never),
@@ -110,6 +131,8 @@ beforeEach(() => {
   replies.clear();
   writes = [];
   tagReads = [];
+  savedDefinition = SAVED_DEFINITION;
+  savedBodies = [];
   originalFetch = globalThis.fetch;
   globalThis.fetch = vi.fn(
     async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -147,13 +170,15 @@ beforeEach(() => {
       if (url.includes("/api/project/query/saved")) {
         if (body.action === "write" || body.action === "delete") {
           writes.push(`${url} ${String(body.action)}`);
+          savedBodies.push(String(init?.body));
         }
         return ok({
+          query: body.query,
           queries: [
             {
               id: "sf-tag",
               name: SAVED_FOLDER_NAME,
-              definition: SAVED_DEFINITION,
+              definition: savedDefinition,
             },
           ],
         });
@@ -298,5 +323,89 @@ describe("AppShell — reopening a saved Tags folder (Feature 86 Task 24)", () =
       expect(valueSlot().textContent).not.toMatch(/could not load tags/i),
     );
     expect(valueSlot().querySelector("input[aria-label='Tag']")).not.toBeNull();
+  });
+});
+
+describe("AppShell: an open smart folder across a field key rename (D-63)", () => {
+  function renameMood(store: Harness["store"]): void {
+    act(() => {
+      store.dispatch(
+        renameMetadataFieldKey.fulfilled(
+          {
+            projectId: PROJECT_A,
+            schema: {
+              groups: [
+                {
+                  id: "g",
+                  label: "G",
+                  fields: [{ key: "feeling", label: "Mood", type: "text" }],
+                },
+              ],
+            },
+            referencesFollowed: true,
+            isOldKeyKept: false,
+            referencesNotUpdated: [],
+          },
+          "request",
+          {
+            projectId: PROJECT_A,
+            groupId: "g",
+            fieldKey: "mood",
+            newKey: "feeling",
+          },
+        ),
+      );
+    });
+  }
+
+  async function saveOpenFolder(): Promise<string> {
+    fireEvent.click(screen.getByRole("button", { name: "Save query" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+    await waitFor(() => expect(savedBodies).toHaveLength(1));
+    return savedBodies[0];
+  }
+
+  it("saves the new key and keeps an unsaved chip edit", async () => {
+    savedDefinition = { op: "eq", field: "mood", value: "calm" };
+    const { store } = setup();
+    await openSavedFolderForEdit();
+    const input = await waitFor(() => {
+      const found = valueSlot().querySelector("input");
+      if (!found) throw new Error("no value input");
+      return found;
+    });
+    fireEvent.change(input, { target: { value: "tense" } });
+    renameMood(store);
+
+    const body = await saveOpenFolder();
+    expect(body).toContain('"field":"feeling"');
+    expect(body).toContain('"value":"tense"');
+    expect(body).not.toContain('"field":"mood"');
+  });
+
+  it("saves the new key and keeps unsaved advanced-editor text", async () => {
+    // Nested past two levels, so it opens in advanced mode.
+    savedDefinition = {
+      op: "not",
+      child: { op: "not", child: { op: "eq", field: "mood", value: "calm" } },
+    };
+    const { store } = setup();
+    await openSavedFolderForEdit();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Edit in advanced mode" }),
+    );
+    const editor = screen.getByLabelText(
+      "Query AST JSON editor",
+    ) as HTMLTextAreaElement;
+    fireEvent.change(editor, {
+      target: { value: editor.value.replace("calm", "tense") },
+    });
+    renameMood(store);
+
+    expect(editor.value).toContain('"field": "feeling"');
+    expect(editor.value).toContain("tense");
+    const body = await saveOpenFolder();
+    expect(body).toContain('"field":"feeling"');
+    expect(body).not.toContain('"field":"mood"');
   });
 });

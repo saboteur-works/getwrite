@@ -61,6 +61,7 @@ import {
   updateSidecar,
   uploadMediaResource,
 } from "../../src/lib/api/resources";
+import { DeleteRefusedError } from "../../src/lib/models/delete-errors";
 import {
   setResources,
   loadResources,
@@ -84,6 +85,11 @@ import { setEditorConfig } from "../../src/store/editorConfigSlice";
 import { exportMarkdown, exportText } from "../../src/lib/api/export";
 import { useTrashRefresh } from "../../components/Layout/TrashRefreshContext";
 import { useSharingLimits } from "../../components/Sharing/SharingLimitsContext";
+import { useFollowFieldKeyRename } from "../../src/hooks/useFollowFieldKeyRename";
+import {
+  canQueriesFollow,
+  renameQueryField,
+} from "../../src/lib/models/field-key-references";
 
 /**
  * Flat representation of a project that has been opened in the current session.
@@ -169,6 +175,23 @@ export default function Home(): JSX.Element {
   useEffect(() => {
     setGoalFilterActive(hasGoalFilter);
   }, [hasGoalFilter]);
+
+  // This page's copy of the goal filter follows a renamed field key, so the
+  // Writing Goals tab does not show, or save back, the old one.
+  useFollowFieldKeyRename((rename) => {
+    if (!rename.referencesFollowed || !canQueriesFollow(rename)) return;
+    setSelectedProject((prev) =>
+      prev?.config?.goalFilter
+        ? {
+            ...prev,
+            config: {
+              ...prev.config,
+              goalFilter: renameQueryField(prev.config.goalFilter, rename),
+            },
+          }
+        : prev,
+    );
+  });
 
   const selectedResource = useAppSelector(
     (state) => selectResource(state.resources),
@@ -942,10 +965,12 @@ export default function Home(): JSX.Element {
 
         try {
           await deleteFolder(resourceId, projectId);
-        } catch {
+        } catch (err) {
           toastService.error(
             "Folder not deleted",
-            `Failed to delete ${deletedFolder.name}`,
+            err instanceof DeleteRefusedError
+              ? err.message
+              : `Failed to delete ${deletedFolder.name}`,
           );
           return;
         }
@@ -987,10 +1012,12 @@ export default function Home(): JSX.Element {
 
       try {
         await deleteResource(resourceId, projectId);
-      } catch {
+      } catch (err) {
         toastService.error(
           "Resource not deleted",
-          `Failed to delete ${resourceName}`,
+          err instanceof DeleteRefusedError
+            ? err.message
+            : `Failed to delete ${resourceName}`,
         );
         return;
       }

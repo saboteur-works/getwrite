@@ -62,7 +62,7 @@ Type a date in one of these forms:
 - **Approximate:** put `c.`, `ca.`, `circa`, `about`, `approx.`, `approximately` or `~` first, such as `c. 1850`.
 - **Era:** `BCE` or `BC`, `CE` or `AD`, after the year (`AD` may also go before it). With no era a date is CE. A year or decade under 1000 needs an era, except in the `1847-03-12` style of day, written with four digits (`0850-03-04`). There is no year 0.
 - **Months** are in English. Capitals don't matter.
-- **Not understood:** a century such as `the 1800s`, all-number dates such as `03/04/1850`, a month written `1847-03`, seconds, time zones, and days a month doesn't have.
+- **Not understood:** a century such as `the 1800s`, all-number dates such as `03/04/1850`, a month written `1847-03`, seconds, time zones, and days a month doesn't have. Dates imported from Scrivener are the exception: they are stored with seconds and a time zone, and are read as the day and time written there.
 
 While you type, a line under the box says how the text is read, such as `Read as decade: 1880s (1880 to 1889). CE.`, or why it isn't understood. Press **Enter** or leave the box to keep what you typed; **Escape** puts the stored value back. Emptying the box clears the value. An understood date is shown in one tidy form, such as `12 March 1847`.
 

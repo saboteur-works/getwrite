@@ -7,7 +7,9 @@ import {
 } from "../models/media-validation";
 import {
   CreateResourceResponseSchema,
+  DeleteRefusedResponseSchema,
   PatchRevisionContentResponseSchema,
+  ReorderFailedResponseSchema,
   ResourceContentResponseSansTipTapSchema,
   ResourceContentResponseSchema,
   ResourceResponseSchema,
@@ -18,6 +20,8 @@ import {
   RESOURCE_GONE_CODE,
   ResourceGoneError,
 } from "../models/resource-gone-error";
+import { DeleteRefusedError } from "../models/delete-errors";
+import { ReorderSaveError } from "../models/reorder-save-error";
 import type { WritingLogSignal } from "../models/revision-core";
 import { reportWritingLogSignal } from "../writing-log-signal";
 
@@ -223,6 +227,15 @@ export interface ResourcesTransport {
   ): Promise<{ notice?: string } | void>;
 }
 
+/** Raises a delete route's refusal, with its message; returns otherwise. */
+async function throwIfDeleteRefused(response: Response): Promise<void> {
+  if (response.status !== 409) return;
+  const refusal = DeleteRefusedResponseSchema.safeParse(
+    await response.json().catch(() => null),
+  );
+  if (refusal.success) throw new DeleteRefusedError(refusal.data.error);
+}
+
 /** True when a sidecar 404 body carries the route's resource-gone code. */
 async function isResourceGoneBody(response: Response): Promise<boolean> {
   try {
@@ -315,6 +328,7 @@ export const httpResourcesTransport: ResourcesTransport = {
       body: JSON.stringify({ action: "delete", projectId }),
     });
     if (!response.ok) {
+      await throwIfDeleteRefused(response);
       throw new Error(`Failed to delete resource (${response.status})`);
     }
   },
@@ -326,6 +340,7 @@ export const httpResourcesTransport: ResourcesTransport = {
       body: JSON.stringify({ projectId }),
     });
     if (!response.ok) {
+      await throwIfDeleteRefused(response);
       throw new Error(`Failed to delete folder (${response.status})`);
     }
   },
@@ -475,6 +490,15 @@ export const httpResourcesTransport: ResourcesTransport = {
       body: JSON.stringify(payload),
     });
     if (!response.ok) {
+      // A body naming what was not saved means the rest was.
+      const partial = ReorderFailedResponseSchema.safeParse(
+        await response.json().catch(() => null),
+      );
+      if (partial.success) {
+        const failure = new ReorderSaveError(partial.data.failedIds);
+        failure.notice = partial.data.notice;
+        throw failure;
+      }
       throw new Error(`Failed to save the new order (${response.status})`);
     }
     // The move already succeeded; an unreadable body carries no notice.

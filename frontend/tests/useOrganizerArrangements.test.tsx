@@ -10,7 +10,9 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { makeStore } from "../src/store/store";
 import {
+  renameMetadataFieldKey,
   selectActiveProjectOrganizerArrangements,
+  selectProject,
   setProject,
   setSelectedProjectId,
 } from "../src/store/projectsSlice";
@@ -949,6 +951,88 @@ describe("an open grid whose date order is lost (telling-and-date-order SR-18)",
       store.dispatch(setSelectedProjectId("not-loaded"));
     });
     expect(result.current.columnsAxis).toEqual(columns);
+  });
+});
+
+describe("a renamed field key (D-63)", () => {
+  const QUERY_ID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+  const byScene: OrganizerArrangement = {
+    id: DATE_ID,
+    name: "By scene day",
+    source: { kind: "folder", folderId: FOLDER_ID, scope: "descendants" },
+    rows: { kind: "status" },
+    columns: { kind: "chronological", key: "sceneDay" },
+  };
+  const query: SavedQuery = {
+    id: QUERY_ID,
+    name: "Dated",
+    definition: { op: "exists", field: "sceneDay" },
+  };
+
+  async function renameSceneDay(referencesFollowed: boolean) {
+    const store = makeDateStore({ arrangements: [byScene] });
+    store.dispatch(
+      setProject({
+        ...selectProject(store.getState(), INTERNAL_ID)!,
+        organizerCardBody: { source: "field", fieldKey: "sceneDay" },
+      }),
+    );
+    await loadQueries(store, [query]);
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <Provider store={store}>{children}</Provider>
+    );
+    const hook = renderHook(() => useOrganizerPicks(FOLDER_ID), { wrapper });
+    act(() => hook.result.current.selectArrangement(DATE_ID));
+    act(() =>
+      hook.result.current.setRowsAxis({ kind: "field", key: "sceneDay" }),
+    );
+    const schema = structuredClone(
+      selectProject(store.getState(), INTERNAL_ID)!.metadataSchema!,
+    );
+    schema.groups[0].fields[2].key = "story-day";
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          schema,
+          referencesFollowed,
+          referencesNotUpdated: [],
+        }),
+        { status: 200 },
+      ),
+    );
+    await act(async () => {
+      await store.dispatch(
+        renameMetadataFieldKey({
+          projectId: INTERNAL_ID,
+          groupId: "g",
+          fieldKey: "sceneDay",
+          newKey: "story-day",
+        }),
+      );
+    });
+    return { store, hook };
+  }
+
+  it("is followed by arrangements, card body, saved queries and the open grid", async () => {
+    const { store, hook } = await renameSceneDay(true);
+    const rows = { kind: "field", key: "story-day" };
+    const columns = { kind: "chronological", key: "story-day" };
+    expect(storedList(store)).toEqual([{ ...byScene, columns }]);
+    expect(
+      selectProject(store.getState(), INTERNAL_ID)!.organizerCardBody,
+    ).toEqual({ source: "field", fieldKey: "story-day" });
+    expect(store.getState().queries.savedQueries[QUERY_ID].definition).toEqual({
+      op: "exists",
+      field: "story-day",
+    });
+    expect(hook.result.current.rowsAxis).toEqual(rows);
+    expect(hook.result.current.columnsAxis).toEqual(columns);
+  });
+
+  it("changes no reference when they did not resolve to the renamed field", async () => {
+    const { store } = await renameSceneDay(false);
+    expect(storedList(store)).toEqual([byScene]);
+    expect(store.getState().queries.savedQueries[QUERY_ID]).toEqual(query);
   });
 });
 

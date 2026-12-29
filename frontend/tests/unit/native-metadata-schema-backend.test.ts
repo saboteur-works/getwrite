@@ -162,6 +162,35 @@ describe("native metadata-schema transport — in-process backend reuses the sha
     fetchMock.restore();
   });
 
+  it.each([
+    ["another group holds the old key", true],
+    ["no other group holds it", false],
+  ])("renameFieldKey reports isOldKeyKept when %s", async (_name, isHeld) => {
+    const fetchMock = guardAgainstFetch();
+    const fs = createFakeCapacitorFilesystem();
+    const projectId = generateUUID();
+    const [group] = baseSchema().groups;
+    await seedProject(fs, projectId, {
+      groups: isHeld
+        ? [group!, { ...group!, id: "g2", label: "Group Two" }]
+        : [group!],
+    });
+    const transport = createNativeMetadataSchemaTransport({
+      fs,
+      projectsDir: PROJECTS_DIR,
+    });
+
+    const result = await transport.renameFieldKey(
+      { projectId },
+      GROUP_ID,
+      "my-field",
+      "renamed-field",
+    );
+
+    expect(result.isOldKeyKept).toBe(isHeld);
+    fetchMock.restore();
+  });
+
   it("renameGroup updates the group label with no HTTP", async () => {
     const fetchMock = guardAgainstFetch();
     const fs = createFakeCapacitorFilesystem();

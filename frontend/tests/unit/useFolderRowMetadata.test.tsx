@@ -4,7 +4,8 @@
  * fewer folders (`docs/standards/failure-visibility.md`).
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { notifyFolderValuesChanged } from "../../src/lib/folder-values-signal";
 
 const getFolderMetadata = vi.fn();
 vi.mock("../../src/lib/api/folder-metadata", () => ({
@@ -38,6 +39,19 @@ describe("useFolderRowMetadata", () => {
     if (result.current.status !== "ready") throw new Error("not ready");
     expect(Object.keys(result.current.byId).sort()).toEqual(["a", "b"]);
     expect(getFolderMetadata).toHaveBeenCalledWith("proj", "a");
+  });
+
+  it("reads the folders again after their stored values change (D-63)", async () => {
+    getFolderMetadata.mockResolvedValue({
+      notes: "",
+      fieldValues: {},
+      resourceSubtype: undefined,
+    });
+    const { result } = renderHook(() => useFolderRowMetadata("proj", ["a"]));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    act(() => notifyFolderValuesChanged());
+    await waitFor(() => expect(getFolderMetadata).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
   });
 
   it("is failed with the message when any read rejects", async () => {

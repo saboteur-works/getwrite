@@ -1,7 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { getFolderMetadata } from "../lib/api/folder-metadata";
+import {
+  getFolderValuesVersion,
+  subscribeToFolderValues,
+} from "../lib/folder-values-signal";
 import type { FolderRowMetadata } from "../lib/folder-data-rows";
 
 /**
@@ -31,7 +35,13 @@ export function useFolderRowMetadata(
   projectId: string,
   folderIds: readonly string[],
 ): FolderRowMetadataState {
-  const key = folderIds.join("\u0000");
+  const idsKey = folderIds.join("\u0000");
+  const version = useSyncExternalStore(
+    subscribeToFolderValues,
+    getFolderValuesVersion,
+    getFolderValuesVersion,
+  );
+  const key = idsKey === "" ? "" : `${version}\u0000${idsKey}`;
   const [result, setResult] = useState<{
     key: string;
     state: FolderRowMetadataState;
@@ -40,7 +50,7 @@ export function useFolderRowMetadata(
   useEffect(() => {
     if (key === "") return;
     let isCurrent = true;
-    const ids = key.split("\u0000");
+    const ids = key.split("\u0000").slice(1);
     Promise.all(
       ids.map(
         async (id) => [id, await getFolderMetadata(projectId, id)] as const,

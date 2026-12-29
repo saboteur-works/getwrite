@@ -16,6 +16,7 @@ import {
   cleanup,
 } from "@testing-library/react";
 import {
+  type Announcements,
   DndContext,
   KeyboardSensor,
   PointerSensor,
@@ -101,6 +102,7 @@ function baseOptions(
       source: { kind: "folder", scope: "children" },
       filterActive: false,
       siblingIds: ["A", "B", "C"],
+      folderIds: [],
       getRowCardIds: () => ["A", "B", "C"],
     },
     onFieldDrop: vi.fn(),
@@ -531,6 +533,7 @@ describe("keyboard drag in order mode", () => {
         source: { kind: "folder", scope: "children" },
         filterActive: true,
         siblingIds: ["A", "B", "C"],
+        folderIds: [],
         getRowCardIds: () => ["A", "B", "C"],
       },
     });
@@ -768,6 +771,139 @@ describe("announcements", () => {
       expect(screen.getByRole("status").textContent).toBe(
         "Card A is over row Draft, column One.",
       ),
+    );
+  });
+});
+
+describe("announcements in an order (D-62)", () => {
+  type Extra = Partial<NonNullable<UseOrganizerGridDragOptions["orderDrop"]>>;
+
+  const overCard = (
+    options: Partial<UseOrganizerGridDragOptions>,
+  ): ((id: string, rowKey?: string) => string | undefined) => {
+    const { result } = renderHook(() =>
+      useOrganizerGridDrag(baseOptions(options)),
+    );
+    return (id, rowKey = "draft") =>
+      result.current.announcements.onDragOver({
+        active: { id: cardDraggableId("A", "draft", "order") },
+        over: { id: cardDraggableId(id, rowKey, "order") },
+      } as unknown as Parameters<Announcements["onDragOver"]>[0]) as
+        | string
+        | undefined;
+  };
+
+  const orderDrop = (extra: Extra = {}) => ({
+    source: { kind: "folder" as const, scope: "children" as const },
+    filterActive: false,
+    siblingIds: ["A", "B", "C"],
+    folderIds: [],
+    getRowCardIds: () => ["A", "B", "C"],
+    ...extra,
+  });
+
+  it.each([
+    ["Folders first", "order"],
+    ["As written", "as-written"],
+  ] as const)("says the row and the position in %s", (_name, axis) => {
+    const say = overCard({
+      columns: { axis, values: [] },
+      orderDrop: orderDrop(),
+    });
+    expect(say("A")).toBe("Card A is over row Draft, position 1 of 3.");
+    expect(say("C")).toBe("Card A is over row Draft, position 3 of 3.");
+  });
+
+  it("says the position alone when there are no rows", () => {
+    const say = overCard({
+      rows: { axis: "none", values: [] },
+      columns: orderColumns,
+      orderDrop: orderDrop(),
+    });
+    expect(say("B")).toBe("Card A is over the list, position 2 of 3.");
+  });
+
+  it("says where a card stops at the edge of its group in Folders first", () => {
+    const say = overCard({
+      columns: orderColumns,
+      orderDrop: orderDrop({
+        siblingIds: ["A", "F", "B"],
+        folderIds: ["F"],
+        getRowCardIds: () => ["F", "A", "B"],
+      }),
+    });
+    // Dropped on the folder, the document stays first of the documents.
+    expect(say("F")).toBe("Card A is over row Draft, position 2 of 3.");
+    expect(say("B")).toBe("Card A is over row Draft, position 3 of 3.");
+  });
+
+  it("says why a drop in another row is refused, with no position", () => {
+    const say = overCard({ columns: orderColumns, orderDrop: orderDrop() });
+    expect(say("B", "final")).toBe(
+      "Card A is over row Final. Use a field drag to change a card's row. A drop in Folders first only reorders within a row.",
+    );
+  });
+
+  it("ends a refusal with a full stop", () => {
+    const say = overCard({
+      columns: orderColumns,
+      orderDrop: orderDrop({ filterActive: true }),
+    });
+    expect(say("B")).toBe(
+      "Card A is over row Draft. Clear filters to reorder cards.",
+    );
+  });
+
+  it("announces again only when the text changes", () => {
+    const say = overCard({ columns: orderColumns, orderDrop: orderDrop() });
+    expect(say("B")).toBe("Card A is over row Draft, position 2 of 3.");
+    expect(say("B")).toBeUndefined();
+    expect(say("C")).toBe("Card A is over row Draft, position 3 of 3.");
+  });
+});
+
+describe("announcements in a chronological order (D-62)", () => {
+  const byDate: OrganizerAxisValueList = {
+    axis: { kind: "chronological", key: "storyDate" },
+    values: [],
+  };
+  const sayOver = (
+    over: string,
+    options: Partial<UseOrganizerGridDragOptions> = {},
+  ): string | undefined => {
+    const { result } = renderHook(() =>
+      useOrganizerGridDrag(baseOptions({ columns: byDate, ...options })),
+    );
+    return result.current.announcements.onDragOver({
+      active: { id: cardDraggableId("A", "draft", "dated") },
+      over: { id: over },
+    } as unknown as Parameters<Announcements["onDragOver"]>[0]) as
+      | string
+      | undefined;
+  };
+
+  it("says a drop within the row changes nothing", () => {
+    expect(sayOver(cellDroppableId("draft", "no-date"))).toBe(
+      "Card A is over row Draft. A chronological order comes from dates, so a drop within a row changes nothing.",
+    );
+  });
+
+  it("says a drop in another row sets the row's field only", () => {
+    expect(sayOver(cellDroppableId("final", "dated"))).toBe(
+      "Card A is over row Final. A drop here sets the row's field only, and changes no date.",
+    );
+  });
+
+  it("says why a drop in a row that is no target is refused", () => {
+    expect(sayOver(cellDroppableId("other", "dated"))).toBe(
+      "Card A is over row Other values. That row or column is not a value this field allows.",
+    );
+  });
+
+  it("names the list when there are no rows", () => {
+    const none: OrganizerAxisValueList = { axis: "none", values: [] };
+    expect(sayOver(cellDroppableId("draft", "dated"), { rows: none })).toBe(
+      "Card A is over the list. A chronological order comes from dates, so a drop within a row changes nothing.",
     );
   });
 });

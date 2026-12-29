@@ -2,7 +2,12 @@ import {
   createAsyncThunk,
   createSelector,
   createSlice,
+  current,
 } from "@reduxjs/toolkit";
+import {
+  canQueriesFollow,
+  renameQueryField,
+} from "../lib/models/field-key-references";
 import type { SavedQuery } from "../lib/models/saved-queries";
 import type { QueryAST } from "../lib/models/query-ast";
 import {
@@ -12,7 +17,7 @@ import {
   removeSavedQuery,
   resolveQueryRequestContext,
 } from "./query-transport-service";
-import { setSelectedProjectId } from "./projectsSlice";
+import { renameMetadataFieldKey, setSelectedProjectId } from "./projectsSlice";
 import type { RootState } from "./store";
 
 export type { SavedQuery } from "../lib/models/saved-queries";
@@ -226,6 +231,27 @@ const querySlice = createSlice({
     builder.addCase(setSelectedProjectId, (state, action) => {
       if (state.projectId === action.payload) return;
       resetQueryState(state);
+    });
+
+    // A field key rename moves the fields of the queries held here, as the
+    // server did to their files.
+    builder.addCase(renameMetadataFieldKey.fulfilled, (state, action) => {
+      const { projectId } = action.payload;
+      const { fieldKey: oldKey, newKey } = action.meta.arg;
+      const rename = { oldKey, newKey };
+      if (state.projectId !== projectId) return;
+      if (!action.payload.referencesFollowed || !canQueriesFollow(rename)) {
+        return;
+      }
+      for (const query of Object.values(state.savedQueries)) {
+        query.definition = renameQueryField(current(query).definition, rename);
+      }
+      if (state.activeQueryDefinition) {
+        state.activeQueryDefinition = renameQueryField(
+          current(state).activeQueryDefinition,
+          rename,
+        );
+      }
     });
 
     // ── loadSavedQueries ─────────────────────────────────────────────────

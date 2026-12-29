@@ -1,5 +1,6 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { parseFlexibleDate } from "../../src/lib/models/flexible-date";
 import { parseScrivxFile } from "../../src/lib/models/scrivener/scrivx-parser";
 import { buildMetadataPlan } from "../../src/lib/models/scrivener/metadata-mapper";
 import type { ScrivxParsed } from "../../src/lib/models/scrivener/scrivx-types";
@@ -245,6 +246,24 @@ describe("buildMetadataPlan — CustomMetaData (FR-7)", () => {
     )!.key;
     expect(values?.[deadlineKey]).toBe("2026-12-05 10:00:00 +0000");
   });
+
+  it.each([
+    [CHAPTER_TWO_UUID, "2026-12-01T09:30"],
+    [SCENE_ONE_UUID, "2026-12-05T10:00"],
+  ])(
+    "stores a date the date reader understands, verbatim (D-47): %s",
+    async (uuid, typedForm) => {
+      const plan = buildMetadataPlan(await loadFixture());
+      const deadlineKey = plan.customFields.find(
+        (f) => f.label === "Deadline",
+      )!.key;
+      const stored = plan.resourceUserMetadata.get(uuid)?.[deadlineKey];
+
+      const read = parseFlexibleDate(stored);
+      expect(read).not.toBeNull();
+      expect(read).toEqual(parseFlexibleDate(typedForm));
+    },
+  );
 
   it("reports a custom-metadata field type with no GetWrite mapping and does not include it in customFields (FR-8)", async () => {
     const parsed = await loadFixture();

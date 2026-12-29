@@ -145,7 +145,7 @@ describe("the other rows of SR-10", () => {
     "0",
     "sometime",
     "03/04/1850 21:30:00",
-    "2024-01-05 10:00:00 +0000",
+    "2024-13-05 10:00:00 +0000",
     "AD 1800s BCE",
     "10000s",
   ])("says only that %j is not understood", (typed) => {

@@ -22,11 +22,16 @@ import { removeResourceFromIndex } from "./inverted-index";
 import { removeResourceFromBacklinks } from "./backlinks";
 import { removeResourceFromMentionIndex } from "./mention-index";
 import { getLocalResources, writeResourceToFile } from "./resource-persistence";
-import { getEffectiveResourceRefFieldKeys } from "./metadata-schema";
+import { getRefFieldKeysToClear } from "./metadata-schema";
+import {
+  DeleteRefusedError,
+  FolderToDeleteNotFoundError,
+} from "./delete-errors";
 import { enqueueIndex } from "./indexer-queue";
 import { removeEntityRelationshipsForEntity } from "./entity-relationships";
 import { isLockedAccessError } from "./locked-access";
 import { withFileLock } from "./file-lock";
+import { withMetaLock } from "./meta-locks";
 import {
   FolderSchema,
   TrashAttachmentRecordSchema,
@@ -414,10 +419,14 @@ interface FolderDescriptorEntry {
  * once a slug-collision suffix is involved).
  *
  * A missing/unparsable `folder.json` is skipped (not thrown), mirroring
- * `folder-utils.ts`'s `readFolderTree` tolerance for orphan directories.
+ * `folder-utils.ts`'s `readFolderTree` tolerance for orphan directories. A
+ * directory whose `folder.json` is there but cannot be read as a folder is
+ * also added to `unreadableDirs`, for a caller that must not treat it as
+ * absent.
  */
 async function collectFolderDescriptors(
   foldersDir: string,
+  unreadableDirs: string[] = [],
 ): Promise<FolderDescriptorEntry[]> {
   const result: FolderDescriptorEntry[] = [];
 
@@ -446,9 +455,10 @@ async function collectFolderDescriptors(
     } catch (err: unknown) {
       if (isLockedAccessError(err)) throw err;
       // no folder.json, or it failed validation — skip descriptor, still recurse
+      if (!isEnoent(err)) unreadableDirs.push(subDir);
     }
 
-    result.push(...(await collectFolderDescriptors(subDir)));
+    result.push(...(await collectFolderDescriptors(subDir, unreadableDirs)));
   }
 
   return result;
@@ -475,12 +485,34 @@ async function readPriorFolderManifestDescendants(
   }
 }
 
+/**
+ * The prior entries still part of the delete, then any fresh ones they lack.
+ * A prior entry that is still live, is not in the fresh walk and no longer
+ * sits under anything being deleted was moved out since that attempt, so it is
+ * dropped: trashing or purging it would lose it.
+ *
+ * @param liveParents - The current parent of every live folder and resource.
+ */
 function mergeWithPriorManifest(
+  folderId: UUID,
   prior: TrashFolderManifestEntry[],
   fresh: TrashFolderManifestEntry[],
+  liveParents: ReadonlyMap<string, string>,
 ): TrashFolderManifestEntry[] {
-  const known = new Set(prior.map((e) => e.id));
-  return [...prior, ...fresh.filter((e) => !known.has(e.id))];
+  const freshIds = new Set(fresh.map((e) => e.id));
+  const deleting = new Set<string>([folderId]);
+  // The manifest lists a folder before its descendants, so one pass is enough.
+  const kept = prior.filter((entry) => {
+    const liveParent = liveParents.get(entry.id);
+    const isKept =
+      liveParent === undefined ||
+      freshIds.has(entry.id) ||
+      deleting.has(liveParent);
+    if (isKept && entry.kind === "folder") deleting.add(entry.id);
+    return isKept;
+  });
+  const known = new Set(kept.map((e) => e.id));
+  return [...kept, ...fresh.filter((e) => !known.has(e.id))];
 }
 
 /**
@@ -567,6 +599,133 @@ async function moveFolderDirToTrash(
   await rename(fd.dirPath, dest);
 }
 
+/** A path as a writer is told it: inside the project, never absolute. */
+function projectRelative(projectRoot: string, target: string): string {
+  return path.relative(projectRoot, target).split(path.sep).join("/");
+}
+
+/**
+ * The reference field keys a delete has to clear, read before it writes
+ * anything.
+ *
+ * @throws {DeleteRefusedError} When `project.json` cannot be read.
+ * @throws A locked-access error, as it is.
+ */
+export async function readRefFieldKeysForDelete(
+  projectRoot: string,
+): Promise<string[]> {
+  try {
+    return await getRefFieldKeysToClear(projectRoot);
+  } catch (err) {
+    if (isLockedAccessError(err)) throw err;
+    throw new DeleteRefusedError(
+      "Nothing was deleted: project.json could not be read. Repair or restore that file, then try again.",
+      { cause: err },
+    );
+  }
+}
+
+/** The closest folder whose directory holds `dirPath`, at any depth. */
+function enclosingFolder(
+  byDir: ReadonlyMap<string, FolderDescriptorEntry>,
+  foldersRoot: string,
+  dirPath: string,
+): FolderDescriptorEntry | undefined {
+  let dir = path.dirname(dirPath);
+  while (dir.length > foldersRoot.length) {
+    const found = byDir.get(dir);
+    if (found) return found;
+    dir = path.dirname(dir);
+  }
+  return undefined;
+}
+
+/**
+ * A directory name at the top of `folders/` that nothing holds: the folder's
+ * own, then with its id's first eight characters, then with its whole id, as
+ * `resource-persistence.ts` names a colliding folder.
+ */
+async function freeFolderDir(
+  foldersRoot: string,
+  fd: FolderDescriptorEntry,
+): Promise<string> {
+  const base = path.basename(fd.dirPath);
+  const names = [
+    base,
+    `${base}-${fd.folder.id.slice(0, 8)}`,
+    `${base}-${fd.folder.id}`,
+  ];
+  for (const name of names) {
+    const dir = path.join(foldersRoot, name);
+    if (!(await pathExists(dir))) return dir;
+  }
+  throw new Error(`No free folder directory for: ${fd.folder.id}`);
+}
+
+/**
+ * A folder's directory can hold directories of folders that are not under it
+ * by `parentId` (creation nests them; a move changes only `parentId`). Moves
+ * each such folder to the top of `folders/`, so that trashing a directory
+ * takes only what is being deleted. The deleted folder is moved too when it
+ * lies inside a descendant's directory, so that it can still be trashed last.
+ *
+ * Each move is one directory rename; where a folder lies means nothing, so
+ * stopping part way leaves every folder live and the delete can be retried.
+ *
+ * @throws {DeleteRefusedError} When a `folder.json` blocks the delete (before
+ * any move), or a folder cannot be moved out of the way.
+ */
+async function moveOutOtherFolders(
+  projectRoot: string,
+  folderId: UUID,
+  deletingIds: ReadonlySet<string>,
+): Promise<void> {
+  const foldersRoot = path.join(projectRoot, "folders");
+  await withMetaLock(projectRoot, async () => {
+    const unreadableDirs: string[] = [];
+    const folders = await collectFolderDescriptors(foldersRoot, unreadableDirs);
+    const byDir = new Map(folders.map((fd) => [fd.dirPath, fd]));
+    const isInDeleted = (dirPath: string): boolean => {
+      const outer = enclosingFolder(byDir, foldersRoot, dirPath);
+      return outer !== undefined && deletingIds.has(outer.folder.id);
+    };
+    const blocked = unreadableDirs.find(isInDeleted);
+    if (blocked !== undefined) {
+      const file = projectRelative(
+        projectRoot,
+        path.join(blocked, "folder.json"),
+      );
+      throw new DeleteRefusedError(
+        `Nothing was deleted: ${file} could not be read as a folder, and deleting would have taken it along. Repair or remove that file, then try again.`,
+      );
+    }
+    const leaving = folders.filter(
+      (fd) =>
+        (!deletingIds.has(fd.folder.id) || fd.folder.id === folderId) &&
+        isInDeleted(fd.dirPath),
+    );
+    // Deepest first, so no move changes the path of one still to be made.
+    for (const fd of deepestFirst(leaving)) {
+      try {
+        await rename(fd.dirPath, await freeFolderDir(foldersRoot, fd));
+      } catch (err) {
+        if (isLockedAccessError(err)) throw err;
+        throw new DeleteRefusedError(
+          `Nothing was deleted: the folder at ${projectRelative(projectRoot, fd.dirPath)} could not be moved out of the way first. Check that it is not open or read-only, then try again.`,
+          { cause: err },
+        );
+      }
+    }
+  });
+}
+
+/** Ordered so that a directory comes before any directory that holds it. */
+function deepestFirst(
+  folders: readonly FolderDescriptorEntry[],
+): FolderDescriptorEntry[] {
+  return [...folders].sort((a, b) => b.dirPath.length - a.dirPath.length);
+}
+
 /**
  * Soft-deletes a folder and every descendant folder/resource beneath it
  * (FR-3, FR-20): a plain resource delete never touches `folders/`, so a
@@ -589,7 +748,12 @@ async function moveFolderDirToTrash(
  * collision-suffix reason `collectFolderDescriptors` keeps `dirPath`).
  * Finally the target folder's own descriptor is moved the same way.
  *
- * Throws if no folder with `folderId` exists under `folders/`.
+ * Only what is under the folder by `parentId`/`folderId` is trashed: any other
+ * folder lying inside one of those directories is moved out first
+ * ({@link moveOutOtherFolders}), before anything is trashed.
+ *
+ * Throws if no folder with `folderId` exists under `folders/`, or a
+ * `folder.json` that a move to Trash would take along cannot be read.
  */
 export async function softDeleteFolder(
   projectRoot: string,
@@ -602,7 +766,7 @@ export async function softDeleteFolder(
   const allFolders = await collectFolderDescriptors(foldersRoot);
   const target = allFolders.find((f) => f.folder.id === folderId);
   if (!target) {
-    throw new Error(`Folder not found: ${folderId}`);
+    throw new FolderToDeleteNotFoundError(folderId);
   }
 
   const allResources = await getLocalResources(projectRoot);
@@ -650,9 +814,28 @@ export async function softDeleteFolder(
   // attempt wrote stays authoritative: keep its entries (and order) and add
   // any the live tree still holds that it lacks.
   const descendants = mergeWithPriorManifest(
+    folderId,
     await readPriorFolderManifestDescendants(projectRoot, folderId),
     collectDescendants(folderId),
+    new Map([
+      ...allFolders.map(
+        (fd) => [fd.folder.id, fd.folder.parentId ?? ""] as const,
+      ),
+      ...allResources.map((r) => [r.id, r.folderId ?? ""] as const),
+    ]),
   );
+
+  // Read before the first write: if the reference field keys cannot be read,
+  // the delete fails with nothing changed.
+  const resourceRefKeys = await readRefFieldKeysForDelete(projectRoot);
+
+  // Before anything is trashed: if a folder cannot be moved out of the way,
+  // the delete fails with every folder and document still live.
+  const deletingIds = new Set<string>([
+    folderId,
+    ...descendants.filter((e) => e.kind === "folder").map((e) => e.id),
+  ]);
+  await moveOutOtherFolders(projectRoot, folderId, deletingIds);
 
   // Write the manifest before moving anything, so an interrupted cascade
   // still leaves a record of what was intended (mirrors the ref record being
@@ -671,13 +854,6 @@ export async function softDeleteFolder(
   // Soft-delete every descendant resource, reusing the same nullify +
   // ref-record + softDeleteResource sequence a plain resource delete uses
   // (resource-crud-core.ts's deleteResourceCore) rather than duplicating it.
-  let resourceRefKeys: string[] = [];
-  try {
-    resourceRefKeys = await getEffectiveResourceRefFieldKeys(projectRoot);
-  } catch {
-    // Schema unreadable — proceed without nullification
-  }
-
   const resourceById = new Map(allResources.map((r) => [r.id, r]));
 
   for (const entry of descendants) {
@@ -698,26 +874,25 @@ export async function softDeleteFolder(
   }
 
   // Move every descendant folder's own descriptor into `.trash/folders/`,
-  // deepest first. The manifest lists a folder before its own descendants,
-  // and a folder's directory holds its subfolders' directories on disk, so
-  // moving a parent first carries its children with it and the later rename
-  // of a child's recorded path fails with ENOENT (observed on the unfixed
-  // tree, see experiments.md Part 2). Reverse order moves each directory
-  // out while its parent is still in place.
-  const folderById = new Map(allFolders.map((fd) => [fd.folder.id, fd]));
-  for (const entry of [...descendants].reverse()) {
-    if (entry.kind !== "folder") continue;
-    const fd = folderById.get(entry.id);
-    if (!fd) continue;
+  // deepest first on disk: a directory holds the directories nested in it,
+  // so moving an outer one first would carry the inner ones off and the later
+  // rename of their recorded paths would fail with ENOENT (observed, see
+  // experiments.md Part 2). Read again: the moves above changed paths.
+  const current = await collectFolderDescriptors(foldersRoot);
+  const leaving = current.filter(
+    (fd) => fd.folder.id !== folderId && deletingIds.has(fd.folder.id),
+  );
+  // The target's own descriptor moves last, so a retry still finds it. Each
+  // sidecar moves before its directory, so a retry after a failure between
+  // the two finds the folder still live and the sidecar already moved (absent
+  // is a no-op).
+  for (const fd of [
+    ...deepestFirst(leaving),
+    ...current.filter((fd) => fd.folder.id === folderId),
+  ]) {
     await trashFolderSidecar(projectRoot, fd.folder.id);
     await moveFolderDirToTrash(trashFoldersDir, fd);
   }
-
-  // Finally, move the target folder's own descriptor. Each sidecar moves
-  // before its directory, so a retry after a failure between the two finds
-  // the folder still live and the sidecar already moved (absent is a no-op).
-  await trashFolderSidecar(projectRoot, target.folder.id);
-  await moveFolderDirToTrash(trashFoldersDir, target);
 
   return trashRoot;
 }

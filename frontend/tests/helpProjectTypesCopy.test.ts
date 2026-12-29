@@ -23,6 +23,37 @@ function projectTypesHelpText(): string {
   return chunks.join("\n");
 }
 
+/** Every piece of text in every help topic. */
+function allHelpText(): string {
+  return HELP_TABS.flatMap((tab) =>
+    tab.blocks.flatMap((block) => {
+      if (block.type === "tip-card") return block.items.map(partsToText);
+      if (block.type === "paragraph") return [partsToText(block.content)];
+      return [];
+    }),
+  ).join("\n");
+}
+
+describe("Organizer help copy (D-61)", () => {
+  it("does not say filtering is unavailable", () => {
+    expect(allHelpText()).not.toMatch(/not (yet )?available/);
+  });
+
+  it("names the filter bar's controls", () => {
+    const text = allHelpText();
+    expect(text).toMatch(/Choose Filters/);
+    expect(text).toMatch(/Minimum words and Maximum words/);
+    expect(text).toMatch(/Advanced filters/);
+    expect(text).toMatch(/Clear all filters/);
+  });
+
+  it("says the unset card body depends on Notes being turned on", () => {
+    expect(allHelpText()).toMatch(
+      /cards show the Notes field if Notes is turned on for the project, and nothing if it is off/,
+    );
+  });
+});
+
 describe("Project Types help copy (FR-25)", () => {
   it("no longer says edits are session-only or that files must be edited by hand", () => {
     const text = projectTypesHelpText();

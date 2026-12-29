@@ -25,6 +25,8 @@ import {
   readColumnsChoice,
   type OrganizerColumnsChoice,
 } from "./organizerAxisFields";
+import { useFollowFieldKeyRename } from "../../../../src/hooks/useFollowFieldKeyRename";
+import { renameAxisField } from "../../../../src/lib/models/field-key-references";
 
 /**
  * @module useOrganizerPicks
@@ -183,6 +185,13 @@ export function useOrganizerPicks(
     defaultPicks,
     onApply,
     onSaved,
+  });
+  // Before the drop below: the picks take a renamed key first, so a date
+  // order by a renamed field is not read as lost.
+  useFollowFieldKeyRename((rename) => {
+    if (!rename.referencesFollowed) return;
+    setRowsAxis((axis) => renameAxisField(axis, rename));
+    setColumnsChoice((choice) => renameAxisField(choice, rename));
   });
   useDropLostDateOrder(columnsChoice, setColumnsChoice);
   const selectArrangement = (id: string | null): void => {

@@ -45,6 +45,7 @@ import {
   reorderGroups,
   renameFieldKey,
 } from "./metadata-schema";
+import type { FieldKeyRenameOutcome } from "./field-key-references";
 import type {
   TypeMigrationEntry,
   OptionsMigrationEntry,
@@ -249,10 +250,13 @@ export class UnknownMetadataSchemaActionError extends Error {
  *   `rename-key`'s `newKey` fails `SLUG_RE`.
  * @throws {UnknownMetadataSchemaActionError} When `request.action` is not
  *   one of the 14 known actions.
+ *
+ * `onRenamed` is called for `rename-key` with what became of the references.
  */
 export async function dispatchMetadataSchemaAction(
   projectRoot: string,
   request: MetadataSchemaDispatchRequest,
+  onRenamed?: (outcome: FieldKeyRenameOutcome) => void,
 ): Promise<MetadataSchema> {
   switch (request.action) {
     case "add-field": {
@@ -321,6 +325,7 @@ export async function dispatchMetadataSchemaAction(
         request.groupId,
         request.fieldKey,
         request.newKey,
+        onRenamed,
       );
     }
 

@@ -62,6 +62,35 @@ async function withProjectsDirEnv<T>(
   }
 }
 
+describe("POST /api/resource/[resource-id] delete refusals", () => {
+  it("answers 409 with a message naming project.json when it cannot be read", async () => {
+    const { projectsDir, projectId, projectPath } = await makeTmpProjectsDir();
+    await withProjectsDirEnv(projectsDir, async () => {
+      await fs.writeFile(path.join(projectPath, "project.json"), "{broken");
+      const resourceId = generateUUID();
+      const { POST } =
+        await import("../../app/api/resource/[resource-id]/route");
+
+      const res = await POST(
+        new Request(`http://localhost/api/resource/${resourceId}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "delete", projectId }),
+        }) as never,
+        { params: Promise.resolve({ "resource-id": resourceId }) },
+      );
+
+      expect(res.status).toBe(409);
+      const text = await res.text();
+      expect(JSON.parse(text)).toMatchObject({
+        code: "delete-refused",
+        error: expect.stringContaining("project.json") as string,
+      });
+      expect(text).not.toContain(projectsDir);
+    });
+  });
+});
+
 describe("createResourceCore — blank create regression (Feature 73, Task 1)", () => {
   it("persists no resourceSubtype key even when the request carries one", async () => {
     const { projectsDir, projectId, projectPath } = await makeTmpProjectsDir();

@@ -11,7 +11,11 @@ import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import MetadataSidebar from "../components/Sidebar/MetadataSidebar";
 import { makeStore } from "../src/store/store";
-import { setProject, setSelectedProjectId } from "../src/store/projectsSlice";
+import {
+  renameMetadataFieldKey,
+  setProject,
+  setSelectedProjectId,
+} from "../src/store/projectsSlice";
 import {
   setFolders,
   setResources,
@@ -275,6 +279,127 @@ describe("Folder metadata section in MetadataSidebar (Feature 102, Task 15)", ()
     await flushPendingEffects();
     expect(screen.queryByLabelText("Folder notes")).not.toBeInTheDocument();
     expect(getFolderMetadata).not.toHaveBeenCalled();
+  });
+});
+
+describe("Folder metadata across a field key rename (D-63)", () => {
+  function rename(
+    store: ReturnType<typeof makeStore>,
+    fieldKey: string,
+    newKey: string,
+    isOldKeyKept = false,
+  ): void {
+    const [group] = SCHEMA.groups;
+    const fields = group.fields.map((field) =>
+      field.key === fieldKey ? { ...field, key: newKey } : field,
+    );
+    act(() => {
+      store.dispatch(
+        renameMetadataFieldKey.fulfilled(
+          {
+            projectId: "p",
+            schema: {
+              groups: [
+                { ...group, fields },
+                ...(isOldKeyKept
+                  ? [
+                      {
+                        id: "other",
+                        label: "Other",
+                        fields: group.fields.filter((f) => f.key === fieldKey),
+                      },
+                    ]
+                  : []),
+              ],
+            },
+            referencesFollowed: true,
+            isOldKeyKept,
+            referencesNotUpdated: [],
+          },
+          "request",
+          { projectId: "p", groupId: "g", fieldKey, newKey },
+        ),
+      );
+    });
+  }
+
+  const saveButton = (): HTMLElement =>
+    screen.getByRole("button", { name: "Save folder metadata" });
+
+  it("shows the value under the new key and keeps an unsaved edit", async () => {
+    getFolderMetadata.mockResolvedValue({
+      ...empty(),
+      fieldValues: { mood: "grim" },
+    });
+    updateFolderMetadata.mockResolvedValue(empty());
+    const store = mount();
+    const user = userEvent.setup();
+    await user.type(
+      await screen.findByRole("textbox", { name: "Mood" }),
+      "mer",
+    );
+    rename(store, "mood", "feeling");
+
+    expect(screen.getByRole("textbox", { name: "Mood" })).toHaveValue(
+      "grimmer",
+    );
+    await user.click(saveButton());
+    expect(updateFolderMetadata).toHaveBeenCalledWith("test", FOLDER.id, {
+      fieldValues: { feeling: "grimmer" },
+    });
+  });
+
+  it("carries a date still being typed to the new key", async () => {
+    getFolderMetadata.mockResolvedValue(empty());
+    updateFolderMetadata.mockResolvedValue(empty());
+    const store = mount();
+    fireEvent.change(await screen.findByRole("textbox", { name: "Founded" }), {
+      target: { value: "4 March 1847" },
+    });
+    rename(store, "founded", "begun");
+
+    expect(screen.getByRole("textbox", { name: "Founded" })).toHaveValue(
+      "4 March 1847",
+    );
+    await userEvent.setup().click(saveButton());
+    expect(updateFolderMetadata).toHaveBeenCalledWith("test", FOLDER.id, {
+      fieldValues: { begun: "1847-03-04" },
+    });
+  });
+
+  it("reads again when the rename happens during the first read", async () => {
+    let release: (value: FolderSidecarValue) => void = () => undefined;
+    getFolderMetadata.mockReturnValueOnce(
+      new Promise<FolderSidecarValue>((resolve) => {
+        release = resolve;
+      }),
+    );
+    getFolderMetadata.mockResolvedValue({
+      ...empty(),
+      fieldValues: { feeling: "grim" },
+    });
+    const store = mount();
+    rename(store, "mood", "feeling");
+    await act(async () => release({ ...empty(), fieldValues: {} }));
+
+    expect(await screen.findByRole("textbox", { name: "Mood" })).toHaveValue(
+      "grim",
+    );
+  });
+
+  it("shows the value under both keys when the old key is kept", async () => {
+    getFolderMetadata.mockResolvedValue({
+      ...empty(),
+      fieldValues: { mood: "grim" },
+    });
+    const store = mount();
+    await screen.findByRole("textbox", { name: "Mood" });
+    rename(store, "mood", "feeling", true);
+
+    const boxes = screen.getAllByRole("textbox", { name: "Mood" });
+    expect(boxes).toHaveLength(2);
+    for (const box of boxes) expect(box).toHaveValue("grim");
+    expect(saveButton()).toBeDisabled();
   });
 });
 

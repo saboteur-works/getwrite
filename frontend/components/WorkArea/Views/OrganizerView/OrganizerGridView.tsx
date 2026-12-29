@@ -396,6 +396,9 @@ export default function OrganizerGridView({
         : { kind: "folder", scope: source.scope },
       filterActive: isAnyFilterActive,
       siblingIds: siblingCards.map((card) => card.id),
+      folderIds: siblingCards
+        .filter((card) => card.type === "folder")
+        .map((card) => card.id),
       getRowCardIds: (rowKey) =>
         (gridModel?.cells ?? [])
           .filter((cell) => cell.rowKey === rowKey)

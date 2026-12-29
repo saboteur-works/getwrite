@@ -23,7 +23,7 @@ Each card shows:
 
 ## Choose what the cards show
 
-Each card can show a line under its title. Until you choose what goes there, the cards show no such line.
+Each card can show a line under its title. Until you choose what goes there, the cards show the **Notes** field if **Notes** is turned on for the project, and no such line if it is off.
 
 1. Open **Project Settings** and choose the **Organizer** tab.
 2. Under **Card body source**, choose **None**, **Text excerpt** or a field, such as **Status**, **Synopsis** or a field you added yourself.
@@ -48,7 +48,7 @@ Filters apply to one folder at a time. When you open another folder, they are cl
 
 ## Reorder the cards
 
-Drag a card by its handle to a new place among the other cards. The new order is saved, and the resource tree shows it straight away. A drag in **Folders first** also saves the folder's subfolders ahead of its other items, so the resource tree lists them that way too.
+Drag a card by its handle to a new place among the other cards. The new order is saved, and the resource tree shows it straight away. Only the card you dragged changes its place among the folder's items.
 
 You can also use the keyboard:
 
@@ -153,8 +153,7 @@ Nothing is saved after a refusal.
 
 When **Columns** is **Folders first** or **As written**, a drag reorders cards instead. With **Rows** on a field, it reorders inside one row and does not change the row field. A drop in another row is refused. To change a card's row, set **Columns** to a field or a chronological order first.
 
-- In **As written**, only the dragged card changes its place among the folder's items.
-- In **Folders first**, a drag also saves the folder's subfolders ahead of its other items.
+Only the dragged card changes its place among the folder's items. In **Folders first**, folders always show before documents, so a document dropped on a folder becomes the first document, and a folder dropped on a document becomes the last folder.
 
 Reordering is refused while a filter is on, and when the source is **This folder and subfolders** or a smart folder, because those can mix cards from several folders. Reorder in the resource tree then.
 

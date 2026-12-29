@@ -30,7 +30,7 @@ import type {
   MergeRefusalReason,
 } from "../../src/lib/models/merge-types";
 import { MERGE_REFUSAL_REASONS } from "../../src/lib/models/merge-types";
-import type { MetadataValue } from "../../src/lib/models/types";
+import type { MetadataField, MetadataValue } from "../../src/lib/models/types";
 
 /** A refusal known before the merge: the reason and, for the annotation limit, the counts. */
 export interface MergeDialogRefusal {
@@ -97,17 +97,16 @@ function dateValueText(value: MetadataValue): string {
 }
 
 /**
- * The keys of the open project's date fields. With no store, the default
+ * The open project's field definitions by key. With no store, the default
  * schema applies, as the selector does for a project with none.
  */
-function useDateFieldKeys(): ReadonlySet<string> {
+function useFieldDefinitions(): ReadonlyMap<string, MetadataField> {
   const store = React.useContext(ReactReduxContext)?.store;
   const schema = selectActiveProjectMetadataSchema(store?.getState());
-  return new Set(
+  return new Map(
     schema.groups
       .flatMap((group) => group.fields)
-      .filter((field) => field.type === "date")
-      .map((field) => field.key),
+      .map((field) => [field.key, field]),
   );
 }
 
@@ -274,12 +273,15 @@ function AnnotationSections({
 
 function SingleValueField({
   offer,
+  label,
   names,
   value,
   onChange,
   showValue,
 }: {
   offer: MetadataOffer;
+  /** The field's label, or its key when it has no definition. */
+  label: string;
   names: ReadonlyMap<string, string>;
   showValue: (value: MetadataValue) => string;
   value: string;
@@ -289,7 +291,7 @@ function SingleValueField({
   return (
     <div className="flex flex-col gap-1">
       <label htmlFor={id} className="text-sm text-gw-primary">
-        {offer.field}
+        {label}
       </label>
       <Select
         id={id}
@@ -309,11 +311,14 @@ function SingleValueField({
 
 function UnitedField({
   offer,
+  label,
   names,
   chosen,
   onToggle,
 }: {
   offer: MetadataOffer;
+  /** The field's label, or its key when it has no definition. */
+  label: string;
   names: ReadonlyMap<string, string>;
   chosen: ReadonlySet<string>;
   onToggle: (documentId: string) => void;
@@ -321,7 +326,7 @@ function UnitedField({
   return (
     <fieldset className="flex flex-col gap-1">
       <legend className="text-sm text-gw-primary">
-        {offer.field} (combined with the base document&apos;s values)
+        {label} (combined with the base document&apos;s values)
       </legend>
       {offer.values.map((v) => (
         <label
@@ -358,7 +363,7 @@ function MetadataSection({
   onUnited: (field: string, documentId: string) => void;
 }): JSX.Element | null {
   const headingId = React.useId();
-  const dateFields = useDateFieldKeys();
+  const fields = useFieldDefinitions();
   if (preview.metadata.length === 0) return null;
   const names = new Map(preview.absorbed.map((d) => [d.documentId, d.name]));
   return (
@@ -375,6 +380,7 @@ function MetadataSection({
           <UnitedField
             key={offer.field}
             offer={offer}
+            label={fields.get(offer.field)?.label ?? offer.field}
             names={names}
             chosen={choices.united[offer.field] ?? new Set<string>()}
             onToggle={(id) => onUnited(offer.field, id)}
@@ -384,7 +390,12 @@ function MetadataSection({
             key={offer.field}
             offer={offer}
             names={names}
-            showValue={dateFields.has(offer.field) ? dateValueText : valueText}
+            label={fields.get(offer.field)?.label ?? offer.field}
+            showValue={
+              fields.get(offer.field)?.type === "date"
+                ? dateValueText
+                : valueText
+            }
             value={choices.single[offer.field] ?? ""}
             onChange={(id) => onSingle(offer.field, id)}
           />

@@ -18,6 +18,7 @@ import { Provider } from "react-redux";
 import { makeStore } from "../../src/store/store";
 import TrashRefreshProvider from "../../components/Layout/TrashRefreshContext";
 import type { Project, Folder, AnyResource } from "../../src/lib/models/types";
+import { DeleteRefusedError } from "../../src/lib/models/delete-errors";
 
 /**
  * Regression coverage for Task 5 (FR-5): `page.tsx`'s `"delete"` branch must
@@ -224,6 +225,28 @@ describe("page.tsx delete branch (Task 5, FR-5)", () => {
       expect.anything(),
     );
   });
+
+  it.each([
+    ["delete-resource", deleteResourceMock, "Resource not deleted"],
+    ["delete-folder", deleteFolderMock, "Folder not deleted"],
+  ])(
+    "%s shows the reason a delete was refused",
+    async (button, mock, title) => {
+      mock.mockRejectedValueOnce(
+        new DeleteRefusedError("Nothing was deleted. Repair project.json."),
+      );
+      await renderPageWithOpenProject();
+
+      fireEvent.click(screen.getByText(button));
+
+      await waitFor(() =>
+        expect(toastErrorMock).toHaveBeenCalledWith(
+          title,
+          "Nothing was deleted. Repair project.json.",
+        ),
+      );
+    },
+  );
 
   it("removes the resource from state and shows a success toast when deleteResource succeeds", async () => {
     deleteResourceMock.mockResolvedValueOnce(undefined);

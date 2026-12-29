@@ -6,6 +6,10 @@ import {
   isResourceId,
   respondInvalidResourceId,
 } from "../../../../../src/lib/models/resource-id";
+import {
+  DeleteRefusedError,
+  respondDeleteRefused,
+} from "../../../../../src/lib/models/delete-errors";
 
 interface DeleteResourceBody {
   projectId: string;
@@ -33,7 +37,12 @@ async function handlePost(
   const resolved = resolveProjectPath(body.projectId);
   if (resolved instanceof Response) return resolved;
 
-  await deleteResourceCore(body.projectId, resourceId);
+  try {
+    await deleteResourceCore(body.projectId, resourceId);
+  } catch (err) {
+    if (err instanceof DeleteRefusedError) return respondDeleteRefused(err);
+    throw err;
+  }
 
   return NextResponse.json({ message: "Resource deleted successfully" });
 }

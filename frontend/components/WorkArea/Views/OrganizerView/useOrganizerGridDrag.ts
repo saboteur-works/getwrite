@@ -309,8 +309,10 @@ export interface UseOrganizerGridDragOptions {
   orderDrop?: {
     source: OrderDropSource;
     filterActive: boolean;
-    /** Full unfiltered direct children of the browsed folder, in order. */
+    /** Full unfiltered direct children of the browsed folder, in tree order. */
     siblingIds: readonly string[];
+    /** Which of the siblings are folders. */
+    folderIds: readonly string[];
     /** Cards of one row band, in the order shown. */
     getRowCardIds: (rowKey: string) => readonly string[];
   };
@@ -430,26 +432,39 @@ export function useOrganizerGridDrag(
     [],
   );
 
+  /** The last drag-over text, so that the same text is not announced again. */
+  const lastOverText = React.useRef<string | null>(null);
+
   const announcements = React.useMemo<Announcements>(() => {
     const title = (id: string | number): string => {
       const parsed = parseCardDraggableId(String(id));
       return parsed ? optionsRef.current.getCardTitle(parsed.cardId) : "Card";
     };
-    const overLabel = (over: { id: string | number } | null): string | null => {
-      if (!over) return null;
+    const overText = (
+      activeDragId: string,
+      over: { id: string | number } | null,
+    ): string => {
+      const t = title(activeDragId);
+      const overId = over ? String(over.id) : null;
       const cell =
-        parseCellDroppableId(String(over.id)) ??
-        parseCardDraggableId(String(over.id));
-      return cell ? describeCell(optionsRef.current, cell) : null;
+        overId === null
+          ? null
+          : (parseCellDroppableId(overId) ?? parseCardDraggableId(overId));
+      if (!cell) return `${t} is not over a cell.`;
+      const active = parseCardDraggableId(activeDragId);
+      const resolved = resolve(activeDragId, overId);
+      return `${t} is over ${describeOver(optionsRef.current, active, cell, resolved)}`;
     };
     return {
-      onDragStart: ({ active }) =>
-        `Picked up ${title(active.id)}. Use the arrow keys to move between cells, Space to drop, Escape to cancel.`,
+      onDragStart: ({ active }) => {
+        lastOverText.current = null;
+        return `Picked up ${title(active.id)}. Use the arrow keys to move between cells, Space to drop, Escape to cancel.`;
+      },
       onDragOver: ({ active, over }) => {
-        const label = overLabel(over);
-        return label === null
-          ? `${title(active.id)} is not over a cell.`
-          : `${title(active.id)} is over ${label}.`;
+        const text = overText(String(active.id), over);
+        if (text === lastOverText.current) return undefined;
+        lastOverText.current = text;
+        return text;
       },
       onDragEnd: ({ active, over }) => {
         const t = title(active.id);
@@ -527,6 +542,66 @@ function describeCell(
   return named.length > 0 ? named.join(", ") : "the list";
 }
 
+/**
+ * Whether stored `order` shows as "Folders first": on "This folder" only; it is
+ * "As written" elsewhere (telling-and-date-order SR-15).
+ */
+function isFoldersFirst(o: UseOrganizerGridDragOptions): boolean {
+  const source = o.orderDrop?.source;
+  return (
+    o.columns.axis === "order" &&
+    source?.kind === "folder" &&
+    source.scope === "children"
+  );
+}
+
+/**
+ * What follows "is over": the cell, then in an order, where Columns names no
+ * column, what a drop there would do (D-62).
+ */
+function describeOver(
+  o: UseOrganizerGridDragOptions,
+  active: (OrganizerDropCoordinates & { cardId: string }) | null,
+  cell: OrganizerDropCoordinates,
+  resolved: Resolved,
+): string {
+  const label = describeCell(o, cell);
+  if (!active || !isOrderAxis(o.columns.axis)) return `${label}.`;
+  if (resolved.kind === "refused") {
+    const { message } = resolved;
+    return `${label}. ${message.endsWith(".") ? message : `${message}.`}`;
+  }
+  if (isSourceOrderAxis(o.columns.axis)) {
+    return `${label}${describePosition(o, active, resolved)}.`;
+  }
+  return resolved.kind === "field"
+    ? `${label}. A drop here sets the row's field only, and changes no date.`
+    : `${label}. A drop here changes nothing.`;
+}
+
+/** The place, among the cards of its row, that a drop would leave the card in. */
+function describePosition(
+  o: UseOrganizerGridDragOptions,
+  active: OrganizerDropCoordinates & { cardId: string },
+  resolved: Resolved,
+): string {
+  const rowCardIds = o.orderDrop?.getRowCardIds(active.rowKey) ?? [];
+  let shown = rowCardIds;
+  if (resolved.kind === "order") {
+    const inRow = new Set(rowCardIds);
+    shown = resolved.newChildIds.filter((id) => inRow.has(id));
+    if (isFoldersFirst(o)) {
+      const folders = new Set(o.orderDrop?.folderIds);
+      shown = [
+        ...shown.filter((id) => folders.has(id)),
+        ...shown.filter((id) => !folders.has(id)),
+      ];
+    }
+  }
+  const at = shown.indexOf(active.cardId);
+  return at === -1 ? "" : `, position ${at + 1} of ${shown.length}`;
+}
+
 function resolveOrder(
   o: UseOrganizerGridDragOptions,
   active: OrganizerDropCoordinates & { cardId: string },
@@ -536,17 +611,12 @@ function resolveOrder(
 ): Resolved {
   if (!o.orderDrop) return { kind: "refused", message: UNMOVABLE };
   const { source } = o.orderDrop;
-  // Stored `order` is "Folders first" on "This folder" and "As written"
-  // elsewhere (telling-and-date-order SR-15).
-  const isFoldersFirst =
-    o.columns.axis === "order" &&
-    source.kind === "folder" &&
-    source.scope === "children";
   const result = resolveOrderDrop({
     source,
-    order: isFoldersFirst ? "folders-first" : "as-written",
+    order: isFoldersFirst(o) ? "folders-first" : "as-written",
     filterActive: o.orderDrop.filterActive,
     siblingIds: o.orderDrop.siblingIds,
+    folderIds: o.orderDrop.folderIds,
     activeCardId: active.cardId,
     activeRowKey: active.rowKey,
     overRowKey: overCell.rowKey,

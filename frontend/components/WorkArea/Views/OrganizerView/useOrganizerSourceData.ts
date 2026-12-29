@@ -9,6 +9,10 @@ import {
   selectResources,
 } from "../../../../src/store/resourcesSlice";
 import { useFolderRowMetadata } from "../../../../src/hooks/useFolderRowMetadata";
+import {
+  getFolderValuesVersion,
+  subscribeToFolderValues,
+} from "../../../../src/lib/folder-values-signal";
 import type { FolderRowMetadata } from "../../../../src/lib/folder-data-rows";
 import type { OrganizerSource } from "../../../../src/lib/models/organizer-grid-types";
 import {
@@ -71,7 +75,10 @@ export interface OrganizerSourceData {
   smartFolder: ReturnType<typeof useOrganizerSmartFolderCards>;
   /** The source's cards, before filters. */
   allChildren: AnyResource[];
-  /** The browsed folder's full, unfiltered direct children (what a reorder rewrites). */
+  /**
+   * The browsed folder's full, unfiltered direct children in the resource
+   * tree's order (what a reorder rewrites), whatever order the cards show in.
+   */
   siblingCards: AnyResource[];
   /** Same ids and order as `allChildren`; folders carry their field values. */
   filterableChildren: AnyResource[];
@@ -130,9 +137,9 @@ export function useOrganizerSourceData(options: {
   const siblingCards = React.useMemo(
     () =>
       browsedFolderId
-        ? listChildrenSource(browsedFolderId, allItems, childOrder).cards
+        ? listChildrenSource(browsedFolderId, allItems, "as-written").cards
         : [],
-    [browsedFolderId, allItems, childOrder],
+    [browsedFolderId, allItems],
   );
 
   // Read for every folder card of the source (not only the shown ones),
@@ -149,7 +156,15 @@ export function useOrganizerSourceData(options: {
     [childFolderIdsKey],
   );
   const folderMetadata = useFolderRowMetadata(projectId ?? "", childFolderIds);
-  // Folder values written by a drop, until the next folder read replaces them.
+  // Folder values written by a drop, until the next folder read replaces them:
+  // one for other cards, or one asked for because stored values changed (a
+  // field key rename). A drop made while that read is in flight is kept.
+  const valuesVersion = React.useSyncExternalStore(
+    subscribeToFolderValues,
+    getFolderValuesVersion,
+    getFolderValuesVersion,
+  );
+  const savedKey = `${valuesVersion}:${childFolderIdsKey}`;
   const [folderSaved, setFolderSaved] = React.useState<{
     key: string;
     byId: Record<string, FolderRowMetadata>;
@@ -157,23 +172,23 @@ export function useOrganizerSourceData(options: {
   const recordFolderSaved = React.useCallback(
     (folderId: string, value: FolderRowMetadata): void =>
       setFolderSaved((prev) => ({
-        key: childFolderIdsKey,
+        key: savedKey,
         byId: {
-          ...(prev.key === childFolderIdsKey ? prev.byId : {}),
+          ...(prev.key === savedKey ? prev.byId : {}),
           [folderId]: value,
         },
       })),
-    [childFolderIdsKey],
+    [savedKey],
   );
   const folderMetadataById = React.useMemo(
     () =>
       folderMetadata.status === "ready"
         ? {
             ...folderMetadata.byId,
-            ...(folderSaved.key === childFolderIdsKey ? folderSaved.byId : {}),
+            ...(folderSaved.key === savedKey ? folderSaved.byId : {}),
           }
         : undefined,
-    [folderMetadata, folderSaved, childFolderIdsKey],
+    [folderMetadata, folderSaved, savedKey],
   );
   const filterableChildren = withFolderFieldValues(
     allChildren,

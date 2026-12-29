@@ -30,12 +30,10 @@
  */
 import { withoutMergedMark } from "./merge-mark-core";
 import path from "node:path";
-import type { Dirent } from "node:fs";
 import {
   atomicWriteFile,
   cp,
   exists,
-  readdir,
   readFile,
   rm,
   stat,
@@ -74,10 +72,11 @@ import { ResourceGoneError } from "./resource-gone-error";
 import { seedCreatedSource } from "./source-seeding";
 import { isLockedAccessError } from "./locked-access";
 import { removeEntityGraphPositionForEntity } from "./entity-graph-positions";
-import { renameFolderById } from "./folder-utils";
-import { getEffectiveResourceRefFieldKeys } from "./metadata-schema";
+import { readFolderDescriptorFiles, renameFolderById } from "./folder-utils";
+import { ReorderSaveError } from "./reorder-save-error";
 import {
   nullifyResourceRefs,
+  readRefFieldKeysForDelete,
   softDeleteFolder,
   softDeleteResource,
   writeTrashRefRecord,
@@ -416,16 +415,13 @@ export async function deleteResourceCore(
 ): Promise<void> {
   const projectRoot = resolveResourceProjectRootOrThrow(projectId);
 
-  // Read the resource name and resource-ref field keys before deletion.
+  // Read the resource name and resource-ref field keys before deletion. A
+  // failed read, locked access included, fails the delete with nothing
+  // changed: going on without the keys would leave references uncleared and
+  // record that there were none.
   const sidecar = await readSidecar(projectRoot, resourceId);
   const deletedName = typeof sidecar?.name === "string" ? sidecar.name : "";
-
-  let resourceRefKeys: string[] = [];
-  try {
-    resourceRefKeys = await getEffectiveResourceRefFieldKeys(projectRoot);
-  } catch {
-    // Schema unreadable — proceed without nullification
-  }
+  const resourceRefKeys = await readRefFieldKeysForDelete(projectRoot);
 
   const clearedEntries = await nullifyResourceRefs(
     projectRoot,
@@ -976,18 +972,77 @@ export class ReorderProjectNotFoundError extends Error {
   }
 }
 
+export { ReorderSaveError };
+
 /**
- * Thrown by {@link reorderResourcesCore} after its sidecar loop when one or
- * more resource sidecars could not be saved. The other sidecars were saved;
- * `failedIds` names the ones that were not (note_51c813c1).
+ * Writes each folder's new position and parent into its `folder.json`,
+ * wherever under `folders/` it lies; no directory moves. The files are read
+ * once, under the project meta lock.
+ *
+ * @returns The ids that were not saved: not found, or not written.
+ * @throws A locked-access error, at once.
  */
-export class ReorderSaveError extends Error {
-  readonly failedIds: string[];
-  constructor(failedIds: string[]) {
-    super(`Could not save the new order for ${failedIds.length} resource(s).`);
-    this.name = "ReorderSaveError";
-    this.failedIds = failedIds;
+async function saveFolderOrder(
+  projectRoot: string,
+  folderOrder: readonly ReorderFolderEntry[],
+): Promise<string[]> {
+  if (folderOrder.length === 0) return [];
+  const saved = new Set<string>();
+  try {
+    await withMetaLock(projectRoot, async () => {
+      const descriptors = await readFolderDescriptorsById(projectRoot);
+      for (const fo of folderOrder) {
+        const found = descriptors.get(fo.id);
+        if (!found) continue;
+        try {
+          // Atomic: a concurrent reader (folder listing, metadata save)
+          // must never see a half-written folder.json.
+          await atomicWriteFile(
+            found.filePath,
+            JSON.stringify(
+              {
+                ...found.data,
+                orderIndex: fo.orderIndex,
+                parentId: fo.folderId ?? null,
+              },
+              null,
+              2,
+            ),
+            "utf8",
+          );
+          saved.add(fo.id);
+        } catch (err) {
+          if (isLockedAccessError(err)) throw err;
+          console.error("folder.json update failed", fo.id, err);
+        }
+      }
+    });
+  } catch (err) {
+    if (isLockedAccessError(err)) throw err;
+    console.error("folder update error", err);
   }
+  return folderOrder.map((fo) => fo.id).filter((id) => !saved.has(id));
+}
+
+/** Every readable folder descriptor of a project, by the id it holds. */
+async function readFolderDescriptorsById(
+  projectRoot: string,
+): Promise<Map<string, { filePath: string; data: object }>> {
+  const byId = new Map<string, { filePath: string; data: object }>();
+  const reads = await readFolderDescriptorFiles(
+    path.join(projectRoot, "folders"),
+  );
+  for (const read of reads) {
+    if (!read.isRead) {
+      if (isLockedAccessError(read.error)) throw read.error;
+      continue;
+    }
+    const data: unknown = read.data;
+    if (typeof data !== "object" || data === null || !("id" in data)) continue;
+    if (typeof data.id !== "string" || byId.has(data.id)) continue;
+    byId.set(data.id, { filePath: read.filePath, data });
+  }
+  return byId;
 }
 
 /**
@@ -1012,59 +1067,12 @@ export async function reorderResourcesCore(
     throw new ReorderProjectNotFoundError();
   }
 
-  // Update folder descriptors (guarded by project-level meta lock)
-  try {
-    await withMetaLock(projectRoot, async () => {
-      const foldersDir = path.join(projectRoot, "folders");
-      const folderDirs = await readdir(foldersDir, {
-        withFileTypes: true,
-      }).catch(() => [] as Dirent[]);
+  // A failure to save does not report success: everything else is still
+  // saved, then the call rejects naming what failed. A locked-access error
+  // stops at once (every later save would fail too).
+  const failedIds = await saveFolderOrder(projectRoot, folderOrder);
 
-      for (const fo of folderOrder) {
-        for (const d of folderDirs) {
-          if (!d.isDirectory()) continue;
-          const folderJson = path.join(foldersDir, d.name, "folder.json");
-          try {
-            const parsed = JSON.parse(await readFile(folderJson, "utf8")) as {
-              id?: string;
-              orderIndex?: number;
-              parentId?: string | null;
-            };
-            if (parsed && parsed.id === fo.id) {
-              parsed.orderIndex = fo.orderIndex;
-              parsed.parentId = fo.folderId ?? null;
-              // Atomic: a concurrent reader (folder listing, metadata save)
-              // must never see a half-written folder.json.
-              await atomicWriteFile(
-                folderJson,
-                JSON.stringify(parsed, null, 2),
-                "utf8",
-              );
-              break;
-            }
-          } catch (err) {
-            // ignore missing files or parse errors for individual folders
-            // eslint-disable-next-line no-console
-            console.warn(
-              "skipping folder.json update",
-              folderJson,
-              (err as Error).message,
-            );
-          }
-        }
-      }
-    });
-  } catch (err) {
-    if (isLockedAccessError(err)) throw err;
-    // log and continue with resources
-    // eslint-disable-next-line no-console
-    console.error("folder update error", err);
-  }
-
-  // Update resource sidecars. A failure no longer reports success: the rest
-  // are still saved, then the call rejects naming the ones that failed. A
-  // locked-access error stops at once (every later save would fail too).
-  const failedIds: string[] = [];
+  // Update resource sidecars.
   for (const ro of resourceOrder) {
     try {
       // The stored value is read inside the sink; an unreadable prior

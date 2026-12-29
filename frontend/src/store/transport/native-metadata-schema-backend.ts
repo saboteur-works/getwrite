@@ -31,6 +31,7 @@ import {
   type MetadataSchemaDispatchRequest,
 } from "../../lib/models/metadata-schema-dispatch-core";
 import type { MetadataSchemaTransport } from "../metadata-schema-transport-service";
+import type { FieldKeyRenameOutcome } from "../../lib/models/field-key-references";
 
 /**
  * Resolves `projectId` to its on-disk project root via the shared plain
@@ -129,11 +130,21 @@ export function createNativeMetadataSchemaTransport(
     },
 
     renameFieldKey(context, groupId, fieldKey, newKey) {
-      return dispatch(context, {
-        action: "rename-key",
-        groupId,
-        fieldKey,
-        newKey,
+      return run(async () => {
+        const projectRoot = resolveProjectRootOrThrow(context.projectId);
+        let outcome: FieldKeyRenameOutcome = {
+          referencesFollowed: false,
+          isOldKeyKept: false,
+          referencesNotUpdated: [],
+        };
+        const schema = await dispatchMetadataSchemaAction(
+          projectRoot,
+          { action: "rename-key", groupId, fieldKey, newKey },
+          (reported) => {
+            outcome = reported;
+          },
+        );
+        return { schema, ...outcome };
       });
     },
 
