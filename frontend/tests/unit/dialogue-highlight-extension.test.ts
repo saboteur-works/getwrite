@@ -74,6 +74,42 @@ describe("buildDialogueHighlightDecorations", () => {
     ).toEqual(['"speech"']);
   });
 
+  it.each([
+    ["single", "‘", "’"],
+    ["double", "“", "”"],
+  ] as const)(
+    "marks %s-quoted speech that holds a soft line break",
+    (quoteStyle, open, close) => {
+      const doc = schema.nodeFromJSON({
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              { type: "text", text: `${open}Come here,` },
+              { type: "hardBreak" },
+              { type: "text", text: `sit down,${close} she said.` },
+            ],
+          },
+        ],
+      });
+      const found = buildDialogueHighlightDecorations(
+        doc,
+        on(quoteStyle),
+      ).find();
+      expect(
+        found.map((d) => doc.textBetween(d.from, d.to, "\n", "|")),
+      ).toEqual([`${open}Come here,|sit down,${close}`]);
+    },
+  );
+
+  it("does not run single-quoted speech on into the next paragraph", () => {
+    const doc = docFromParagraphs("‘Come here,", "sit down,’ she said.");
+    expect(
+      buildDialogueHighlightDecorations(doc, on("single")).find(),
+    ).toHaveLength(0);
+  });
+
   it("uses the dialogue-highlight class", () => {
     const doc = docFromParagraphs('"Hi."');
     const [decoration] = buildDialogueHighlightDecorations(
