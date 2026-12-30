@@ -22,13 +22,15 @@
 - Evidence: `frontend/src/lib/models/metadata-schema.ts` (`clearField`, `clearFieldFromSidecars`)
 - Found: defect pass, 2026-12-29
 
-### D-68: The folder list hides a locked-access error
+### D-68: A folder whose file cannot be read disappears with no message
 
 - Area: resource-tree
-- What happens: Read in code, not reproduced. `readFolderTree` leaves out any folder whose `folder.json` cannot be read, whatever the reason, so a locked project's folders can look as if they do not exist. `frontend/CLAUDE.md` asks for a locked-access error to be rethrown at every catch.
-- Reproduce: Not yet run. Make the read of a `folder.json` throw a locked-access error and list the folders.
-- Evidence: `frontend/src/lib/models/folder-utils.ts` (`readFolderTree`)
-- Found: defect pass, 2026-12-29
+- What happens: `readFolderTree` leaves out any folder whose `folder.json` cannot be read, whatever the reason, and nothing tells the writer. Two cases:
+  - A damaged file. Seen in the app on 2026-12-29: with the `folder.json` of "Outline" broken, the resource tree listed the other folders and showed no sign of "Outline". With the file of a nested folder broken, the document inside it was listed at the top level instead.
+  - A locked project. Read in code, not reproduced: its folders can look as if they do not exist. `frontend/CLAUDE.md` asks for a locked-access error to be rethrown at every catch.
+- Reproduce: Replace the contents of a folder's `folder.json` with `{broken` and open the project. For the locked case, not yet run: make the read throw a locked-access error and list the folders.
+- Evidence: `frontend/src/lib/models/folder-utils.ts` (`readFolderTree`, `readFolderDescriptorFiles`)
+- Found: defect pass, 2026-12-29; widened to damaged files the same day
 
 ### D-69: The app can stay dark while its page is set to light
 
@@ -36,14 +38,6 @@
 - What happens: Measured in Chromium with no color mode chosen. After the app had run with a dark system scheme, the scheme was set to light and the page reloaded. The app stayed dark (`appshell-theme-dark`), with `getwrite-color-mode` stored as `dark`, while the page root was set to light (`gw-theme-light`). Dialogs take their colors from the page root; how one looks in this state was not checked.
 - Reproduce: With the color mode following the system, open a project in a dark scheme, switch the system to light and reload.
 - Evidence: `frontend/src/lib/user-preferences.ts` (`GLOBAL_COLOR_MODE_STORAGE_KEY`, `resolveColorModeFromAppearance`), `frontend/components/preferences/AppearanceRuntime.tsx`
-- Found: defect pass, 2026-12-29
-
-### D-70: Creating or restoring a folder can overwrite an unreadable folder file with the same name
-
-- Area: resource-tree
-- What happens: Read in code, not reproduced. When a folder is created or restored, GetWrite checks whether a folder directory with that name is already in use. An existing `folder.json` that cannot be read, a locked project's included, counts as not in use, so the new folder's file replaces it.
-- Reproduce: Not yet run. Make the `folder.json` of a top-level folder invalid, then create a folder with the same name and compare the file.
-- Evidence: `frontend/src/lib/models/resource-persistence.ts` (`readFolderDescriptorId`, `resolveFolderDir`)
 - Found: defect pass, 2026-12-29
 
 ### D-71: Renaming a field's key while a folder save is in progress may bring the old key back

@@ -2,13 +2,19 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
   createFolderResource,
   createTextResource,
   writeResourceToFile,
 } from "../../src/lib/models/resource";
+import {
+  getStorageAdapter,
+  setStorageAdapter,
+  type StorageAdapter,
+} from "../../src/lib/models/io";
+import { ProjectLockedError } from "../../src/lib/models/locked-access";
 import {
   readFolderTree,
   renameFolderById,
@@ -172,4 +178,109 @@ describe("folder slug that is not a plain name", () => {
       }
     },
   );
+});
+
+/** A `folder.json` that cannot be read is still somebody's folder (D-70). */
+describe("a folder whose folder.json cannot be read is not overwritten", () => {
+  let projectRoot: string;
+  const descriptor = (dir: string): string =>
+    path.join(projectRoot, "folders", dir, "folder.json");
+
+  async function placeUnreadable(dir: string, content: string): Promise<void> {
+    await fs.mkdir(path.dirname(descriptor(dir)), { recursive: true });
+    await fs.writeFile(descriptor(dir), content);
+  }
+
+  beforeEach(async () => {
+    projectRoot = await fs.mkdtemp(
+      path.join(os.tmpdir(), "getwrite-folder-unreadable-"),
+    );
+  });
+
+  afterEach(async () => {
+    await removeDirRetry(projectRoot);
+  });
+
+  it.each([
+    ["broken JSON", '{"id": "abc", "name": "Epis'],
+    ["an empty file", ""],
+    ["JSON with no id", '{"name": "Episode 1"}'],
+    ["JSON that is not an object", "null"],
+  ])("writes the new folder beside %s", async (_label, content) => {
+    await placeUnreadable("episode-1", content);
+
+    const folder = createFolderResource({ name: "Episode 1" });
+    await writeResourceToFile(projectRoot, folder);
+
+    expect(await fs.readFile(descriptor("episode-1"), "utf8")).toBe(content);
+    const written = await fs.readFile(
+      descriptor(`episode-1-${folder.id.slice(0, 8)}`),
+      "utf8",
+    );
+    expect(JSON.parse(written).id).toBe(folder.id);
+  });
+
+  it("writes beside a folder.json that fails to read at all", async () => {
+    // Reading a directory as a file fails with EISDIR, not ENOENT.
+    await fs.mkdir(descriptor("episode-1"), { recursive: true });
+
+    const folder = createFolderResource({ name: "Episode 1" });
+    await writeResourceToFile(projectRoot, folder);
+
+    expect((await fs.stat(descriptor("episode-1"))).isDirectory()).toBe(true);
+    const folders = await readFolderTree(path.join(projectRoot, "folders"));
+    expect((folders as Folder[]).map((f) => f.id)).toEqual([folder.id]);
+  });
+
+  it("writes nothing when every name it could use holds an unreadable file", async () => {
+    const folder = createFolderResource({ name: "Episode 1" });
+    const names = [
+      "episode-1",
+      `episode-1-${folder.id.slice(0, 8)}`,
+      `episode-1-${folder.id}`,
+    ];
+    for (const name of names) await placeUnreadable(name, "{broken");
+
+    await expect(writeResourceToFile(projectRoot, folder)).rejects.toThrow(
+      /folder/i,
+    );
+    for (const name of names) {
+      expect(await fs.readFile(descriptor(name), "utf8")).toBe("{broken");
+    }
+  });
+
+  it("uses a directory that holds no folder.json", async () => {
+    await fs.mkdir(path.dirname(descriptor("episode-1")), { recursive: true });
+
+    const folder = createFolderResource({ name: "Episode 1" });
+    await writeResourceToFile(projectRoot, folder);
+
+    expect(
+      JSON.parse(await fs.readFile(descriptor("episode-1"), "utf8")).id,
+    ).toBe(folder.id);
+  });
+
+  it("fails with the locked error, and writes nothing, in a locked project", async () => {
+    await placeUnreadable("episode-1", "sealed");
+    const locked = new ProjectLockedError("p");
+    const original = getStorageAdapter();
+    setStorageAdapter({
+      ...original,
+      readFile: () => Promise.reject(locked),
+    } as StorageAdapter);
+    try {
+      await expect(
+        writeResourceToFile(
+          projectRoot,
+          createFolderResource({ name: "Episode 1" }),
+        ),
+      ).rejects.toBe(locked);
+    } finally {
+      setStorageAdapter(original);
+    }
+    expect(await fs.readdir(path.join(projectRoot, "folders"))).toEqual([
+      "episode-1",
+    ]);
+    expect(await fs.readFile(descriptor("episode-1"), "utf8")).toBe("sealed");
+  });
 });
