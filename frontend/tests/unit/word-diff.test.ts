@@ -23,6 +23,13 @@ describe("diffWords", () => {
       net: -2,
     });
   });
+  it("counts words of any script, as countWords does", () => {
+    expect(diffWords("Мельница закрылась", "Мельница давно стоит")).toEqual({
+      added: 2,
+      deleted: 1,
+      net: 1,
+    });
+  });
   it("handles empty before", () => {
     expect(diffWords("", "a b c")).toEqual({ added: 3, deleted: 0, net: 3 });
   });

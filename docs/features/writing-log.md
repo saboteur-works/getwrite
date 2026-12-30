@@ -50,7 +50,8 @@ Word diff and blind spots
 
 `diffWords` (`frontend/src/lib/models/word-diff.ts`) computes a word-bag (multiset) difference between the previous and new plain text (`tiptapToPlainText`). Tokenization mirrors `countWords`. `added` is the words in the new text not matched in the old text; `deleted` is the reverse. Known blind spots:
 
-- Tokens are compared as exact whitespace-delimited strings, so matching is case-sensitive and punctuation-sensitive (`word,` and `word` are different tokens, as are `Word` and `word`); tokens with no word character (`\w`) are dropped.
+- Tokens are compared as exact whitespace-delimited strings, so matching is case-sensitive and punctuation-sensitive (`word,` and `word` are different tokens, as are `Word` and `word`); tokens with no letter or digit of any script, and no `_`, are dropped. `countWords` (`frontend/src/lib/word-count.ts`) uses the same rule. A run of text written without spaces (Chinese, Japanese, Thai) counts as one word.
+- The automatic "large deletion" backup (`content-loss.ts`) does not judge such text by that count: it counts each character of those scripts by itself (`measureTextSize`), so cutting a Chinese document to a fragment still takes a backup.
 - A moved paragraph logs 0 added and 0 deleted.
 - A rewrite that reuses common words undercounts against a naive replacement count.
 - A word added and then deleted between two saves is not captured, since only the saved before/after states are compared.

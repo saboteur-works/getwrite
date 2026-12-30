@@ -1,6 +1,10 @@
 import { readFile, writeFile, mkdir } from "./models/io";
 import { TipTapDocument } from "./models";
-import { tiptapToPlainText, plainTextToTiptap } from "./tiptap-text";
+import {
+  hardBreakText,
+  tiptapToPlainText,
+  plainTextToTiptap,
+} from "./tiptap-text";
 import { isLockedAccessError } from "./models/locked-access";
 export { tiptapToPlainText, plainTextToTiptap };
 
@@ -37,7 +41,36 @@ export async function persistResourceContent(
 }
 
 /**
- * Load TipTap JSON and plain text if present. Returns object with both fields (plain may be derived).
+ * For readers of `content.txt` alone: the text to use in its place when the
+ * stored document holds a hard break (see `hardBreakText`), else `undefined`.
+ * Reads only. A document that is missing gives `undefined`; one that cannot be
+ * read or parsed also does, with a warning, so the caller keeps `content.txt`.
+ *
+ * @throws A locked-access error when the project is locked or keyless.
+ */
+export async function readHardBreakText(
+  resourceDir: string,
+): Promise<string | undefined> {
+  try {
+    const raw = await readFile(`${resourceDir}/content.tiptap.json`, "utf8");
+    // Skips the parse for the usual document, which has no break.
+    if (!raw.includes('"hardBreak"')) return undefined;
+    return hardBreakText(JSON.parse(raw));
+  } catch (err) {
+    if (isLockedAccessError(err)) throw err;
+    if ((err as { code?: unknown }).code !== "ENOENT") {
+      console.warn(
+        `[content] document in ${resourceDir} unreadable: using content.txt`,
+      );
+    }
+    return undefined;
+  }
+}
+
+/**
+ * Load TipTap JSON and plain text if present. Returns object with both fields.
+ * The plain text is `content.txt`, or is derived from the document when that
+ * file is missing or the document holds a hard break. Nothing is rewritten.
  */
 export async function loadResourceContent(
   projectRoot: string,
@@ -65,6 +98,7 @@ export async function loadResourceContent(
     // if plain missing but tiptap present, derive
     if (result.tiptap) result.plainText = tiptapToPlainText(result.tiptap);
   }
+  result.plainText = hardBreakText(result.tiptap) ?? result.plainText;
   return result;
 }
 

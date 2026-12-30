@@ -14,6 +14,7 @@ import path from "node:path";
 import { removeDirRetry } from "./helpers/fs-utils";
 
 import { afterEach, describe, expect, it } from "vitest";
+import JSZip from "jszip";
 
 import { POST } from "../../app/api/compile/docx/route";
 import { generateUUID } from "../../src/lib/models/uuid";
@@ -112,6 +113,53 @@ describe("POST /api/compile/docx", () => {
     expect(res.headers.get("Content-Disposition")).toContain("my-novel.docx");
     const buf = await res.arrayBuffer();
     expect(buf.byteLength).toBeGreaterThan(0);
+  });
+
+  it("starts a new line at a hard break with no added gap, over a content.txt saved without it", async () => {
+    const projectsDir = await makeProjectsDir();
+    const projectId = generateUUID();
+    const id = "00000000-0000-4000-8000-000000000001";
+    await writeResource(
+      path.join(projectsDir, projectId),
+      id,
+      {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              { type: "text", text: "roses are red" },
+              { type: "hardBreak" },
+              { type: "text", text: "violets are blue" },
+            ],
+          },
+        ],
+      },
+      "roses are redviolets are blue",
+    );
+
+    const res = await withProjectsDir(projectsDir, () =>
+      POST(
+        compileRequest({
+          projectId,
+          resourceIds: [id],
+          resources: [{ id, name: "Poem", type: "text" }],
+          includeHeaders: false,
+          projectName: "Poems",
+        }) as never,
+      ),
+    );
+
+    const zip = await JSZip.loadAsync(await res.arrayBuffer());
+    const xml = (await zip.file("word/document.xml")?.async("string")) ?? "";
+    const paragraphs = xml.match(/<w:p>[\s\S]*?<\/w:p>/g) ?? [];
+    expect(paragraphs).toHaveLength(2);
+    for (const paragraph of paragraphs) {
+      expect(paragraph).toMatch(/w:after="0"/);
+      expect(paragraph).toMatch(/w:before="0"/);
+    }
+    expect(paragraphs[0]).toContain("roses are red<");
+    expect(paragraphs[1]).toContain("violets are blue<");
   });
 
   it("returns the uniform 400 when projectId is not a well-formed UUID", async () => {

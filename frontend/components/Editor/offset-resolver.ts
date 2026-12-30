@@ -14,18 +14,17 @@ import {
  * FR-3 of entity-mention-navigation.
  *
  * ProseMirror node-boundary positions are not plain-text character counts:
- * every non-text node (a paragraph's own open/close tokens, an inline atom
- * like `hardBreak`) consumes position space without consuming any
- * plain-text characters. Walking the document by position alone would
- * therefore drift from a plain-text offset as soon as the document has more
- * than one block or inline-break node — this module exists to bridge that
+ * a paragraph's own open and close tokens consume position space, but a
+ * paragraph break is only one plain-text character. Walking the document by
+ * position alone would therefore drift from a plain-text offset as soon as
+ * the document has more than one block — this module exists to bridge that
  * gap.
  *
  * The plain-text model this module builds deliberately mirrors
  * `tiptapToPlainText` (`src/lib/tiptap-text.ts`), the function that produced
  * the plain text a persisted mention offset was originally measured
  * against: each `paragraph`/`heading` node contributes one synthetic `"\n"`
- * after its own content, no other node type contributes a separator, and
+ * after its own content, a `hardBreak` contributes one `"\n"`, and
  * any run of trailing `"\n"`s is dropped from the very end of the document
  * (`tiptapToPlainText`'s `.replace(/\n+$/g, "")`). Matching that trim here
  * is what keeps a boundary offset's null-vs-resolved answer consistent with
@@ -64,10 +63,15 @@ function visitNode(
     return;
   }
 
-  // A leaf, non-text node (e.g. `hardBreak`) has no content to recurse into
-  // and contributes zero plain-text characters, but it still occupies one
-  // position — already accounted for by the `offsetInParent` a sibling's
-  // own `forEach` offset carries, so nothing further is needed here.
+  if (node.type.name === "hardBreak") {
+    chars.push("\n");
+    positions.push(pos);
+    return;
+  }
+
+  // Any other leaf, non-text node (e.g. an image) contributes no plain-text
+  // characters; its position is already accounted for by the `offsetInParent`
+  // of its siblings.
   if (node.content.size > 0) {
     node.forEach((child, offsetInParent) => {
       visitNode(child, pos + 1 + offsetInParent, chars, positions);
@@ -197,7 +201,9 @@ export function isOffsetStillAMention(
 
   const from = Math.max(0, position - STALENESS_CHECK_WINDOW);
   const to = Math.min(docSize, position + STALENESS_CHECK_WINDOW);
-  const surroundingText = doc.textBetween(from, to, "\n");
+  // The second "\n" is the text of a leaf such as a hard break; without it the
+  // words either side of one join and a term next to it stops matching.
+  const surroundingText = doc.textBetween(from, to, "\n", "\n");
 
   const alternation = nonEmptyTerms.map(escapeRegExp).join("|");
   const regex = new RegExp(

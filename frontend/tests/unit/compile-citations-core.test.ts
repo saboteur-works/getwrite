@@ -466,6 +466,46 @@ describe("compileDocxCore with the citations option", () => {
   });
 });
 
+// ---------------------------------------------------------------- hard breaks
+
+describe("a citation after a hard break", () => {
+  async function brokenChapter(): Promise<string> {
+    const src = await addSource(
+      "Ledger",
+      bookFields("Jane", "Smith", "The Ledger"),
+    );
+    const markId = generateUUID();
+    return addText(
+      "Chapter",
+      doc([
+        text("roses are red"),
+        { type: "hardBreak" },
+        text("violets", markId),
+        text(" are blue"),
+      ]),
+      [citing(markId, src)],
+    );
+  }
+
+  it("anchors the Word footnote after the cited words, on the second line", async () => {
+    const chapter = await brokenChapter();
+    const out = await unzip(
+      (await compileDocxCore(bodyFor([chapter]))).arrayBuffer,
+    );
+    expect(out.doc).toMatch(
+      /roses are red<\/w:t>[\s\S]*?<\/w:p>[\s\S]*?>violets<\/w:t>(?:(?!<w:t)[\s\S])*?<w:footnoteReference [\s\S]*?> are blue/,
+    );
+  });
+
+  it("puts the PDF mark after the cited words, with the lines apart", async () => {
+    const chapter = await brokenChapter();
+    const result = await compilePdfCore(bodyFor([chapter]));
+    const pages = await extractPdfPageTexts(result.arrayBuffer);
+    expect(squash(pages.join(""))).toContain("rosesareredviolets1areblue");
+    expect(pages.join("\n")).not.toContain("redviolets");
+  });
+});
+
 // ---------------------------------------------------------------- the seam
 
 describe("the Task 24 seam", () => {

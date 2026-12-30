@@ -169,6 +169,61 @@ function assertConserved(d: TipTapDocument, offset: number, result: Cut): void {
   );
 }
 
+describe("cut at and around a hard break", () => {
+  const brk: TipTapNode = { type: "hardBreak" };
+  const broken = (): TipTapDocument =>
+    doc(
+      {
+        type: "paragraph",
+        attrs: { id: "p1" },
+        content: [text("ab"), brk, text("cd")],
+      },
+      para("efg", "p2"),
+    );
+  const types = (d: TipTapDocument): string[] =>
+    (d.content[0].content ?? []).map((n) => n.type);
+
+  it("before the break: the break opens the second half", () => {
+    const r = cutOk(broken(), 2);
+    expect(types(r.first)).toEqual(["text"]);
+    expect(types(r.second)).toEqual(["hardBreak", "text"]);
+    expect(r.cutPosition).toBe(3);
+    assertValid(r.first);
+    assertValid(r.second);
+  });
+
+  it("after the break: the break closes the first half", () => {
+    const r = cutOk(broken(), 3);
+    expect(types(r.first)).toEqual(["text", "hardBreak"]);
+    expect(types(r.second)).toEqual(["text"]);
+    expect(r.cutPosition).toBe(4);
+    assertValid(r.first);
+    assertValid(r.second);
+  });
+
+  it("past the break, offsets land on the character the plain text names", () => {
+    // Plain text is "ab\ncd\nefg".
+    const inside = cutOk(broken(), 4);
+    expect(inside.first.content[0].content?.[2]?.text).toBe("c");
+    expect(inside.second.content[0].content?.[0]?.text).toBe("d");
+    const later = cutOk(broken(), 7);
+    expect(later.second.content[0].content?.[0]?.text).toBe("fg");
+    assertValid(later.first);
+  });
+
+  it("accepts the last offset and refuses one past it, with a trailing break", () => {
+    const d = doc({ type: "paragraph", content: [text("abc"), brk] });
+    expect(cutDocument(d, 4)).toEqual({
+      outcome: "failed",
+      reason: SPLIT_CUT_FAILURES.offsetOutOfRange,
+    });
+    expect(cutDocument(d, 3)).toEqual({
+      outcome: "failed",
+      reason: SPLIT_CUT_FAILURES.emptySecondHalf,
+    });
+  });
+});
+
 describe("cut inside text", () => {
   it("a paragraph: halves hold the text with nothing lost or duplicated", () => {
     const d = doc(para("Hello world there", "p1"));

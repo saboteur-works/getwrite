@@ -257,7 +257,7 @@ Writes `<projectRoot>/meta/templates/<templateId>.json` and prints `Saved templa
 The template records exactly these keys and nothing else from the resource's sidecar:
 
 - `id` (the `templateId` argument), `name`, and `type` (always `text`).
-- `plainText`: the resource body, read from the app's layout (`resources/<resourceId>/content.txt`, or text derived from `content.tiptap.json` when `content.txt` is missing).
+- `plainText`: the resource body, read from the app's layout (`resources/<resourceId>/content.txt`, or text derived from `content.tiptap.json` when `content.txt` is missing or the document holds a soft line break).
 - `userMetadata`: the sidecar's `userMetadata`, only when it has at least one key.
 - `resourceSubtype`: the sidecar's subtype (trimmed), only when the resource has one. It is recorded as a top-level key, not inside `userMetadata`.
 
@@ -267,7 +267,7 @@ The command fails, writing nothing, when the resource has no sidecar, when its t
 
 **Limitations:**
 
-- The body is saved as plain text only. Paragraph breaks survive; marks (bold, italic), headings, lists and other structure are flattened; soft line breaks (`hardBreak` nodes) contribute no text, so the text on either side of one is joined; trailing blank paragraphs are dropped. A resource created from the template therefore has plain paragraphs, not the original formatting.
+- The body is saved as plain text only. Paragraph breaks survive; marks (bold, italic), headings, lists and other structure are flattened; a soft line break (`hardBreak` node) is saved as a newline, so a resource created from the template has two paragraphs where the original had one with a break; trailing blank paragraphs and breaks are dropped. A resource created from the template therefore has plain paragraphs, not the original formatting.
 - `userMetadata` is copied as recorded. If it contains links to other resources (`resource-ref` or `multi-resource-ref` values, which are ids of resources in the source project), every resource created from the template carries those ids.
 
 **Example:**

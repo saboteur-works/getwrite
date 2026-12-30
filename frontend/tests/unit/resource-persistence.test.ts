@@ -422,6 +422,37 @@ describe("readResourceExcerpts", () => {
     await fs.writeFile(path.join(dir, "content.txt"), content, "utf8");
   }
 
+  it("keeps the words either side of a hard break apart over a content.txt saved without it", async () => {
+    const projectRoot = await fs.mkdtemp(
+      path.join(os.tmpdir(), "getwrite-excerpts-"),
+    );
+    try {
+      await writeContent(projectRoot, "r1", "redblue");
+      await fs.writeFile(
+        path.join(projectRoot, "resources", "r1", "content.tiptap.json"),
+        JSON.stringify({
+          type: "doc",
+          content: [
+            {
+              type: "paragraph",
+              content: [
+                { type: "text", text: "red" },
+                { type: "hardBreak" },
+                { type: "text", text: "blue" },
+              ],
+            },
+          ],
+        }),
+      );
+
+      const excerpts = await readResourceExcerpts(projectRoot, ["r1"]);
+
+      expect(excerpts.r1).toBe("red\nblue");
+    } finally {
+      await removeDirRetry(projectRoot);
+    }
+  });
+
   it("returns capped excerpts for resources with content and skips the rest", async () => {
     const projectRoot = await fs.mkdtemp(
       path.join(os.tmpdir(), "getwrite-excerpts-"),

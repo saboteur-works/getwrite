@@ -10,7 +10,7 @@ import { readFile } from "../../src/lib/models/io";
 import { generateUUID } from "../../src/lib/models/uuid";
 import {
   isDestructiveContentChange,
-  revisionWordCount,
+  revisionContentSize,
 } from "../../src/lib/models/content-loss";
 import type { TipTapDocument } from "../../src/lib/models/types";
 import path from "node:path";
@@ -75,10 +75,44 @@ describe("isDestructiveContentChange", () => {
     );
   });
 
+  it("treats emptying an 80-word Greek document as destructive", () => {
+    const greek = Array.from({ length: 80 }, () => "μύλος").join(" ");
+    expect(isDestructiveContentChange(greek, EMPTY_DOCUMENT)).toBe(true);
+    expect(isDestructiveContentChange(greek, "μύλος μύλος")).toBe(true);
+  });
+
+  describe("text written without spaces", () => {
+    const chinese = "磨".repeat(200);
+    const thai = "โรงสีปิด".repeat(25);
+
+    it("is destructive when 200 Chinese characters are emptied", () => {
+      expect(isDestructiveContentChange(chinese, EMPTY_DOCUMENT)).toBe(true);
+    });
+
+    it("is destructive when they are cut to a fragment", () => {
+      expect(isDestructiveContentChange(chinese, "磨坊。")).toBe(true);
+      expect(isDestructiveContentChange(thai, "โรง")).toBe(true);
+      expect(isDestructiveContentChange("か".repeat(200), "か")).toBe(true);
+    });
+
+    it("is not destructive on growth or ordinary editing", () => {
+      expect(isDestructiveContentChange(chinese, `${chinese}磨`)).toBe(false);
+      expect(isDestructiveContentChange(chinese, "磨".repeat(150))).toBe(false);
+    });
+
+    it("weighs a few such characters against the whole document", () => {
+      // Deleting a short quotation from a long English text loses little.
+      const words = Array.from({ length: 200 }, () => "word").join(" ");
+      expect(
+        isDestructiveContentChange(`${words} ${"磨".repeat(20)}`, words),
+      ).toBe(false);
+    });
+  });
+
   it("counts a legacy plain-text revision as the text it is", () => {
     // Not JSON: counted as prose rather than read as an empty document, which
     // would make every save against a legacy revision look destructive.
-    expect(revisionWordCount("one two three")).toBe(3);
+    expect(revisionContentSize("one two three")).toBe(3);
     expect(isDestructiveContentChange("one two three", documentOf(3))).toBe(
       false,
     );

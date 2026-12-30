@@ -472,4 +472,87 @@ describe("entity mention navigation — end-to-end click-to-jump (FR-3, FR-4, FR
 
     unsubscribe();
   }, 20000);
+
+  it("jumps to a mention after a hard break and highlights only the name", async () => {
+    const brokenDoc = {
+      type: "doc" as const,
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "The garden was quiet." },
+            { type: "hardBreak" },
+            { type: "text", text: "Aria" },
+            { type: "hardBreak" },
+            { type: "text", text: "sang." },
+          ],
+        },
+      ],
+    };
+    const resource = createTextResource({
+      name: "Aria",
+      plainText: "The garden was quiet.\nAria\nsang.",
+    });
+    resource.tiptap = brokenDoc;
+    await writeResourceToFile(PROJECT_ROOT, resource);
+    await writeSidecar(PROJECT_ROOT, resource.id, {
+      name: "Aria",
+      entityKind: "character",
+      aliases: [],
+    });
+    await enqueueIndex(PROJECT_ROOT, resource.id);
+    await flushIndexer(2000);
+
+    const rows = await getEntityMentionedIn(PROJECT_ROOT, resource.id);
+    expect(rows[0].offsets).toEqual([22]);
+    mockedGetEntityAliasTable.mockResolvedValue(
+      await buildEntityAliasTable(PROJECT_ROOT),
+    );
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const body = input.toString().includes("/mentioned-in")
+        ? { mentionedIn: rows }
+        : {};
+      return { ok: true, json: async () => body } as Response;
+    });
+
+    resource.entityKind = "character";
+    const store = makeStore();
+    store.dispatch(
+      setProject({ id: PROJECT_ID, name: "Fixture", rootPath: PROJECT_ROOT }),
+    );
+    store.dispatch(setSelectedProjectId(PROJECT_ID));
+    store.dispatch(setResources([resource]));
+    store.dispatch(setSelectedResourceId(resource.id));
+    await store.dispatch(fetchEntityAliasTable(PROJECT_ID));
+
+    const editor = mountEditor(brokenDoc);
+    setActiveEditor(editor);
+    setActiveEditorResourceId(resource.id);
+    render(
+      // See the first case for why `children` is passed as a prop.
+      // eslint-disable-next-line react/no-children-prop
+      React.createElement(Provider, {
+        store,
+        children: React.createElement(
+          EntityMentionsProvider,
+          null,
+          React.createElement(EntityMentionsSection),
+        ),
+      }),
+    );
+
+    fireEvent.click(await screen.findByLabelText("Expand Aria mentions"));
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: normalizedNameMatcher(rows[0].snippets[0]),
+      }),
+    );
+
+    // Paragraph opens at 0; 21 characters and the break put "Aria" at 23.
+    await waitFor(() => {
+      expect(readJumpHighlightSpans(editor)).toEqual([{ from: 23, to: 27 }]);
+    });
+    expect(editor.state.doc.textBetween(23, 27)).toBe("Aria");
+    expect(toastError).not.toHaveBeenCalled();
+  });
 });

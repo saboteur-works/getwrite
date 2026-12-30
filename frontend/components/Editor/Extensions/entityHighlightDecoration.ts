@@ -282,16 +282,18 @@ function collectTextBlocks(
     const segments: TextSegment[] = [];
     let blockText = "";
     node.forEach((child, offsetInParent) => {
-      if (!child.isText || !child.text) return;
-      segments.push({ text: child.text, pos: pos + 1 + offsetInParent });
-      blockText += child.text;
+      // A hard break is one position and one "\n", as in the indexed text, so
+      // the words either side of it stay apart.
+      const text = child.type.name === "hardBreak" ? "\n" : child.text;
+      if (!text) return;
+      segments.push({ text, pos: pos + 1 + offsetInParent });
+      blockText += text;
     });
 
     if (blockText) blocks.push({ blockText, segments });
 
-    // Don't descend further — text nodes are leaves and every other child a
-    // textblock can contain (inline atoms with no text) contributes nothing
-    // to matching.
+    // Don't descend further — text nodes are leaves and no other child a
+    // textblock can contain contributes anything to matching.
     return false;
   });
 

@@ -6,6 +6,7 @@ import { readFolderTree } from "./folder-utils";
 import { migrateProjectOnLoad } from "./metadata-schema";
 import { countWords } from "../word-count";
 import { tiptapToPlainText } from "../tiptap-text";
+import { readHardBreakText } from "../tiptap-utils";
 import type { TipTapDocument } from "./types";
 
 /**
@@ -28,11 +29,15 @@ function isMissingEntryError(error: unknown): boolean {
  * count instead of counting zero. A missing `content.txt` used to fail the
  * whole project open with ENOENT; the editor reads the canonical revision, not
  * this file. Any other read failure (including a locked project) propagates.
+ * A document with a hard break is read for its text instead (see
+ * `readHardBreakText`).
  */
 async function readListPlainText(
   resourcesDir: string,
   id: string,
 ): Promise<string | null> {
+  const broken = await readHardBreakText(path.join(resourcesDir, id));
+  if (broken !== undefined) return broken;
   try {
     return await readFile(path.join(resourcesDir, id, "content.txt"), "utf-8");
   } catch (error) {

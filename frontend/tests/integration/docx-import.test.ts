@@ -11,6 +11,7 @@ import fs from "node:fs/promises";
 import crypto from "node:crypto";
 import os from "node:os";
 import path from "node:path";
+import { Document, Packer, Paragraph, TextRun } from "docx";
 import {
   importDocxProject,
   UnknownProjectTypeError,
@@ -288,6 +289,48 @@ describe("importDocxProject — single-file source, multi-heading.docx (FR-2)", 
   it("falls back to the source file's basename when no core title/name is supplied", async () => {
     const project = await readProjectJson(projectRoot);
     expect(project.name).toBe("multi-heading");
+  });
+});
+
+describe("importDocxProject — a manual line break", () => {
+  it("keeps the words either side of the break apart in the saved text", async () => {
+    const projectRoot = await mkTempProjectRoot("getwrite-docx-import-break-");
+    const workDir = path.dirname(projectRoot);
+    try {
+      const sourcePath = path.join(workDir, "poem.docx");
+      const source = new Document({
+        sections: [
+          {
+            children: [
+              new Paragraph({
+                children: [
+                  new TextRun("roses are red"),
+                  new TextRun({ text: "violets are blue", break: 1 }),
+                ],
+              }),
+            ],
+          },
+        ],
+      });
+      await fs.writeFile(sourcePath, await Packer.toBuffer(source));
+      await importDocxProject({
+        sourcePath,
+        projectRoot,
+        hostedAuthActive: false,
+      });
+      await flushIndexer();
+
+      const [poem] = (await readAllResources(projectRoot)).filter(
+        (r) => r.type === "text",
+      );
+      const saved = await fs.readFile(
+        path.join(projectRoot, "resources", poem.id, "content.txt"),
+        "utf8",
+      );
+      expect(saved).toBe("roses are red\nviolets are blue");
+    } finally {
+      await fs.rm(workDir, { recursive: true, force: true });
+    }
   });
 });
 

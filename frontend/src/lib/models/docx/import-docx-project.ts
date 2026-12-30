@@ -321,7 +321,10 @@ function flattenDocumentPlainText(document: DocxTipTapDocument): string {
   return document.content
     .map((block) =>
       block.content
-        .map((inline) => (inline.type === "text" ? inline.text : ""))
+        .map((inline) => {
+          if (inline.type === "hardBreak") return "\n";
+          return inline.type === "text" ? inline.text : "";
+        })
         .join(""),
     )
     .join("\n\n");

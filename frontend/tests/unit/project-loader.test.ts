@@ -399,6 +399,60 @@ describe("loadProjectFromDisk", () => {
     }
   });
 
+  it("counts the words either side of a hard break over a content.txt saved without it", async () => {
+    const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "gw-loader-break-"));
+    try {
+      await createAndAssertProject(
+        {
+          id: "test-loader-break",
+          name: "Loader Break Test",
+          folders: [{ name: "Workspace", special: true }],
+        },
+        { projectRoot: tmp, name: "Break Project" },
+      );
+      const id = "6a6a6a6a-6a6a-4a6a-8a6a-6a6a6a6a6a6a";
+      const dir = path.join(tmp, "resources", id);
+      await fs.mkdir(dir, { recursive: true });
+      await fs.mkdir(path.join(tmp, "meta"), { recursive: true });
+      await fs.writeFile(path.join(dir, "content.txt"), "red rosesblue sky");
+      await fs.writeFile(
+        path.join(dir, "content.tiptap.json"),
+        JSON.stringify({
+          type: "doc",
+          content: [
+            {
+              type: "paragraph",
+              content: [
+                { type: "text", text: "red roses" },
+                { type: "hardBreak" },
+                { type: "text", text: "blue sky" },
+              ],
+            },
+          ],
+        }),
+      );
+      await fs.writeFile(
+        path.join(tmp, "meta", `resource-${id}.meta.json`),
+        JSON.stringify({
+          id,
+          type: "text",
+          name: "Poem",
+          slug: "poem",
+          createdAt: "2026-01-01T00:00:00.000Z",
+          orderIndex: 0,
+        }),
+      );
+      await flushIndexer();
+
+      const loaded = await loadProjectFromDisk(tmp);
+      const poem = loaded.resources.find((r) => r.id === id);
+      expect(poem?.plaintext).toBe("red roses\nblue sky");
+      expect((poem as { wordCount?: number }).wordCount).toBe(4);
+    } finally {
+      await removeDirRetry(tmp);
+    }
+  });
+
   it("gives a Source its plain text and a counted wordCount, as for text (Feature 102 FR-28)", async () => {
     const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "gw-loader-source-"));
     try {

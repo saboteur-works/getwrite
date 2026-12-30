@@ -17,7 +17,7 @@
  * It reads and writes nothing.
  */
 import { tiptapToPlainText } from "../tiptap-utils";
-import { countWords } from "../word-count";
+import { measureTextSize } from "../word-count";
 import type { TipTapDocument } from "../models";
 
 /**
@@ -42,19 +42,23 @@ export const DESTRUCTIVE_SURVIVING_RATIO = 0.5;
 export const MIN_WORDS_LOST = 10;
 
 /**
- * Counts the words in a stored revision body.
+ * Measures the text in a stored revision body with `measureTextSize`: its
+ * words, counting each character of a script written without spaces by itself.
+ * A Chinese paragraph is one "word" to the word counter, so judging loss by
+ * that count would miss a document cut to a fragment. The thresholds here
+ * apply to this measure, which equals the word count for spaced text.
  *
  * Revision content is normally serialized TipTap JSON, but legacy revisions
- * hold raw plain text; anything that does not parse as a document is counted
+ * hold raw plain text; anything that does not parse as a document is measured
  * as the text it is rather than treated as empty, which would otherwise read
  * as total loss and snapshot on every save.
  */
-export function revisionWordCount(content: string): number {
+export function revisionContentSize(content: string): number {
   let parsed: unknown;
   try {
     parsed = JSON.parse(content);
   } catch {
-    return countWords(content);
+    return measureTextSize(content);
   }
 
   if (
@@ -62,10 +66,10 @@ export function revisionWordCount(content: string): number {
     typeof parsed !== "object" ||
     (parsed as { type?: unknown }).type !== "doc"
   ) {
-    return countWords(content);
+    return measureTextSize(content);
   }
 
-  return countWords(tiptapToPlainText(parsed as TipTapDocument));
+  return measureTextSize(tiptapToPlainText(parsed as TipTapDocument));
 }
 
 /**
@@ -88,14 +92,14 @@ export function isDestructiveContentChange(
   previous: string,
   next: string,
 ): boolean {
-  const previousWords = revisionWordCount(previous);
-  if (previousWords === 0) return false;
+  const previousSize = revisionContentSize(previous);
+  if (previousSize === 0) return false;
 
-  const nextWords = revisionWordCount(next);
-  if (nextWords === 0) return true;
+  const nextSize = revisionContentSize(next);
+  if (nextSize === 0) return true;
 
-  const lost = previousWords - nextWords;
+  const lost = previousSize - nextSize;
   if (lost < MIN_WORDS_LOST) return false;
 
-  return nextWords <= previousWords * DESTRUCTIVE_SURVIVING_RATIO;
+  return nextSize <= previousSize * DESTRUCTIVE_SURVIVING_RATIO;
 }
