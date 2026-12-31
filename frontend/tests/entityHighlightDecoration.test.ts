@@ -75,6 +75,30 @@ describe("computeEntityHighlightRanges — plain vs needs-attention classificati
     expect(ranges[0].entityIds).toEqual(["e1"]);
   });
 
+  it("finds a name on either side of a hard break, at its own position", () => {
+    const doc = docFromContent([
+      {
+        type: "paragraph",
+        content: [
+          { type: "text", text: "Then came Aria" },
+          { type: "hardBreak" },
+          { type: "text", text: "Borin sang." },
+        ],
+      },
+    ]);
+    const table = buildAliasTable([
+      { entityId: "e1", name: "Aria" },
+      { entityId: "e2", name: "Borin" },
+    ]);
+
+    const ranges = computeEntityHighlightRanges(doc, table);
+
+    expect(ranges.map((r) => doc.textBetween(r.from, r.to))).toEqual([
+      "Aria",
+      "Borin",
+    ]);
+  });
+
   it("renders a short/common-word-flagged alias as needs-attention", () => {
     // "May" is on entity-noise-check.ts's fixed common-word list.
     const doc = docFromText("May opened the letter slowly.");

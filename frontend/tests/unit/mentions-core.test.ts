@@ -117,6 +117,62 @@ describe("getResourceMentions (FR-9)", () => {
 });
 
 describe("getEntityMentionedIn (FR-10)", () => {
+  it("recomputes offsets indexed before a hard break counted, without rewriting the index", async () => {
+    const projectRoot = await makeTmpProjectRoot();
+    const ariaId = "entity-aria";
+    const borinId = "entity-borin";
+    const sceneId = "scene-broken";
+    await writeSidecar(projectRoot, ariaId, {
+      id: ariaId,
+      name: "Aria",
+      entityKind: "character",
+    });
+    await writeSidecar(projectRoot, borinId, {
+      id: borinId,
+      name: "Borin",
+      entityKind: "character",
+      aliases: ["Aria"],
+    });
+    await writeSidecar(projectRoot, sceneId, { id: sceneId, name: "Scene" });
+    // The alias table finds entities by their resource directory.
+    await writeResourceContent(projectRoot, ariaId, "");
+    await writeResourceContent(projectRoot, borinId, "");
+    await writeResourceContent(projectRoot, sceneId, "one twothen Aria left");
+    await fs.writeFile(
+      path.join(projectRoot, "resources", sceneId, "content.tiptap.json"),
+      JSON.stringify({
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              { type: "text", text: "one two" },
+              { type: "hardBreak" },
+              { type: "text", text: "then Aria left" },
+            ],
+          },
+        ],
+      }),
+      "utf8",
+    );
+    // Offsets into the joined text: "Aria" at 12, not 13.
+    const stale = {
+      [sceneId]: [
+        { entityId: ariaId, resourceId: sceneId, count: 1, offsets: [12] },
+        { entityId: borinId, resourceId: sceneId, count: 1, offsets: [12] },
+      ],
+    };
+    await persistMentionIndex(projectRoot, stale);
+    const indexFile = path.join(projectRoot, "meta", "index", "mentions.json");
+    const storedBefore = await fs.readFile(indexFile, "utf8");
+
+    const [row] = await getEntityMentionedIn(projectRoot, ariaId);
+
+    expect(row.offsets).toEqual([13]);
+    expect(row.ambiguousWith).toEqual([["Borin"]]);
+    expect(await fs.readFile(indexFile, "utf8")).toBe(storedBefore);
+  });
+
   it("returns every resource mentioning an entity, one snippet per occurrence", async () => {
     const projectRoot = await makeTmpProjectRoot();
     const ariaId = "entity-aria";

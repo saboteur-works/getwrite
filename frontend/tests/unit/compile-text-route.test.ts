@@ -114,6 +114,44 @@ describe("POST /api/compile/text", () => {
     expect(json.text).toContain("hello there");
   });
 
+  it("shows a hard break as one line break, even over a content.txt saved without it", async () => {
+    const projectsDir = await makeProjectsDir();
+    const projectId = generateUUID();
+    const id = "00000000-0000-4000-8000-000000000001";
+    await writeResource(
+      path.join(projectsDir, projectId),
+      id,
+      {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              { type: "text", text: "roses are red" },
+              { type: "hardBreak" },
+              { type: "text", text: "violets are blue" },
+            ],
+          },
+        ],
+      },
+      "roses are redviolets are blue",
+    );
+
+    const res = await withProjectsDir(projectsDir, () =>
+      POST(
+        compileRequest({
+          projectId,
+          resourceIds: [id],
+          resources: [{ id, name: "Poem", type: "text" }],
+          includeHeaders: false,
+          projectName: "Poems",
+        }) as never,
+      ),
+    );
+
+    expect((await res.json()).text).toBe("roses are red\nviolets are blue");
+  });
+
   it("returns the uniform 400 when projectId is not a well-formed UUID", async () => {
     const projectsDir = await makeProjectsDir();
 

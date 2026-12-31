@@ -117,6 +117,8 @@ Keyed by `resourceId` so a resource's own mentions are a direct lookup; `invertM
 
 **Storage**: `<projectRoot>/meta/index/mentions.json`
 
+**Soft line breaks**: a `hardBreak` is one `\n` in a resource's plain text (`tiptapToPlainText`), and offsets count it. A `content.txt` saved by an earlier release has the words either side of a break joined; readers derive the text from `content.tiptap.json` for a document that holds a break, and rewrite nothing. `getEntityMentionedIn` also finds such a resource's mentions again in that text. The stored indexes (`inverted.json`, `mentions.json` and so the roster counts, co-occurrence and proximity) stay as written until the resource is saved or the project reindexed.
+
 Testing and determinism
 
 - `flushIndexer()` is exported and used in unit tests to wait for background indexing to complete before test cleanup (this avoids `ENOTEMPTY` directory errors on some platforms).

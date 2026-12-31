@@ -20,6 +20,7 @@ import {
 import { validateResource } from "./resource-factory";
 import { plainTextToTipTapDocument } from "./tiptap-doc";
 import { countWords } from "../word-count";
+import { readHardBreakText } from "../tiptap-utils";
 import { writeSidecar } from "./sidecar";
 import { isLockedAccessError } from "./locked-access";
 import type {
@@ -299,14 +300,12 @@ export const getLocalResources = async (
       ) {
         return r;
       }
-      const contentPath = path.join(
-        projectPath,
-        "resources",
-        r.id,
-        "content.txt",
-      );
+      const resourceDir = path.join(projectPath, "resources", r.id);
+      const contentPath = path.join(resourceDir, "content.txt");
       if (!(await exists(contentPath))) return r;
-      const plain = await readFile(contentPath, "utf-8");
+      const plain =
+        (await readHardBreakText(resourceDir)) ??
+        (await readFile(contentPath, "utf-8"));
       return { ...r, wordCount: countWords(plain) } as TextResource;
     }),
   );
@@ -335,14 +334,17 @@ export const readResourceExcerpts = async (
   const cap = maxChars > 0 ? maxChars : 200;
   const excerpts: Record<string, string> = {};
   for (const id of resourceIds) {
-    const contentPath = path.join(projectPath, "resources", id, "content.txt");
+    const resourceDir = path.join(projectPath, "resources", id);
+    const contentPath = path.join(resourceDir, "content.txt");
     let content: string;
     try {
       // Reads the whole content.txt via the storage adapter rather than a
       // bounded fd prefix. Excerpt targets are small text resources capped by
       // `cap`, so loading the file in full is acceptable and keeps the read on
       // the tenant adapter (no direct fd ops the adapter can't model).
-      content = await readFile(contentPath, "utf-8");
+      content =
+        (await readHardBreakText(resourceDir)) ??
+        (await readFile(contentPath, "utf-8"));
     } catch {
       continue; // no content.txt (folder/media) or unreadable
     }

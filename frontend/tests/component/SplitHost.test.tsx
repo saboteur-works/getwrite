@@ -315,6 +315,38 @@ describe("plainTextOffsetAtPosition", () => {
   });
 });
 
+describe("plainTextOffsetAtPosition with hard breaks", () => {
+  const breakSchema = new Schema({
+    nodes: {
+      doc: { content: "block+" },
+      paragraph: { group: "block", content: "inline*" },
+      hardBreak: { group: "inline", inline: true },
+      text: { group: "inline" },
+    },
+  });
+  const doc: TipTapDocument = {
+    type: "doc",
+    content: [
+      {
+        type: "paragraph",
+        content: [
+          { type: "text", text: "ab" },
+          { type: "hardBreak" },
+          { type: "text", text: "cd" },
+          { type: "hardBreak" },
+        ],
+      },
+    ],
+  };
+
+  it("counts one unit for a break before the cursor, capped at the trimmed length", () => {
+    const pmDoc = breakSchema.nodeFromJSON(doc);
+    expect(
+      [1, 2, 3, 4, 5, 6, 7].map((pos) => plainTextOffsetAtPosition(pmDoc, pos)),
+    ).toEqual([0, 1, 2, 3, 4, 5, 5]);
+  });
+});
+
 describe("SplitHost open request", () => {
   it("does nothing and says so with no document open", () => {
     renderHost();

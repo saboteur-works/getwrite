@@ -282,7 +282,8 @@ function resolveMentionHighlightSpan(
 ): { from: number; to: number } {
   const docSize = doc.content.size;
   const windowEnd = Math.min(docSize, position + MENTION_SPAN_SEARCH_WINDOW);
-  const windowText = doc.textBetween(position, windowEnd, "\n");
+  // A hard break reads as "\n", so a term does not run into the next line.
+  const windowText = doc.textBetween(position, windowEnd, "\n", "\n");
 
   const sortedTerms = terms
     .map((term) => term.trim())

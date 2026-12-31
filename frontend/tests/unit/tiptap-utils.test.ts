@@ -20,6 +20,80 @@ describe("tiptap-utils (T015)", () => {
     setStorageAdapter(mem);
   });
 
+  describe("hard breaks", () => {
+    const brokenDoc = (...tail: TipTapDocument["content"]): TipTapDocument => ({
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "roses are red" },
+            { type: "hardBreak" },
+            { type: "text", text: "violets are blue" },
+            ...tail,
+          ],
+        },
+      ],
+    });
+
+    it("contributes a newline", () => {
+      expect(tiptapToPlainText(brokenDoc())).toBe(
+        "roses are red\nviolets are blue",
+      );
+    });
+
+    it("is trimmed with the other trailing newlines", () => {
+      expect(tiptapToPlainText(brokenDoc({ type: "hardBreak" }))).toBe(
+        "roses are red\nviolets are blue",
+      );
+    });
+
+    async function seed(doc: unknown, contentTxt: string) {
+      const projectRoot = "/proj-" + generateUUID();
+      const resourceId = generateUUID();
+      const dir = `${projectRoot}/resources/${resourceId}`;
+      const adapter = getStorageAdapter();
+      await adapter.mkdir(dir, { recursive: true });
+      await adapter.writeFile(
+        `${dir}/content.tiptap.json`,
+        JSON.stringify(doc),
+        "utf8",
+      );
+      await adapter.writeFile(`${dir}/content.txt`, contentTxt, "utf8");
+      return { projectRoot, resourceId, dir };
+    }
+
+    it("reads the document's text over a content.txt saved with the words joined, without rewriting it", async () => {
+      const stale = "roses are redviolets are blue";
+      const { projectRoot, resourceId, dir } = await seed(brokenDoc(), stale);
+
+      const loaded = await loadResourceContent(projectRoot, resourceId);
+
+      expect(loaded.plainText).toBe("roses are red\nviolets are blue");
+      expect(
+        await getStorageAdapter().readFile(`${dir}/content.txt`, "utf8"),
+      ).toBe(stale);
+    });
+
+    it("keeps content.txt for a document with no break, and for a stored {}", async () => {
+      const plain = await seed(
+        {
+          type: "doc",
+          content: [
+            { type: "paragraph", content: [{ type: "text", text: "doc" }] },
+          ],
+        },
+        "as stored",
+      );
+      const legacy = await seed({}, "as stored");
+
+      for (const { projectRoot, resourceId } of [plain, legacy]) {
+        const loaded = await loadResourceContent(projectRoot, resourceId);
+        expect(loaded.plainText).toBe("as stored");
+      }
+    });
+  });
+
   it("converts tiptap doc to plain text and back", () => {
     const doc: TipTapDocument = {
       type: "doc",

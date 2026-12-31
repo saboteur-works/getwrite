@@ -7,8 +7,8 @@
  * `node:*`; the document and sidecar are arguments and are never mutated.
  *
  * Offsets follow the stored plain text (`tiptapToPlainText`): the characters
- * of text nodes in document order, plus one newline after each paragraph and
- * heading (wherever nested). Cut points follow
+ * of text nodes in document order, one newline per hard break, plus one after
+ * each paragraph and heading (wherever nested). Cut points follow
  * `specs/features/split-at-cursor/experiments/task-6.md`.
  *
  * Reading rules, each a decision of this module:
@@ -73,6 +73,7 @@ function ownText(node: TipTapNode): string {
   let out = "";
   for (const child of node.content ?? []) {
     if (child.type === "text") out += child.text ?? "";
+    else if (child.type === "hardBreak") out += "\n";
   }
   return out;
 }

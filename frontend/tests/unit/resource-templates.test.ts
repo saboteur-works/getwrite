@@ -1474,7 +1474,7 @@ describe("models/resource-templates — saveResourceTemplateFromResource (Featur
     );
     const body = (await readTemplate("tpl-rich-doc")).plainText;
     expect(body).toBe(onDisk);
-    expect(body).toBe("First line\n\nTitle\nBold plain\nab");
+    expect(body).toBe("First line\n\nTitle\nBold plain\na\nb");
   });
 
   it("FR-17: when both content files are missing it fails naming the resource and writes no template", async () => {

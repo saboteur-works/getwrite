@@ -40,6 +40,26 @@ export interface DialogueHighlightOptions {
 const DIALOGUE_HIGHLIGHT_CLASS = "dialogue-highlight";
 
 /**
+ * Stands in for a hard break while quotes are matched: neither a space, a
+ * letter nor a line end, so a break neither ends a single-quoted span nor
+ * affects the marks beside it.
+ */
+const HARD_BREAK_PLACEHOLDER = "\uFFFC";
+
+/** `text` with each hard break replaced by one placeholder, so offsets hold. */
+function maskHardBreaks(
+  doc: ProseMirrorNode,
+  text: string,
+  positions: readonly number[],
+): string {
+  return text.replace(/\n/g, (newline, offset: number) =>
+    doc.nodeAt(positions[offset])?.type.name === "hardBreak"
+      ? HARD_BREAK_PLACEHOLDER
+      : newline,
+  );
+}
+
+/**
  * Builds the decorations for `doc`. Returns an empty set without scanning
  * when the highlight is off. A span that runs across paragraphs (an
  * unclosed double quote) is one inline decoration over that range.
@@ -51,16 +71,17 @@ export function buildDialogueHighlightDecorations(
   if (!settings.isEnabled) return DecorationSet.empty;
 
   const { text, positions } = buildPlainTextIndex(doc);
-  const decorations = dialogueSpans(text, settings.quoteStyle).flatMap(
-    ({ start, end }) => {
-      const from = positions[start];
-      const last = positions[end - 1];
-      if (from === undefined || last === undefined) return [];
-      return [
-        Decoration.inline(from, last + 1, { class: DIALOGUE_HIGHLIGHT_CLASS }),
-      ];
-    },
-  );
+  const decorations = dialogueSpans(
+    maskHardBreaks(doc, text, positions),
+    settings.quoteStyle,
+  ).flatMap(({ start, end }) => {
+    const from = positions[start];
+    const last = positions[end - 1];
+    if (from === undefined || last === undefined) return [];
+    return [
+      Decoration.inline(from, last + 1, { class: DIALOGUE_HIGHLIGHT_CLASS }),
+    ];
+  });
   return decorations.length === 0
     ? DecorationSet.empty
     : DecorationSet.create(doc, decorations);

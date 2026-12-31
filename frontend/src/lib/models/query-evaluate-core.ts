@@ -29,6 +29,7 @@ import { loadMentionIndex, invertMentionIndex } from "./mention-index";
 import { readQuery } from "./saved-queries";
 import { readFolderSidecar, readSidecar } from "./sidecar";
 import { countWords } from "../word-count";
+import { readHardBreakText } from "../tiptap-utils";
 import { PROJECT_FILENAME } from "./project-config";
 import { getEffectiveDateFieldKeys } from "./metadata-schema";
 import { isLockedAccessError } from "./locked-access";
@@ -146,10 +147,10 @@ async function deriveTextCounts(
   // sidecar — so derive the counts here rather than trusting the sidecar.
   // Otherwise wordCount / charCount predicates silently match nothing.
   try {
-    const plain = await readFile(
-      path.join(projectRoot, "resources", id, "content.txt"),
-      "utf8",
-    );
+    const resourceDir = path.join(projectRoot, "resources", id);
+    const plain =
+      (await readHardBreakText(resourceDir)) ??
+      (await readFile(path.join(resourceDir, "content.txt"), "utf8"));
     (resource as TextResource).wordCount = countWords(plain);
     (resource as TextResource).charCount = plain.length;
   } catch {

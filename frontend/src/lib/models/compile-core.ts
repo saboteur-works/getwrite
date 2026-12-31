@@ -278,6 +278,7 @@ function textNodeStarts(document: TipTapDocument): Map<string, number> {
       starts.set(path.join("."), position);
       position += node.text.length;
     }
+    if (node.type === "hardBreak") position += 1;
     node.content?.forEach((child, i) => visit(child, [...path, i]));
     if (node.type === "paragraph" || node.type === "heading") position += 1;
   };

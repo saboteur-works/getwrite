@@ -48,17 +48,38 @@ describe("resolveOffsetToPosition", () => {
     expect(resolveOffsetToPosition(doc, 4)).toBe(5); // "o"
   });
 
-  it("resolves an offset after a hardBreak node, skipping the node-boundary position it occupies", () => {
+  it("counts a hardBreak as one newline, before, on and after it", () => {
     const doc = schema.node("doc", null, [
       paragraphOf("ab", schema.node("hardBreak"), "cd"),
     ]);
 
-    // Plain text is "abcd" (hardBreak contributes no characters of its
-    // own). "ab" occupies positions 1-2, the hardBreak occupies position 3
-    // (contributing nothing to the plain-text offset space), and "cd"
-    // begins at position 4 — offset 2 ("c") must resolve to 4, not 3.
-    expect(resolveOffsetToPosition(doc, 2)).toBe(4); // "c"
-    expect(resolveOffsetToPosition(doc, 3)).toBe(5); // "d"
+    // Plain text is "ab\ncd", as `tiptapToPlainText` builds it.
+    expect(resolveOffsetToPosition(doc, 1)).toBe(2); // "b"
+    expect(resolveOffsetToPosition(doc, 2)).toBe(3); // the break
+    expect(resolveOffsetToPosition(doc, 3)).toBe(4); // "c"
+    expect(resolveOffsetToPosition(doc, 4)).toBe(5); // "d"
+  });
+
+  it("trims a trailing hardBreak, as tiptapToPlainText does", () => {
+    const doc = schema.node("doc", null, [
+      paragraphOf("ab", schema.node("hardBreak")),
+    ]);
+
+    expect(resolveOffsetToPosition(doc, 2)).toBeNull();
+  });
+
+  it("confirms a mention on either side of a hardBreak", () => {
+    const doc = schema.node("doc", null, [
+      paragraphOf("Then came Aria", schema.node("hardBreak"), "Borin sang."),
+    ]);
+    const before = resolveOffsetToPosition(doc, 10);
+    const after = resolveOffsetToPosition(doc, 15);
+
+    expect(isOffsetStillAMention(doc, before as number, ["Aria"])).toBe(true);
+    expect(isOffsetStillAMention(doc, after as number, ["Borin"])).toBe(true);
+    expect(doc.textBetween(after as number, (after as number) + 5)).toBe(
+      "Borin",
+    );
   });
 
   it("resolves an offset in the second of several block nodes, skipping intervening node-boundary positions", () => {

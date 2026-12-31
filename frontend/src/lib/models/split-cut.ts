@@ -6,8 +6,10 @@
  * from `core.ts`, the CLI and the Electron workers.
  *
  * Offset: a character offset into the document's plain text, counted as
- * `tiptapToPlainText` counts it: every text character is one unit and a
- * paragraph or heading adds one unit (its line break) after its content.
+ * `tiptapToPlainText` counts it: every text character and every hard break is
+ * one unit, and a paragraph or heading adds one unit (its line break) after
+ * its content. A cut before a hard break puts the break in the second half; a
+ * cut after it leaves it in the first.
  * Valid offsets are `0` to the length of that plain text.
  *
  * Cut points (measured in `experiments/task-6.md`, adapted to a JSON cut):
@@ -112,6 +114,7 @@ class IdSourceExhaustedError extends Error {}
 /** Plain-text length of a node, counting a line break after a paragraph or heading. */
 function textLength(node: TipTapNode): number {
   if (node.type === "text") return node.text?.length ?? 0;
+  if (node.type === "hardBreak") return 1;
   let total = LINE_BLOCKS.has(node.type) ? 1 : 0;
   for (const child of node.content ?? []) total += textLength(child);
   return total;
@@ -120,6 +123,7 @@ function textLength(node: TipTapNode): number {
 /** Plain text of a document, as `tiptapToPlainText` builds it. */
 function plainText(nodes: readonly TipTapNode[]): string {
   const walk = (node: TipTapNode): string => {
+    if (node.type === "hardBreak") return "\n";
     let out = node.text ?? "";
     for (const child of node.content ?? []) out += walk(child);
     return LINE_BLOCKS.has(node.type) ? `${out}\n` : out;

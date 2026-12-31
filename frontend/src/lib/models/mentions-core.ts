@@ -44,6 +44,12 @@
  * latent in the persisted mention data once two entities share a term.
  */
 import { loadResourceContent } from "../tiptap-utils";
+import { hardBreakText } from "../tiptap-text";
+import {
+  buildEntityAliasTable,
+  type EntityAliasTable,
+} from "./entity-alias-table";
+import { findMentionOffsets } from "./entity-detection";
 import {
   loadMentionIndex,
   invertMentionIndex,
@@ -262,6 +268,39 @@ async function buildMentionedRow(
 }
 
 /**
+ * `index` with the records of `resourceIds` found again in the current text,
+ * for those whose document holds a hard break: offsets indexed while a break
+ * added nothing fall short by one for each break before them. A record whose
+ * entity is not in the alias table is left as stored. Reads only; the stored
+ * index is corrected by the next save or a reindex.
+ */
+async function refindAroundHardBreaks(
+  projectRoot: string,
+  index: MentionIndex,
+  resourceIds: readonly string[],
+): Promise<MentionIndex> {
+  const current: MentionIndex = { ...index };
+  let aliasTable: EntityAliasTable | undefined;
+  for (const resourceId of resourceIds) {
+    const { tiptap } = await loadResourceContent(projectRoot, resourceId);
+    const text = hardBreakText(tiptap);
+    if (text === undefined) continue;
+    aliasTable ??= await buildEntityAliasTable(projectRoot);
+    const { entities } = aliasTable;
+    current[resourceId] = (index[resourceId] ?? []).flatMap((record) => {
+      const entity = entities[record.entityId];
+      if (!entity) return [record];
+      const offsets = entity.terms
+        .flatMap((term) => findMentionOffsets(text, term))
+        .sort((a, b) => a - b);
+      if (offsets.length === 0) return [];
+      return [{ ...record, count: offsets.length, offsets }];
+    });
+  }
+  return current;
+}
+
+/**
  * How often an entity is mentioned, and how widely those mentions are spread.
  *
  * These are two different facts and the roster shows both, because either one
@@ -346,9 +385,13 @@ export async function getEntityMentionedIn(
   projectRoot: string,
   entityId: string,
 ): Promise<EntityMentionedIn[]> {
-  const index = await loadMentionIndex(projectRoot);
-  const byEntity = invertMentionIndex(index);
-  const records = byEntity[entityId] ?? [];
+  const stored = await loadMentionIndex(projectRoot);
+  const index = await refindAroundHardBreaks(
+    projectRoot,
+    stored,
+    (invertMentionIndex(stored)[entityId] ?? []).map((r) => r.resourceId),
+  );
+  const records = invertMentionIndex(index)[entityId] ?? [];
 
   let backlinks: Record<string, string[]> = {};
   try {

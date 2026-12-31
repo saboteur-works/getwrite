@@ -283,6 +283,24 @@ describe("splitEligibility: allowed cut points", () => {
   });
 });
 
+describe("splitEligibility: hard breaks", () => {
+  const brk: TipTapNode = { type: "hardBreak" };
+  const body = doc({
+    type: "paragraph",
+    content: [{ type: "text", text: "ab" }, brk, { type: "text", text: "cd" }],
+  });
+  const at = (offset: number) =>
+    splitEligibility({ document: body, sidecar: textSidecar, offset });
+
+  it("allows a cut before, after and past the break, counting it", () => {
+    expect(at(2)).toEqual(ELIGIBLE);
+    expect(at(3)).toEqual(ELIGIBLE);
+    expect(at(4)).toEqual(ELIGIBLE);
+    expect(at(5)).toEqual(refused(SPLIT_REFUSAL_REASONS.emptySecondHalf));
+    expect(at(6)).toEqual(refused(SPLIT_REFUSAL_REASONS.staleCursor));
+  });
+});
+
 describe("splitEligibility: empty halves", () => {
   it("refuses an empty first half at offset 0", () => {
     expect(

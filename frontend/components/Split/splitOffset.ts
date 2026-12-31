@@ -7,8 +7,8 @@ import type { TipTapDocument } from "../../src/lib/models";
  *
  * The plain-text offset of an editor position, counted the way the split
  * server counts (`split-cut.ts`, `split-eligibility.ts`): one unit per text
- * character and one more after each paragraph or heading, which is how
- * `tiptapToPlainText` builds the stored text. A ProseMirror position is not
+ * character, one per hard break and one more after each paragraph or heading,
+ * which is how `tiptapToPlainText` builds the stored text. A ProseMirror position is not
  * that number: it also counts every node boundary.
  */
 
@@ -33,6 +33,7 @@ export function plainTextOffsetAtPosition(
       offset += Math.min(node.nodeSize, pos - nodePos);
       return false;
     }
+    if (node.type.name === "hardBreak") offset += 1;
     if (
       LINE_BLOCK_TYPES.has(node.type.name) &&
       nodePos + node.nodeSize <= pos
